@@ -6,6 +6,43 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.4.0.0] - 2026-03-25
+
+### Added
+- Tauri 2.x desktop app scaffold with React 19 + Vite 6 + Tailwind v4
+- SQLite database with Drizzle ORM schema (7 tables: repository, scan_result, user_meta, tag, repo_tag, scan_directory, app_config)
+- Drizzle sqlite-proxy bridge to tauri-plugin-sql JavaScript API
+- First-run setup wizard (4 steps: Welcome, Directories, GitHub, Done)
+- Rust scanning commands: directory scanning, git status/fetch/ahead-behind detection
+- GitHub CLI integration: auth status check, paginated repo fetching via `gh api`
+- Repo matching logic: local + GitHub repos merged by normalized URL
+- Dashboard with TanStack Table: sortable columns, global filter, repo detail drawer
+- Settings panel: scan directory management, GitHub auth status, general preferences
+- Scan progress screen with real-time event updates
+- Status badges: synced, ahead, behind, diverged, local_only, remote_only
+- Scan history management with configurable retention limit
+- Rescan button with inline progress
+
+### Fixed
+- Async singleton race condition in database initialization (store promise, not value)
+- useEffect infinite re-render loop in StepDirectories (ref-based fetch tracking)
+- Repo upsert collision when matching by non-unique name (now matches by localPath/githubUrl)
+- Silent data corruption from repoId fallback to 0 (now throws on failed lookup)
+- Event listener race condition in useScan (await all listen() calls before scanning)
+- setTimeout leak on component unmount in StepDone
+- Blocking std::fs::exists() on Tokio runtime replaced with tokio::fs::try_exists()
+- Settings saved on every keystroke changed to save-on-blur
+- Git fetch batched in groups of 5 to prevent RAM spikes during scanning
+- ScanProgress layout flicker from conditional rendering (fixed-height elements with opacity toggle)
+- GitHub API timeout increased from 30s to 120s for large accounts
+- Tauri SQL plugin permissions (added sql:allow-execute, sql:allow-select)
+- App process cleanup on window close (std::process::exit on ExitRequested)
+
+### Changed
+- Variable shadow `scan` renamed to `latestScan` in useRepos
+- Removed unused `loading` prop from DashboardShell
+- `scan_single_local_repo` parameter changed from `&PathBuf` to `&Path`
+
 ## [1.3.0.1] - 2026-03-25
 
 ### Added

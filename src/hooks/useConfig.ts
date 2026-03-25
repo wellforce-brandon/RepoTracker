@@ -1,0 +1,39 @@
+import { eq } from "drizzle-orm";
+import { db } from "@/lib/drizzle-bridge";
+import { appConfig } from "@/db/schema";
+
+export type ConfigKey =
+	| "setup_complete"
+	| "gh_username"
+	| "theme"
+	| "view_mode"
+	| "stale_threshold_days"
+	| "scan_history_limit";
+
+const DEFAULTS: Partial<Record<ConfigKey, string>> = {
+	theme: "dark",
+	view_mode: "compact",
+	stale_threshold_days: "30",
+	scan_history_limit: "10",
+};
+
+export async function getConfig(key: ConfigKey): Promise<string | null> {
+	const rows = await db.select().from(appConfig).where(eq(appConfig.key, key));
+	const row = rows[0];
+	if (!row) {
+		return DEFAULTS[key] ?? null;
+	}
+	return row.value;
+}
+
+export async function setConfig(key: ConfigKey, value: string): Promise<void> {
+	await db
+		.insert(appConfig)
+		.values({ key, value })
+		.onConflictDoUpdate({ target: appConfig.key, set: { value } });
+}
+
+export async function isSetupComplete(): Promise<boolean> {
+	const val = await getConfig("setup_complete");
+	return val === "true";
+}

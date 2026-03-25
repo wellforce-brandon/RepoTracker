@@ -37,7 +37,7 @@ htmlcov/
 
 # Rust
 target/
-Cargo.lock
+# Note: Cargo.lock is committed for Tauri (binary application)
 
 # Go
 bin/
