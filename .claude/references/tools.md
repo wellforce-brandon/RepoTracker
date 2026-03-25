@@ -9,80 +9,111 @@ Claude Code reads this file to know which CLI tools are available and how to use
 - Claude Code should check `<tool> --version` before assuming a tool is available.
 - If a tool is missing and needed, ask the user before installing.
 
-## Important: No Local Infrastructure
+## Important: Local Desktop App
 
-All databases, caches, and backend services run on **Northflank** and **Cloudflare** -- never locally. There is no Docker, no local Postgres, no local Redis. Development connects to remote services via environment variables or Northflank CLI port-forwarding.
+RepoTracker is a Tauri desktop app. There is no Docker, no remote database, no cloud backend in development. Everything runs locally. SQLite is embedded via Tauri's SQL plugin.
 
-## Universal Tools
+## Core Tools
+
+### Rust / Cargo
+- **Check:** `rustc --version && cargo --version`
+- **Install:** https://rustup.rs (`curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh`)
+- **Usage:**
+  - `rustup update` -- update Rust toolchain
+  - `cargo build` -- build Rust code (Tauri handles this via `tauri build`)
+  - `cargo check` -- fast type-check without building
+  - `cargo clippy` -- Rust linter
+  - `rustfmt` -- Rust formatter (included with rustup)
+
+### Node.js / npm
+- **Check:** `node --version && npm --version`
+- **Install:** https://nodejs.org or `nvm install --lts`
+- **Usage:** Required for pnpm and frontend tooling. Do not use npm directly -- use pnpm.
+
+### pnpm (Package Manager)
+- **Check:** `pnpm --version`
+- **Install:** `npm i -g pnpm`
+- **Usage:**
+  - `pnpm install` -- install dependencies
+  - `pnpm add <pkg>` -- add dependency
+  - `pnpm add -D <pkg>` -- add dev dependency
+  - `pnpm remove <pkg>` -- remove dependency
+  - `pnpm run <script>` -- run package.json script
+  - `pnpm dlx <command>` -- run one-off command (like npx)
+
+### Tauri CLI v2
+- **Check:** `pnpm tauri --version`
+- **Install:** `pnpm add -D @tauri-apps/cli@next`
+- **Usage:**
+  - `pnpm tauri dev` -- start dev mode (Vite devserver + Rust watcher, hot-reload)
+  - `pnpm tauri build` -- production build (creates Windows NSIS installer)
+  - `pnpm tauri icon <path>` -- generate app icons from source image
+  - `pnpm tauri signer generate` -- generate key pair for update signing
+  - `pnpm tauri info` -- show environment info for debugging
 
 ### Git
 - **Check:** `git --version`
-- **Usage:** Version control. Always available.
+- **Usage:** Version control. Always available. RepoTracker also spawns git commands to scan repos.
 
-### Node.js / npm (if JS/TS project)
-- **Check:** `node --version && npm --version`
-- **Install:** https://nodejs.org or `nvm install --lts`
-- **Usage:** `npm install`, `npm run <script>`, `npx <command>`
+### gh CLI (GitHub CLI)
+- **Check:** `gh --version`
+- **Install:** https://cli.github.com or `winget install GitHub.cli`
+- **Usage:**
+  - `gh auth status` -- check authentication status
+  - `gh auth login` -- authenticate (OAuth device flow)
+  - `gh api <endpoint>` -- call GitHub API (used by RepoTracker for repo data)
+  - `gh release create <tag>` -- create a release (CI/CD uses this)
 
-### Bun (alternative JS runtime)
-- **Check:** `bun --version`
-- **Install:** `curl -fsSL https://bun.sh/install | bash`
-- **Usage:** `bun install`, `bun run <script>`, `bunx <command>`
+## Frontend Tools
 
-### Python / pip (if Python project)
-- **Check:** `python3 --version && pip3 --version`
-- **Install:** https://python.org or system package manager
-- **Usage:** `pip install -r requirements.txt`, `python3 -m <module>`
+### Vite (Bundler)
+- **Check:** `pnpm dlx vite --version`
+- **Install:** Included as dependency. `pnpm add -D vite`
+- **Usage:** Managed by Tauri CLI. `pnpm tauri dev` starts Vite automatically.
 
-## Stack-Specific Tools
+### Biome (Linter + Formatter)
+- **Check:** `pnpm dlx biome --version`
+- **Install:** `pnpm add -D @biomejs/biome`
+- **Usage:**
+  - `pnpm biome check .` -- lint and format check
+  - `pnpm biome check --write .` -- lint and auto-fix + format
+  - `pnpm biome format --write .` -- format only
+  - `pnpm biome lint .` -- lint only
+  - Configure via `biome.json` in project root
 
-This section is populated by plan-repo or init-repo based on the project's stack. Below are common examples.
+### Vitest (Test Runner)
+- **Check:** `pnpm dlx vitest --version`
+- **Install:** `pnpm add -D vitest`
+- **Usage:**
+  - `pnpm vitest` -- run tests in watch mode
+  - `pnpm vitest run` -- run tests once
+  - `pnpm vitest run --coverage` -- run with coverage
+  - Tauri IPC mocking: use `@tauri-apps/api/mocks` with `mockIPC()`
 
-### Package Managers
-| Tool | Check | Install | Use When |
-|------|-------|---------|----------|
-| pnpm | `pnpm --version` | `npm i -g pnpm` | Monorepos, disk-efficient deps |
-| yarn | `yarn --version` | `npm i -g yarn` | Projects using yarn.lock |
-| uv | `uv --version` | `pip install uv` | Fast Python package management |
-| cargo | `cargo --version` | https://rustup.rs | Rust projects |
-| go | `go version` | https://go.dev/dl | Go projects |
+### TypeScript
+- **Check:** `pnpm dlx tsc --version`
+- **Install:** `pnpm add -D typescript`
+- **Usage:**
+  - `pnpm tsc --noEmit` -- type-check without emitting (Vite handles compilation)
 
-### Linters & Formatters
-| Tool | Check | Install | Use When |
-|------|-------|---------|----------|
-| eslint | `npx eslint --version` | `npm i -D eslint` | JS/TS linting |
-| prettier | `npx prettier --version` | `npm i -D prettier` | JS/TS/CSS/MD formatting |
-| biome | `npx biome --version` | `npm i -D @biomejs/biome` | Fast JS/TS lint + format |
-| ruff | `ruff --version` | `pip install ruff` | Fast Python lint + format |
-| rustfmt | `rustfmt --version` | Included with rustup | Rust formatting |
+## Database Tools
 
-### Test Runners
-| Tool | Check | Install | Use When |
-|------|-------|---------|----------|
-| vitest | `npx vitest --version` | `npm i -D vitest` | Vite-based JS/TS projects |
-| jest | `npx jest --version` | `npm i -D jest` | JS/TS testing |
-| pytest | `pytest --version` | `pip install pytest` | Python testing |
-| playwright | `npx playwright --version` | `npm i -D @playwright/test` | E2E browser testing |
+### Drizzle Kit (ORM Migrations)
+- **Check:** `pnpm dlx drizzle-kit --version`
+- **Install:** `pnpm add -D drizzle-kit`
+- **Usage:**
+  - `pnpm drizzle-kit generate` -- generate SQL migration files from schema changes
+  - `pnpm drizzle-kit push` -- push schema directly (dev only, no migration files)
+  - `pnpm drizzle-kit studio` -- open Drizzle Studio (visual database browser)
+  - Migrations are executed by tauri-plugin-sql at app startup, not by drizzle-kit
 
-### Build Tools
-| Tool | Check | Install | Use When |
-|------|-------|---------|----------|
-| vite | `npx vite --version` | `npm i -D vite` | Frontend builds |
-| turbo | `npx turbo --version` | `npm i -D turbo` | Monorepo builds |
-| esbuild | `npx esbuild --version` | `npm i -D esbuild` | Fast JS bundling |
-| tsc | `npx tsc --version` | `npm i -D typescript` | TypeScript compilation |
+## shadcn/ui CLI
 
-### Database Tools (Remote Only)
-| Tool | Check | Install | Use When |
-|------|-------|---------|----------|
-| prisma | `npx prisma --version` | `npm i -D prisma` | Prisma ORM (connects to Northflank Postgres) |
-| drizzle-kit | `npx drizzle-kit --version` | `npm i -D drizzle-kit` | Drizzle ORM (connects to Northflank Postgres) |
-
-### Deployment Tools
-| Tool | Check | Install | Use When |
-|------|-------|---------|----------|
-| wrangler | `npx wrangler --version` | `npm i -D wrangler` | Cloudflare Pages & R2 |
-| northflank | `northflank --version` | `npm i -g @northflank/cli` | Northflank backend, Postgres, Redis |
+- **Check:** N/A (run via pnpm dlx)
+- **Usage:**
+  - `pnpm dlx shadcn@latest init` -- initialize shadcn/ui in project
+  - `pnpm dlx shadcn@latest add <component>` -- add a component (e.g., button, dialog, table)
+  - Components are copied into `src/components/ui/` -- you own the code
 
 ## Available MCP Servers
 
@@ -151,11 +182,3 @@ Claude Code has access to the following MCP (Model Context Protocol) servers. Th
 |------------|---------|
 | **ninjaone** | RMM/endpoint management: devices, organizations, tickets, patches, scripts, alerts |
 | **zendesk** | Help desk: tickets, users, organizations, triggers, automations, macros, views |
-
-## Project-Specific Tools
-
-<!-- init-repo and plan-repo append project-specific entries here -->
-<!-- Format: ### Tool Name -->
-<!-- - **Check:** `command --version` -->
-<!-- - **Install:** `install command` -->
-<!-- - **Usage:** Common commands for this project -->

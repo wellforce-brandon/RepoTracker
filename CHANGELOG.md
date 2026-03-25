@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.4.0.1] - 2026-03-25
+
+### Fixed
+- Duplicate scan_directory insert on re-running wizard (onConflictDoNothing)
+
+### Changed
+- Updated project docs, design guardrails, rules, and settings
+
 ## [1.4.0.0] - 2026-03-25
 
 ### Added

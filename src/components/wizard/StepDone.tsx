@@ -19,10 +19,13 @@ export function StepDone({ directories, onComplete }: StepDoneProps) {
 		async function finalize() {
 			try {
 				for (const dir of directories) {
-					await db.insert(scanDirectory).values({
-						path: dir,
-						addedAt: new Date().toISOString(),
-					});
+					await db
+						.insert(scanDirectory)
+						.values({
+							path: dir,
+							addedAt: new Date().toISOString(),
+						})
+						.onConflictDoNothing({ target: scanDirectory.path });
 				}
 				await setConfig("setup_complete", "true");
 				setStatus("done");
