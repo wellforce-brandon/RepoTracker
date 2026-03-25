@@ -10,7 +10,11 @@
       "Grep",
       "WebFetch",
       "WebSearch",
-      "Bash(git clone:*)"
+      "Bash(git clone:*)",
+      "Read(//c/Github//**)",
+      "Bash(gh auth:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)"
     ],
     "deny": []
   },
