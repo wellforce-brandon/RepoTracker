@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.5.1.0] - 2026-12-17
+
+### Fixed
+- Installed (release) builds no longer flash a console window for every git and gh command during scans and sync
+
 ## [1.5.0.0] - 2026-12-17
 
 ### Added

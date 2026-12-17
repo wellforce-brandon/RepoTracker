@@ -1,5 +1,5 @@
 use tauri::Emitter;
-use tokio::process::Command;
+use super::process::hidden_command;
 use tokio::time::{timeout, Duration};
 
 const GH_TIMEOUT: Duration = Duration::from_secs(120);
@@ -26,7 +26,7 @@ pub struct GhStatus {
 #[tauri::command]
 pub async fn check_gh_status() -> Result<GhStatus, String> {
     // Check if gh is installed
-    let installed = Command::new("gh").arg("--version").output().await.is_ok();
+    let installed = hidden_command("gh").arg("--version").output().await.is_ok();
     if !installed {
         return Ok(GhStatus {
             installed: false,
@@ -36,7 +36,7 @@ pub async fn check_gh_status() -> Result<GhStatus, String> {
     }
 
     // Check auth status
-    let output = Command::new("gh")
+    let output = hidden_command("gh")
         .args(["auth", "status", "--active"])
         .output()
         .await
@@ -65,7 +65,7 @@ pub async fn fetch_github_repos(app: tauri::AppHandle) -> Result<Vec<GitHubRepo>
 
     let output = timeout(
         GH_TIMEOUT,
-        Command::new("gh")
+        hidden_command("gh")
             .args([
                 "api",
                 "/user/repos",

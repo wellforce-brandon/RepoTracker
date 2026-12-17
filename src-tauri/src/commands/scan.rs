@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::path::PathBuf;
 use tauri::Emitter;
-use tokio::process::Command;
+use super::process::hidden_command;
 use tokio::time::{timeout, Duration};
 
 const GIT_TIMEOUT: Duration = Duration::from_secs(15);
@@ -254,7 +254,7 @@ async fn scan_single_local_repo(path: &Path, fetch: bool) -> Result<LocalRepoInf
 async fn run_git(repo_path: &str, args: &[&str]) -> Result<String, String> {
     let result = timeout(
         GIT_TIMEOUT,
-        Command::new("git")
+        hidden_command("git")
             .args([&["-C", repo_path], args].concat())
             .output(),
     )
