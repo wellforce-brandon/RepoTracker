@@ -6,10 +6,12 @@ import { setConfig } from "@/hooks/useConfig";
 
 interface StepDoneProps {
 	directories: string[];
+	excludedLocal: string[];
+	excludedGithub: string[];
 	onComplete: () => void;
 }
 
-export function StepDone({ directories, onComplete }: StepDoneProps) {
+export function StepDone({ directories, excludedLocal, excludedGithub, onComplete }: StepDoneProps) {
 	const [status, setStatus] = useState<"saving" | "done" | "error">("saving");
 	const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -27,6 +29,10 @@ export function StepDone({ directories, onComplete }: StepDoneProps) {
 						})
 						.onConflictDoNothing({ target: scanDirectory.path });
 				}
+				await setConfig(
+					"excluded_repos",
+					JSON.stringify([...excludedLocal, ...excludedGithub]),
+				);
 				await setConfig("setup_complete", "true");
 				setStatus("done");
 				timeoutId = setTimeout(onComplete, 1000);

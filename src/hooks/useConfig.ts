@@ -8,7 +8,8 @@ export type ConfigKey =
 	| "theme"
 	| "view_mode"
 	| "stale_threshold_days"
-	| "scan_history_limit";
+	| "scan_history_limit"
+	| "excluded_repos";
 
 const DEFAULTS: Partial<Record<ConfigKey, string>> = {
 	theme: "dark",

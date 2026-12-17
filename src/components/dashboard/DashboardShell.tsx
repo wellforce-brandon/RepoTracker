@@ -4,6 +4,7 @@ import {
 	IconSettings,
 } from "@tabler/icons-react";
 import { useState } from "react";
+
 import type { RepoRow } from "@/hooks/useRepos";
 import { SettingsPanel } from "@/components/settings/SettingsPanel";
 import { RepoDetailDrawer } from "./RepoDetailDrawer";
@@ -11,7 +12,7 @@ import { RepoTable } from "./RepoTable";
 
 interface DashboardShellProps {
 	repos: RepoRow[];
-	onRescan: () => Promise<void>;
+	onRescan: () => void;
 	onReload: () => Promise<void>;
 }
 
@@ -19,17 +20,8 @@ type View = "dashboard" | "settings";
 
 export function DashboardShell({ repos, onRescan, onReload }: DashboardShellProps) {
 	const [view, setView] = useState<View>("dashboard");
-	const [selectedRepo, setSelectedRepo] = useState<RepoRow | null>(null);
-	const [rescanning, setRescanning] = useState(false);
-
-	async function handleRescan() {
-		setRescanning(true);
-		try {
-			await onRescan();
-		} finally {
-			setRescanning(false);
-		}
-	}
+	const [selectedRepoId, setSelectedRepoId] = useState<number | null>(null);
+	const selectedRepo = repos.find((r) => r.id === selectedRepoId) ?? null;
 
 	return (
 		<div className="flex h-screen">
@@ -82,12 +74,11 @@ export function DashboardShell({ repos, onRescan, onReload }: DashboardShellProp
 					{view === "dashboard" && (
 						<button
 							type="button"
-							onClick={handleRescan}
-							disabled={rescanning}
-							className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
+							onClick={onRescan}
+							className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
 						>
-							<IconRefresh size={16} className={rescanning ? "animate-spin" : ""} />
-							{rescanning ? "Scanning..." : "Rescan"}
+							<IconRefresh size={16} />
+							Rescan
 						</button>
 					)}
 				</header>
@@ -95,7 +86,7 @@ export function DashboardShell({ repos, onRescan, onReload }: DashboardShellProp
 				{/* Content */}
 				<div className="flex-1 overflow-hidden p-6">
 					{view === "dashboard" ? (
-						<RepoTable repos={repos} onRowClick={setSelectedRepo} />
+						<RepoTable repos={repos} onRowClick={(repo) => setSelectedRepoId(repo.id)} />
 					) : (
 						<SettingsPanel onReload={onReload} />
 					)}
@@ -103,7 +94,7 @@ export function DashboardShell({ repos, onRescan, onReload }: DashboardShellProp
 			</main>
 
 			{/* Detail drawer */}
-			<RepoDetailDrawer repo={selectedRepo} onClose={() => setSelectedRepo(null)} />
+			<RepoDetailDrawer repo={selectedRepo} onClose={() => setSelectedRepoId(null)} onReload={onReload} />
 		</div>
 	);
 }

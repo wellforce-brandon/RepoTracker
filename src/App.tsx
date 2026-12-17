@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
-import { ScanProgress } from "@/components/dashboard/ScanProgress";
+import { SyncScreen } from "@/components/dashboard/SyncScreen";
 import { WizardShell } from "@/components/wizard/WizardShell";
 import { initDatabase } from "@/db/init";
 import { isSetupComplete } from "@/hooks/useConfig";
@@ -10,18 +10,15 @@ type AppState = "loading" | "wizard" | "scanning" | "dashboard";
 
 export function App() {
 	const [appState, setAppState] = useState<AppState>("loading");
-	const { repos, runScan, loadRepos, scan } = useRepos();
+	const { repos, runScan, loadRepos, sync } = useRepos();
 
 	const [initError, setInitError] = useState<string | null>(null);
 
 	useEffect(() => {
 		async function init() {
 			try {
-				console.log("[init] starting initDatabase...");
 				await initDatabase();
-				console.log("[init] initDatabase complete, checking setup...");
 				const done = await isSetupComplete();
-				console.log("[init] setup complete:", done);
 				setAppState(done ? "scanning" : "wizard");
 			} catch (err) {
 				const msg = err instanceof Error ? err.message : String(err);
@@ -34,7 +31,13 @@ export function App() {
 
 	useEffect(() => {
 		if (appState === "scanning") {
-			runScan().then(() => setAppState("dashboard"));
+			runScan()
+				.then(() => setAppState("dashboard"))
+				.catch((err) => {
+					console.error("[App] scan failed:", err);
+					setInitError(String(err));
+					setAppState("loading");
+				});
 		}
 	}, [appState, runScan]);
 
@@ -55,12 +58,12 @@ export function App() {
 		case "wizard":
 			return <WizardShell onComplete={() => setAppState("scanning")} />;
 		case "scanning":
-			return <ScanProgress scan={scan} />;
+			return <SyncScreen sync={sync} />;
 		case "dashboard":
 			return (
 				<DashboardShell
 					repos={repos}
-					onRescan={runScan}
+					onRescan={() => setAppState("scanning")}
 					onReload={loadRepos}
 				/>
 			);

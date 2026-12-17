@@ -7,7 +7,7 @@ import {
 	type SortingState,
 	useReactTable,
 } from "@tanstack/react-table";
-import { IconArrowDown, IconArrowUp, IconArrowsSort, IconSearch } from "@tabler/icons-react";
+import { IconArrowDown, IconArrowUp, IconArrowsSort, IconMessageCircle, IconSearch } from "@tabler/icons-react";
 import { useMemo, useState } from "react";
 import type { RepoRow } from "@/hooks/useRepos";
 import { StatusBadge } from "./StatusBadge";
@@ -49,6 +49,20 @@ export function RepoTable({ repos, onRowClick }: RepoTableProps) {
 				),
 			},
 			{
+				id: "notes",
+				header: "",
+				size: 36,
+				enableSorting: false,
+				cell: ({ row }) =>
+					row.original.notes ? (
+						<IconMessageCircle
+							size={14}
+							className="text-muted-foreground"
+							title={row.original.notes.substring(0, 80)}
+						/>
+					) : null,
+			},
+			{
 				accessorKey: "localPath",
 				header: "Path",
 				size: 250,
@@ -79,6 +93,36 @@ export function RepoTable({ repos, onRowClick }: RepoTableProps) {
 						behindCount={row.original.behindCount}
 					/>
 				),
+			},
+			{
+				id: "tags",
+				header: "Tags",
+				size: 150,
+				enableSorting: false,
+				cell: ({ row }) => {
+					const tags = row.original.tags;
+					if (!tags.length) return null;
+					const visible = tags.slice(0, 3);
+					const extra = tags.length - 3;
+					return (
+						<div className="flex items-center gap-1">
+							{visible.map((t) => (
+								<span
+									key={t.id}
+									className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium"
+									style={{ backgroundColor: `${t.color}20`, color: t.color }}
+								>
+									{t.name}
+								</span>
+							))}
+							{extra > 0 && (
+								<span className="text-[10px] text-muted-foreground">
+									+{extra}
+								</span>
+							)}
+						</div>
+					);
+				},
 			},
 			{
 				accessorKey: "lastCommitDate",

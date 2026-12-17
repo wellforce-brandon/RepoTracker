@@ -17,7 +17,16 @@ const db = drizzle(
 
 		if (method === "all" || method === "get") {
 			const rows = await database.select<Record<string, unknown>[]>(sql, params as unknown[]);
-			return { rows: rows ?? [] };
+			if (!rows || rows.length === 0) return { rows: [] };
+
+			// tauri-plugin-sql returns objects {col: value}, but Drizzle
+			// sqlite-proxy mapResultRow expects arrays indexed by column position.
+			// Convert each row object to an array preserving column order.
+			const firstRow = rows[0];
+			if (!firstRow) return { rows: [] };
+			const columns = Object.keys(firstRow);
+			const arrayRows = rows.map((row) => columns.map((col) => row[col]));
+			return { rows: arrayRows };
 		}
 
 		// "run" method

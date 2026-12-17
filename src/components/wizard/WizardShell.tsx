@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { RepoEntryInfo } from "@/lib/tauri";
 import { StepWelcome } from "./StepWelcome";
 import { StepDirectories } from "./StepDirectories";
 import { StepGitHub } from "./StepGitHub";
@@ -13,6 +14,9 @@ const STEPS = ["Welcome", "Directories", "GitHub", "Done"] as const;
 export function WizardShell({ onComplete }: WizardShellProps) {
 	const [step, setStep] = useState(0);
 	const [directories, setDirectories] = useState<string[]>([]);
+	const [excludedLocal, setExcludedLocal] = useState<string[]>([]);
+	const [excludedGithub, setExcludedGithub] = useState<string[]>([]);
+	const [localRepos, setLocalRepos] = useState<RepoEntryInfo[]>([]);
 
 	function next() {
 		if (step < STEPS.length - 1) {
@@ -55,13 +59,27 @@ export function WizardShell({ onComplete }: WizardShellProps) {
 					<StepDirectories
 						directories={directories}
 						setDirectories={setDirectories}
+						setExcludedLocal={setExcludedLocal}
+						setLocalRepos={setLocalRepos}
 						onNext={next}
 						onBack={back}
 					/>
 				)}
-				{step === 2 && <StepGitHub onNext={next} onBack={back} />}
+				{step === 2 && (
+					<StepGitHub
+						onNext={next}
+						onBack={back}
+						setExcludedGithub={setExcludedGithub}
+						localRepos={localRepos}
+					/>
+				)}
 				{step === 3 && (
-					<StepDone directories={directories} onComplete={onComplete} />
+					<StepDone
+						directories={directories}
+						excludedLocal={excludedLocal}
+						excludedGithub={excludedGithub}
+						onComplete={onComplete}
+					/>
 				)}
 			</div>
 		</div>

@@ -32,8 +32,34 @@ export interface GhStatus {
 	username: string | null;
 }
 
-export function scanDirectories(directories: string[]): Promise<LocalRepoInfo[]> {
-	return invoke<LocalRepoInfo[]>("scan_directories", { directories });
+export function scanDirectoriesSequential(
+	directories: string[],
+	excluded?: string[],
+): Promise<LocalRepoInfo[]> {
+	return invoke<LocalRepoInfo[]>("scan_directories_sequential", {
+		directories,
+		excluded: excluded ?? null,
+	});
+}
+
+export interface SyncDiscoveredPayload {
+	repos: Array<{ path: string; name: string }>;
+	total: number;
+}
+
+export interface SyncRepoStatusPayload {
+	path: string;
+	name: string;
+	status: "fetching" | "checking" | "complete" | "error";
+	error_message: string | null;
+	index: number;
+	total: number;
+}
+
+export interface SyncCompletePayload {
+	total: number;
+	success_count: number;
+	error_count: number;
 }
 
 export function scanSingleRepo(path: string): Promise<LocalRepoInfo> {
@@ -48,6 +74,11 @@ export function checkGhStatus(): Promise<GhStatus> {
 	return invoke<GhStatus>("check_gh_status");
 }
 
-export function countReposInDirectory(path: string): Promise<number> {
-	return invoke<number>("count_repos_in_directory", { path });
+export interface RepoEntryInfo {
+	name: string;
+	remote_url: string | null;
+}
+
+export function listReposWithRemotes(path: string): Promise<RepoEntryInfo[]> {
+	return invoke<RepoEntryInfo[]>("list_repos_with_remotes", { path });
 }

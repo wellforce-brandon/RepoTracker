@@ -6,6 +6,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.5.0.0] - 2026-12-17
+
+### Added
+- Sync screen that checks repos one at a time with live per-repo status (waiting, fetching, checking, done, error)
+- Setup wizard: expand each scan folder to include or exclude individual repos
+- Setup wizard: pick which GitHub repos to track; repos already cloned locally are matched by remote URL (even if the folder was renamed) and shown with a "Local" badge
+- Per-repo notes and categories (tags) in the repo detail drawer, with notes and tag columns in the dashboard table
+
+### Changed
+- Launch and Rescan now go through the sync screen instead of the old scan progress view
+- Excluded repos are skipped on every scan
+
+### Fixed
+- Database reads returned rows in a shape Drizzle could not map, causing wrong or missing values
+- Repos whose `git fetch` fails (offline, auth, no remote) now keep their local status instead of being dropped from the scan
+- Repo detail drawer now reflects note and tag changes immediately
+- Re-running the setup wizard with no exclusions now clears previously saved exclusions
+- App no longer hangs on the loading screen when a scan throws
+
+### Removed
+- Old batch scanner and its progress screen
+
 ## [1.4.0.1] - 2026-03-25
 
 ### Fixed

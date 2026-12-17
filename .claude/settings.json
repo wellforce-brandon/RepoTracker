@@ -62,7 +62,10 @@
       "Bash(taskkill //F //PID 294628)",
       "Bash(taskkill //F //T //PID 294628)",
       "Read(//c/Github/RepoTracker/$APPDATA/**)",
-      "Read(//c/Github/RepoTracker/$LOCALAPPDATA/**)"
+      "Read(//c/Github/RepoTracker/$LOCALAPPDATA/**)",
+      "Bash(touch C:/Github/RepoTracker/src-tauri/src/commands/scan.rs)",
+      "Bash(cargo build:*)",
+      "Bash(xargs grep:*)"
     ],
     "deny": [
       "Read(~/.ssh/**)",

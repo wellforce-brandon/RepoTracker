@@ -17,9 +17,9 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            commands::scan::scan_directories,
+            commands::scan::scan_directories_sequential,
             commands::scan::scan_single_repo,
-            commands::scan::count_repos_in_directory,
+            commands::scan::list_repos_with_remotes,
             commands::github::fetch_github_repos,
             commands::github::check_gh_status,
         ])

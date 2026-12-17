@@ -5,7 +5,36 @@ use tokio::process::Command;
 use tokio::time::{timeout, Duration};
 
 const GIT_TIMEOUT: Duration = Duration::from_secs(15);
-const SCAN_BATCH_SIZE: usize = 5;
+const SYNC_DELAY: Duration = Duration::from_secs(3);
+
+#[derive(serde::Serialize, Clone)]
+struct RepoEntry {
+    path: String,
+    name: String,
+}
+
+#[derive(serde::Serialize, Clone)]
+struct SyncDiscoveredPayload {
+    repos: Vec<RepoEntry>,
+    total: usize,
+}
+
+#[derive(serde::Serialize, Clone)]
+struct SyncRepoStatusPayload {
+    path: String,
+    name: String,
+    status: String,
+    error_message: Option<String>,
+    index: usize,
+    total: usize,
+}
+
+#[derive(serde::Serialize, Clone)]
+struct SyncCompletePayload {
+    total: usize,
+    success_count: usize,
+    error_count: usize,
+}
 
 #[derive(serde::Serialize)]
 pub struct LocalRepoInfo {
@@ -24,11 +53,16 @@ pub struct LocalRepoInfo {
 }
 
 #[tauri::command]
-pub async fn scan_directories(
+pub async fn scan_directories_sequential(
     app: tauri::AppHandle,
     directories: Vec<String>,
+    excluded: Option<Vec<String>>,
 ) -> Result<Vec<LocalRepoInfo>, String> {
-    // Phase 1: discover all repo paths (no network, fast)
+    let excluded_set: std::collections::HashSet<String> = excluded
+        .unwrap_or_default()
+        .into_iter()
+        .collect();
+    // Phase 1: discover all repo paths
     let mut repo_paths: Vec<PathBuf> = Vec::new();
 
     for dir in &directories {
@@ -47,42 +81,101 @@ pub async fn scan_directories(
                 .await
                 .unwrap_or(false)
             {
-                repo_paths.push(entry_path);
+                let path_str = entry_path.display().to_string();
+                if !excluded_set.contains(&path_str) {
+                    repo_paths.push(entry_path);
+                }
             }
         }
     }
 
-    // Phase 2: scan repos in batches of SCAN_BATCH_SIZE
+    // Emit discovered list
+    let total = repo_paths.len();
+    let entries: Vec<RepoEntry> = repo_paths
+        .iter()
+        .map(|p| RepoEntry {
+            path: p.display().to_string(),
+            name: p
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default(),
+        })
+        .collect();
+    let _ = app.emit(
+        "sync:discovered",
+        &SyncDiscoveredPayload {
+            repos: entries,
+            total,
+        },
+    );
+
+    // Phase 2: scan repos one at a time
     let mut repos = Vec::new();
+    let mut success_count: usize = 0;
+    let mut error_count: usize = 0;
 
-    for chunk in repo_paths.chunks(SCAN_BATCH_SIZE) {
-        let handles: Vec<_> = chunk
-            .iter()
-            .map(|path| {
-                let p = path.clone();
-                tokio::spawn(async move { scan_single_local_repo(&p, true).await })
-            })
-            .collect();
+    for (index, path) in repo_paths.iter().enumerate() {
+        let path_str = path.display().to_string();
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_default();
+        let emit_status = |status: &str, error_message: Option<String>| {
+            let _ = app.emit(
+                "sync:repo_status",
+                &SyncRepoStatusPayload {
+                    path: path_str.clone(),
+                    name: name.clone(),
+                    status: status.to_string(),
+                    error_message,
+                    index,
+                    total,
+                },
+            );
+        };
 
-        for (i, handle) in handles.into_iter().enumerate() {
-            let entry_path = &chunk[i];
-            let _ = app.emit("scan:progress", &entry_path.display().to_string());
+        emit_status("fetching", None);
+        // A failed fetch (offline, auth, no remote) still leaves usable local state,
+        // so keep the repo and report the fetch error instead of dropping it.
+        let fetch_error = run_git(&path_str, &["fetch", "--quiet"]).await.err();
 
-            match handle.await {
-                Ok(Ok(info)) => repos.push(info),
-                Ok(Err(e)) => {
-                    let _ =
-                        app.emit("scan:error", &format!("{}: {}", entry_path.display(), e));
-                }
-                Err(e) => {
-                    let _ = app.emit(
-                        "scan:error",
-                        &format!("{}: task panicked: {}", entry_path.display(), e),
-                    );
+        emit_status("checking", None);
+        match scan_single_local_repo(path, false).await {
+            Ok(info) => {
+                repos.push(info);
+                match fetch_error {
+                    Some(e) => {
+                        emit_status(
+                            "error",
+                            Some(format!("fetch failed, showing local status: {}", e)),
+                        );
+                        error_count += 1;
+                    }
+                    None => {
+                        emit_status("complete", None);
+                        success_count += 1;
+                    }
                 }
             }
+            Err(e) => {
+                emit_status("error", Some(e));
+                error_count += 1;
+            }
+        }
+
+        if index + 1 < total {
+            tokio::time::sleep(SYNC_DELAY).await;
         }
     }
+
+    let _ = app.emit(
+        "sync:complete",
+        &SyncCompletePayload {
+            total,
+            success_count,
+            error_count,
+        },
+    );
 
     Ok(repos)
 }
@@ -236,22 +329,39 @@ fn parse_log_line(line: &str) -> (Option<String>, Option<String>, Option<String>
     )
 }
 
+#[derive(serde::Serialize)]
+pub struct LocalRepoEntry {
+    pub name: String,
+    pub remote_url: Option<String>,
+}
+
 #[tauri::command]
-pub async fn count_repos_in_directory(path: String) -> Result<usize, String> {
+pub async fn list_repos_with_remotes(path: String) -> Result<Vec<LocalRepoEntry>, String> {
     let dir = PathBuf::from(&path);
     if !tokio::fs::try_exists(&dir).await.unwrap_or(false) {
         return Err("Directory does not exist".into());
     }
 
-    let mut count = 0;
+    let mut repos = Vec::new();
     let mut entries = tokio::fs::read_dir(&dir).await.map_err(|e| e.to_string())?;
     while let Some(entry) = entries.next_entry().await.map_err(|e| e.to_string())? {
-        if tokio::fs::try_exists(entry.path().join(".git"))
+        let entry_path = entry.path();
+        if tokio::fs::try_exists(entry_path.join(".git"))
             .await
             .unwrap_or(false)
         {
-            count += 1;
+            let name = entry_path
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default();
+            let path_str = entry_path.display().to_string();
+            let remote_url = run_git(&path_str, &["remote", "get-url", "origin"])
+                .await
+                .ok()
+                .map(|u| u.trim().to_string());
+            repos.push(LocalRepoEntry { name, remote_url });
         }
     }
-    Ok(count)
+    repos.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(repos)
 }
