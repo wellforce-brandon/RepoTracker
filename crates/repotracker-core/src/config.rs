@@ -1,0 +1,112 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+
+use crate::discovery::DEFAULT_MAX_DEPTH;
+use crate::remote::slugify_machine_id;
+
+#[derive(Debug, Error)]
+pub enum ConfigError {
+    #[error("could not determine platform config directory")]
+    NoConfigDir,
+    #[error("failed to read config at {0}: {1}")]
+    Read(PathBuf, std::io::Error),
+    #[error("failed to parse config at {0}: {1}")]
+    Parse(PathBuf, serde_json::Error),
+    #[error("failed to write config at {0}: {1}")]
+    Write(PathBuf, std::io::Error),
+}
+
+/// Scanner configuration persisted to disk.
+/// Tokens are intentionally excluded here and read from REPOTRACKER_TOKEN or OS keychain.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AppScannerConfig {
+    pub machine_id: String,
+    pub display_name: String,
+    pub scan_roots: Vec<PathBuf>,
+    pub excluded_paths: Vec<String>,
+    pub server_url: Option<String>,
+    pub max_depth: usize,
+    pub redact_subjects: bool,
+}
+
+impl Default for AppScannerConfig {
+    fn default() -> Self {
+        let host = hostname::get()
+            .ok()
+            .and_then(|s| s.into_string().ok())
+            .unwrap_or_else(|| "unknown-machine".to_string());
+        Self {
+            machine_id: slugify_machine_id(&host),
+            display_name: host,
+            scan_roots: Vec::new(),
+            excluded_paths: vec![
+                "OneDrive".to_string(),
+                "node_modules".to_string(),
+                "target".to_string(),
+                ".venv".to_string(),
+            ],
+            server_url: None,
+            max_depth: DEFAULT_MAX_DEPTH,
+            redact_subjects: false,
+        }
+    }
+}
+
+pub fn default_config_path() -> Result<PathBuf, ConfigError> {
+    let base = dirs::config_dir().ok_or(ConfigError::NoConfigDir)?;
+    #[cfg(windows)]
+    {
+        Ok(base.join("RepoTracker").join("config.json"))
+    }
+    #[cfg(not(windows))]
+    {
+        Ok(base.join("repotracker").join("config.json"))
+    }
+}
+
+pub fn default_outbox_dir() -> Result<PathBuf, ConfigError> {
+    #[cfg(windows)]
+    {
+        let base = dirs::config_dir().ok_or(ConfigError::NoConfigDir)?;
+        Ok(base.join("RepoTracker").join("outbox"))
+    }
+    #[cfg(not(windows))]
+    {
+        let base = dirs::data_local_dir().ok_or(ConfigError::NoConfigDir)?;
+        Ok(base.join("repotracker").join("outbox"))
+    }
+}
+
+pub fn load_config() -> Result<AppScannerConfig, ConfigError> {
+    let path = default_config_path()?;
+    load_config_from(&path)
+}
+
+pub fn load_config_from(path: &Path) -> Result<AppScannerConfig, ConfigError> {
+    if !path.exists() {
+        return Ok(AppScannerConfig::default());
+    }
+    let text = fs::read_to_string(path).map_err(|e| ConfigError::Read(path.to_path_buf(), e))?;
+    serde_json::from_str(&text).map_err(|e| ConfigError::Parse(path.to_path_buf(), e))
+}
+
+pub fn save_config(cfg: &AppScannerConfig) -> Result<PathBuf, ConfigError> {
+    let path = default_config_path()?;
+    save_config_to(&path, cfg)?;
+    Ok(path)
+}
+
+pub fn save_config_to(path: &Path, cfg: &AppScannerConfig) -> Result<(), ConfigError> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| ConfigError::Write(path.to_path_buf(), e))?;
+    }
+    let tmp = path.with_extension("json.tmp");
+    let json = serde_json::to_string_pretty(cfg)
+        .map_err(|e| ConfigError::Write(path.to_path_buf(), std::io::Error::other(e)))?;
+    fs::write(&tmp, json).map_err(|e| ConfigError::Write(tmp.clone(), e))?;
+    fs::rename(&tmp, path).map_err(|e| ConfigError::Write(path.to_path_buf(), e))?;
+    Ok(())
+}

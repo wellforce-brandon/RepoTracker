@@ -1,8 +1,16 @@
-import { IconCopy, IconExternalLink, IconPlus, IconX } from "@tabler/icons-react";
-import { useCallback, useRef, useState } from "react";
+import {
+	IconAlertTriangle,
+	IconCopy,
+	IconExternalLink,
+	IconFileText,
+	IconX,
+} from "@tabler/icons-react";
+import { useState } from "react";
 import type { RepoRow } from "@/hooks/useRepos";
-import { useNotes } from "@/hooks/useNotes";
-import { useTags } from "@/hooks/useTags";
+import { RepoBranchesSection } from "./RepoBranchesSection";
+import { RepoNotesTagsSection } from "./RepoNotesTagsSection";
+import { RepoStashesSection } from "./RepoStashesSection";
+import { RepoWorktreesSection } from "./RepoWorktreesSection";
 import { StatusBadge } from "./StatusBadge";
 
 interface RepoDetailDrawerProps {
@@ -13,48 +21,6 @@ interface RepoDetailDrawerProps {
 
 export function RepoDetailDrawer({ repo, onClose, onReload }: RepoDetailDrawerProps) {
 	const [copied, setCopied] = useState(false);
-	const { notes, setNotes, saveNotes } = useNotes(repo?.id ?? null);
-	const { allTags, createTag, addTagToRepo, removeTagFromRepo } = useTags();
-	const [tagInput, setTagInput] = useState("");
-	const [showTagDropdown, setShowTagDropdown] = useState(false);
-	const tagInputRef = useRef<HTMLInputElement>(null);
-
-	const handleSaveNotes = useCallback(async () => {
-		await saveNotes(notes);
-		onReload?.();
-	}, [notes, saveNotes, onReload]);
-
-	const handleAddTag = useCallback(
-		async (tagId: number) => {
-			if (!repo) return;
-			await addTagToRepo(repo.id, tagId);
-			setTagInput("");
-			setShowTagDropdown(false);
-			onReload?.();
-		},
-		[repo, addTagToRepo, onReload],
-	);
-
-	const handleCreateAndAddTag = useCallback(
-		async (name: string) => {
-			if (!repo) return;
-			const newTag = await createTag(name.trim());
-			await addTagToRepo(repo.id, newTag.id);
-			setTagInput("");
-			setShowTagDropdown(false);
-			onReload?.();
-		},
-		[repo, createTag, addTagToRepo, onReload],
-	);
-
-	const handleRemoveTag = useCallback(
-		async (tagId: number) => {
-			if (!repo) return;
-			await removeTagFromRepo(repo.id, tagId);
-			onReload?.();
-		},
-		[repo, removeTagFromRepo, onReload],
-	);
 
 	if (!repo) return null;
 
@@ -66,43 +32,62 @@ export function RepoDetailDrawer({ repo, onClose, onReload }: RepoDetailDrawerPr
 		}
 	}
 
+	const wt = repo.workingTree;
+	const dirtyTotal = wt ? wt.staged + wt.unstaged + wt.untracked + wt.conflicted : 0;
+
 	return (
 		<div className="fixed inset-y-0 right-0 z-50 flex">
-			{/* Backdrop */}
-			<div className="fixed inset-0 bg-black/50" onClick={onClose} />
+			<button
+				type="button"
+				aria-label="Close drawer"
+				className="fixed inset-0 bg-black/50"
+				onClick={onClose}
+			/>
 
-			{/* Drawer */}
-			<div className="relative ml-auto flex h-full w-96 flex-col border-l border-border bg-background p-6">
-				<div className="mb-6 flex items-start justify-between">
-					<h2 className="text-xl font-bold">{repo.name}</h2>
+			<div className="relative ml-auto flex h-full w-[440px] max-w-full flex-col border-l border-border bg-background p-6">
+				<div className="mb-5 flex items-start justify-between gap-2">
+					<div className="min-w-0">
+						<h2 className="truncate text-xl font-bold">{repo.name}</h2>
+						{repo.repoKey && (
+							<div className="truncate font-mono text-xs text-muted-foreground">{repo.repoKey}</div>
+						)}
+					</div>
 					<button
 						type="button"
 						onClick={onClose}
+						aria-label="Close"
 						className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
 					>
 						<IconX size={20} />
 					</button>
 				</div>
 
-				<div className="flex-1 space-y-4 overflow-auto">
-					{/* Status */}
-					<div>
-						<label className="mb-1 block text-xs font-medium uppercase text-muted-foreground">
-							Status
-						</label>
+				<div className="flex-1 space-y-4 overflow-auto pr-1">
+					{repo.probeError && (
+						<div className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
+							<IconAlertTriangle size={16} className="mt-0.5 shrink-0" />
+							<span>{repo.probeError}</span>
+						</div>
+					)}
+
+					<div className="flex flex-wrap items-center gap-2">
 						<StatusBadge
 							status={repo.syncStatus}
 							aheadCount={repo.aheadCount}
 							behindCount={repo.behindCount}
 						/>
+						{repo.defaultBehindOrigin !== null &&
+							repo.defaultBehindOrigin !== undefined &&
+							repo.defaultBehindOrigin > 0 && (
+								<span className="rounded-full bg-warning/20 px-2 py-0.5 text-xs text-warning">
+									{repo.defaultBranch} {repo.defaultBehindOrigin} behind origin
+								</span>
+							)}
 					</div>
 
-					{/* Local path */}
 					{repo.localPath && (
 						<div>
-							<label className="mb-1 block text-xs font-medium uppercase text-muted-foreground">
-								Local Path
-							</label>
+							<div className="mb-1 text-xs font-medium uppercase text-muted-foreground">Path</div>
 							<div className="flex items-center gap-2">
 								<code className="flex-1 truncate rounded bg-muted px-2 py-1 font-mono text-xs">
 									{repo.localPath}
@@ -120,12 +105,9 @@ export function RepoDetailDrawer({ repo, onClose, onReload }: RepoDetailDrawerPr
 						</div>
 					)}
 
-					{/* GitHub URL */}
 					{repo.githubUrl && (
 						<div>
-							<label className="mb-1 block text-xs font-medium uppercase text-muted-foreground">
-								GitHub
-							</label>
+							<div className="mb-1 text-xs font-medium uppercase text-muted-foreground">GitHub</div>
 							<a
 								href={repo.githubUrl}
 								target="_blank"
@@ -138,58 +120,59 @@ export function RepoDetailDrawer({ repo, onClose, onReload }: RepoDetailDrawerPr
 						</div>
 					)}
 
-					{/* Description */}
-					{repo.description && (
-						<div>
-							<label className="mb-1 block text-xs font-medium uppercase text-muted-foreground">
-								Description
-							</label>
-							<p className="text-sm text-muted-foreground">{repo.description}</p>
-						</div>
-					)}
-
-					{/* Branches */}
 					<div className="grid grid-cols-2 gap-4">
 						<div>
-							<label className="mb-1 block text-xs font-medium uppercase text-muted-foreground">
+							<div className="mb-1 text-xs font-medium uppercase text-muted-foreground">
 								Default Branch
-							</label>
+							</div>
 							<span className="font-mono text-sm">{repo.defaultBranch}</span>
 						</div>
 						{repo.currentBranch && (
 							<div>
-								<label className="mb-1 block text-xs font-medium uppercase text-muted-foreground">
+								<div className="mb-1 text-xs font-medium uppercase text-muted-foreground">
 									Current Branch
-								</label>
+								</div>
 								<span className="font-mono text-sm">{repo.currentBranch}</span>
 							</div>
 						)}
 					</div>
 
-					{/* Ahead/Behind */}
-					{(repo.aheadCount > 0 || repo.behindCount > 0) && (
-						<div className="grid grid-cols-2 gap-4">
-							<div>
-								<label className="mb-1 block text-xs font-medium uppercase text-muted-foreground">
-									Ahead
-								</label>
-								<span className="text-sm">{repo.aheadCount} commit{repo.aheadCount === 1 ? "" : "s"}</span>
+					{wt && (dirtyTotal > 0 || wt.plan_files.length > 0) && (
+						<div className="rounded-lg border border-warning/30 bg-warning/10 p-3 text-xs">
+							<div className="font-medium text-warning">
+								Working Tree ({dirtyTotal} change{dirtyTotal === 1 ? "" : "s"})
 							</div>
-							<div>
-								<label className="mb-1 block text-xs font-medium uppercase text-muted-foreground">
-									Behind
-								</label>
-								<span className="text-sm">{repo.behindCount} commit{repo.behindCount === 1 ? "" : "s"}</span>
+							<div className="mt-1 flex flex-wrap gap-3 text-muted-foreground">
+								<span>staged: {wt.staged}</span>
+								<span>unstaged: {wt.unstaged}</span>
+								<span>untracked: {wt.untracked}</span>
+								{wt.conflicted > 0 && (
+									<span className="text-destructive">conflicted: {wt.conflicted}</span>
+								)}
 							</div>
+							{wt.plan_files.length > 0 && (
+								<div className="mt-2 border-t border-warning/20 pt-2">
+									<div className="mb-1 flex items-center gap-1 font-medium text-foreground">
+										<IconFileText size={12} />
+										Loose plan files ({wt.plan_files.length})
+									</div>
+									<ul className="space-y-0.5 font-mono text-[11px] text-muted-foreground">
+										{wt.plan_files.map((pf) => (
+											<li key={pf} className="truncate">
+												{pf}
+											</li>
+										))}
+									</ul>
+								</div>
+							)}
 						</div>
 					)}
 
-					{/* Last commit */}
 					{repo.lastCommitMessage && (
 						<div>
-							<label className="mb-1 block text-xs font-medium uppercase text-muted-foreground">
+							<div className="mb-1 text-xs font-medium uppercase text-muted-foreground">
 								Last Commit
-							</label>
+							</div>
 							<p className="text-sm">{repo.lastCommitMessage}</p>
 							{repo.lastCommitDate && (
 								<p className="mt-0.5 text-xs text-muted-foreground">
@@ -199,115 +182,17 @@ export function RepoDetailDrawer({ repo, onClose, onReload }: RepoDetailDrawerPr
 						</div>
 					)}
 
-					{/* Language */}
-					{repo.primaryLanguage && (
-						<div>
-							<label className="mb-1 block text-xs font-medium uppercase text-muted-foreground">
-								Language
-							</label>
-							<span className="inline-flex rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium">
-								{repo.primaryLanguage}
-							</span>
-						</div>
+					{repo.worktrees && repo.worktrees.length > 0 && (
+						<RepoWorktreesSection worktrees={repo.worktrees} />
 					)}
 
-					{/* Dirty indicator */}
-					{repo.hasUncommitted && (
-						<div className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2">
-							<span className="text-sm text-warning">Has uncommitted changes</span>
-						</div>
+					{repo.stashes && repo.stashes.length > 0 && <RepoStashesSection stashes={repo.stashes} />}
+
+					{repo.branches && repo.branches.length > 0 && (
+						<RepoBranchesSection branches={repo.branches} />
 					)}
 
-					{/* Notes */}
-					<div>
-						<label className="mb-1 block text-xs font-medium uppercase text-muted-foreground">
-							Notes
-						</label>
-						<textarea
-							value={notes}
-							onChange={(e) => setNotes(e.target.value)}
-							onBlur={handleSaveNotes}
-							placeholder="Add notes..."
-							rows={3}
-							className="w-full resize-none rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary"
-						/>
-					</div>
-
-					{/* Categories */}
-					<div>
-						<label className="mb-1 block text-xs font-medium uppercase text-muted-foreground">
-							Categories
-						</label>
-						<div className="flex flex-wrap gap-1.5">
-							{repo.tags.map((t) => (
-								<span
-									key={t.id}
-									className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium"
-									style={{ backgroundColor: `${t.color}20`, color: t.color }}
-								>
-									{t.name}
-									<button
-										type="button"
-										onClick={() => handleRemoveTag(t.id)}
-										className="ml-0.5 rounded-full p-0.5 transition-colors hover:bg-black/10"
-									>
-										<IconX size={10} />
-									</button>
-								</span>
-							))}
-						</div>
-						<div className="relative mt-2">
-							<input
-								ref={tagInputRef}
-								type="text"
-								value={tagInput}
-								onChange={(e) => {
-									setTagInput(e.target.value);
-									setShowTagDropdown(true);
-								}}
-								onFocus={() => setShowTagDropdown(true)}
-								onBlur={() => setTimeout(() => setShowTagDropdown(false), 150)}
-								placeholder="Add category..."
-								className="w-full rounded-lg border border-border bg-card px-3 py-1.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary"
-							/>
-							{showTagDropdown && tagInput.trim() && (
-								<div className="absolute left-0 right-0 top-full z-10 mt-1 max-h-40 overflow-auto rounded-lg border border-border bg-card shadow-lg">
-									{allTags
-										.filter(
-											(t) =>
-												t.name.toLowerCase().includes(tagInput.toLowerCase()) &&
-												!repo.tags.some((rt) => rt.id === t.id),
-										)
-										.map((t) => (
-											<button
-												key={t.id}
-												type="button"
-												onMouseDown={() => handleAddTag(t.id)}
-												className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition-colors hover:bg-muted"
-											>
-												<span
-													className="h-2.5 w-2.5 rounded-full"
-													style={{ backgroundColor: t.color }}
-												/>
-												{t.name}
-											</button>
-										))}
-									{!allTags.some(
-										(t) => t.name.toLowerCase() === tagInput.trim().toLowerCase(),
-									) && (
-										<button
-											type="button"
-											onMouseDown={() => handleCreateAndAddTag(tagInput)}
-											className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-primary transition-colors hover:bg-muted"
-										>
-											<IconPlus size={14} />
-											Create "{tagInput.trim()}"
-										</button>
-									)}
-								</div>
-							)}
-						</div>
-					</div>
+					<RepoNotesTagsSection repo={repo} onReload={onReload} />
 				</div>
 			</div>
 		</div>

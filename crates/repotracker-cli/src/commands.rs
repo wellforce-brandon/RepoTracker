@@ -1,0 +1,304 @@
+use std::io::Write;
+use std::path::PathBuf;
+
+use repotracker_core::config::{
+    default_config_path, default_outbox_dir, load_config, save_config,
+};
+use repotracker_core::outbox::{list_pending, read_snapshot, write_snapshot};
+use repotracker_core::probe::ProbeOptions;
+use repotracker_core::remote::slugify_machine_id;
+use repotracker_core::scanner::{run_scan, ScanRequest};
+use repotracker_core::schema::Snapshot;
+
+use crate::{ConfigAction, ConfigArgs, OutboxAction, OutboxArgs, ScanArgs};
+
+pub async fn run_scan_cmd(args: ScanArgs) -> u8 {
+    let cfg = match load_config() {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return 1;
+        }
+    };
+
+    if let Some(ref single) = args.repo {
+        if !single.exists() {
+            eprintln!("error: repository path does not exist: {}", single.display());
+            return 1;
+        }
+    }
+
+    let roots: Vec<PathBuf> = if !args.roots.is_empty() {
+        for r in &args.roots {
+            if !r.exists() {
+                eprintln!("error: scan root does not exist: {}", r.display());
+                return 1;
+            }
+        }
+        args.roots
+    } else if args.repo.is_some() {
+        Vec::new()
+    } else {
+        if cfg.scan_roots.is_empty() {
+            eprintln!(
+                "error: no scan roots configured; pass --root <PATH> or run `repotracker config add-root <PATH>`"
+            );
+            return 1;
+        }
+        cfg.scan_roots
+    };
+
+    let mut excluded = cfg.excluded_paths;
+    excluded.extend(args.excludes);
+
+    let machine_id = args
+        .machine
+        .map(|m| slugify_machine_id(&m))
+        .unwrap_or(cfg.machine_id);
+    let display_name = args.display_name.unwrap_or(cfg.display_name);
+
+    let probe = ProbeOptions {
+        fetch: args.fetch,
+        redact_subjects: args.redact_subjects || cfg.redact_subjects,
+        allow_safe_directory: args.safe_directory,
+        ..ProbeOptions::default()
+    };
+
+    let req = ScanRequest {
+        roots,
+        single_repo: args.repo,
+        excluded,
+        max_depth: cfg.max_depth,
+        machine_id,
+        display_name,
+        probe,
+        concurrency: 8,
+    };
+
+    let snapshot = run_scan(req).await;
+
+    if args.push {
+        match default_outbox_dir() {
+            Ok(dir) => match write_snapshot(&dir, &snapshot) {
+                Ok(path) => {
+                    eprintln!("queued snapshot in outbox: {}", path.display());
+                }
+                Err(e) => {
+                    eprintln!("error: failed to write outbox: {e}");
+                    return 1;
+                }
+            },
+            Err(e) => {
+                eprintln!("error: {e}");
+                return 1;
+            }
+        }
+
+        if cfg.server_url.is_none() {
+            eprintln!(
+                "error: server_url is not configured yet (Phase 2 Worker required for upload)"
+            );
+            return 1;
+        }
+        eprintln!("error: HTTP push is not enabled yet until Phase 2 Worker is deployed");
+        return 1;
+    }
+
+    if args.json {
+        let serialized = if args.compact {
+            serde_json::to_string(&snapshot)
+        } else {
+            serde_json::to_string_pretty(&snapshot)
+        };
+        match serialized {
+            Ok(json) => {
+                let mut stdout = std::io::stdout().lock();
+                if let Err(e) = writeln!(stdout, "{json}") {
+                    eprintln!("error writing stdout: {e}");
+                    return 1;
+                }
+                let _ = stdout.flush();
+            }
+            Err(e) => {
+                eprintln!("error serializing snapshot: {e}");
+                return 1;
+            }
+        }
+    } else {
+        print_human_summary(&snapshot);
+    }
+
+    if snapshot.error_count > 0 {
+        2
+    } else {
+        0
+    }
+}
+
+fn print_human_summary(snapshot: &Snapshot) {
+    println!(
+        "Machine: {} ({}, {}) | {} repos | {} errors | {}ms",
+        snapshot.machine.display_name,
+        snapshot.machine.machine_id,
+        snapshot.machine.os,
+        snapshot.repo_count,
+        snapshot.error_count,
+        snapshot.duration_ms
+    );
+    for repo in &snapshot.repos {
+        if let Some(ref err) = repo.error {
+            println!("  [ERROR] {} ({}) - {}", repo.name, repo.path, err);
+            continue;
+        }
+        let dirty = repo.working_tree.staged
+            + repo.working_tree.unstaged
+            + repo.working_tree.untracked
+            + repo.working_tree.conflicted;
+        let branch = repo.current_branch.as_deref().unwrap_or("(detached)");
+        println!(
+            "  {} [{}] +{} -{} | dirty:{} wt:{} stash:{} plans:{}",
+            repo.name,
+            branch,
+            repo.ahead,
+            repo.behind,
+            dirty,
+            repo.worktrees.len(),
+            repo.stashes.len(),
+            repo.working_tree.plan_files.len()
+        );
+    }
+}
+
+pub fn run_outbox_cmd(args: OutboxArgs) -> u8 {
+    let dir = match default_outbox_dir() {
+        Ok(d) => d,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return 1;
+        }
+    };
+
+    match args.action {
+        OutboxAction::List => {
+            let files = match list_pending(&dir) {
+                Ok(f) => f,
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    return 1;
+                }
+            };
+            if files.is_empty() {
+                println!("Outbox is empty ({})", dir.display());
+            } else {
+                for path in files {
+                    let info = read_snapshot(&path)
+                        .map(|s| format!("{} ({} repos)", s.snapshot_id, s.repo_count))
+                        .unwrap_or_else(|e| format!("unreadable ({e})"));
+                    println!("{}  {}", path.display(), info);
+                }
+            }
+            0
+        }
+        OutboxAction::Flush => {
+            let files = match list_pending(&dir) {
+                Ok(f) => f,
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    return 1;
+                }
+            };
+            if files.is_empty() {
+                println!("Outbox is empty");
+                return 0;
+            }
+            eprintln!(
+                "error: {} snapshot(s) queued in {}; upload requires Phase 2 Worker",
+                files.len(),
+                dir.display()
+            );
+            1
+        }
+    }
+}
+
+pub fn run_config_cmd(args: ConfigArgs) -> u8 {
+    let mut cfg = match load_config() {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return 1;
+        }
+    };
+
+    match args.action {
+        ConfigAction::Show => {
+            let path = default_config_path()
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|_| "(unknown)".to_string());
+            match serde_json::to_string_pretty(&cfg) {
+                Ok(json) => {
+                    eprintln!("# Config path: {path}");
+                    println!("{json}");
+                    0
+                }
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    1
+                }
+            }
+        }
+        ConfigAction::Set(set) => {
+            if let Some(m) = set.machine {
+                cfg.machine_id = slugify_machine_id(&m);
+            }
+            if let Some(dn) = set.display_name {
+                cfg.display_name = dn;
+            }
+            if set.clear_server_url {
+                cfg.server_url = None;
+            } else if let Some(url) = set.server_url {
+                cfg.server_url = Some(url);
+            }
+            if let Some(depth) = set.max_depth {
+                cfg.max_depth = depth;
+            }
+            if let Some(redact) = set.redact_subjects {
+                cfg.redact_subjects = redact;
+            }
+            save_and_report(&cfg)
+        }
+        ConfigAction::AddRoot { path } => {
+            if !cfg.scan_roots.contains(&path) {
+                cfg.scan_roots.push(path);
+            }
+            save_and_report(&cfg)
+        }
+        ConfigAction::RemoveRoot { path } => {
+            cfg.scan_roots.retain(|p| p != &path);
+            save_and_report(&cfg)
+        }
+        ConfigAction::AddExclude { pattern } => {
+            if !cfg.excluded_paths.contains(&pattern) {
+                cfg.excluded_paths.push(pattern);
+            }
+            save_and_report(&cfg)
+        }
+        ConfigAction::RemoveExclude { pattern } => {
+            cfg.excluded_paths.retain(|p| p != &pattern);
+            save_and_report(&cfg)
+        }
+    }
+}
+
+fn save_and_report(cfg: &repotracker_core::config::AppScannerConfig) -> u8 {
+    match save_config(cfg) {
+        Ok(path) => {
+            println!("Saved configuration to {}", path.display());
+            0
+        }
+        Err(e) => {
+            eprintln!("error: {e}");
+            1
+        }
+    }
+}

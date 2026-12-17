@@ -1,16 +1,36 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { SyncScreen } from "@/components/dashboard/SyncScreen";
 import { WizardShell } from "@/components/wizard/WizardShell";
 import { initDatabase } from "@/db/init";
 import { isSetupComplete } from "@/hooks/useConfig";
-import { useRepos } from "@/hooks/useRepos";
+import { useMachineSnapshots } from "@/hooks/useMachineSnapshots";
+import { type RepoRow, useRepos } from "@/hooks/useRepos";
+import { enrichLocalRepoRow, repoStateToRepoRow } from "@/types/snapshot";
 
 type AppState = "loading" | "wizard" | "scanning" | "dashboard";
+
+const EMPTY_REPOS: RepoRow[] = [];
+
+function normalizePathKey(rawPath: string): string {
+	return rawPath.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+}
 
 export function App() {
 	const [appState, setAppState] = useState<AppState>("loading");
 	const { repos, runScan, loadRepos, sync } = useRepos();
+	const {
+		activeMachine,
+		selectMachine,
+		localSnapshot,
+		localSnapshotLoading,
+		refreshLocalSnapshot,
+		remoteSnapshot,
+		remoteLoading,
+		remoteError,
+		sshHost,
+		pullRemote,
+	} = useMachineSnapshots();
 
 	const [initError, setInitError] = useState<string | null>(null);
 
@@ -32,14 +52,34 @@ export function App() {
 	useEffect(() => {
 		if (appState === "scanning") {
 			runScan()
-				.then(() => setAppState("dashboard"))
+				.then(async () => {
+					setAppState("dashboard");
+					await refreshLocalSnapshot();
+				})
 				.catch((err) => {
 					console.error("[App] scan failed:", err);
 					setInitError(String(err));
 					setAppState("loading");
 				});
 		}
-	}, [appState, runScan]);
+	}, [appState, runScan, refreshLocalSnapshot]);
+
+	const enrichedLocalRepos = useMemo(() => {
+		if (repos.length === 0) return EMPTY_REPOS;
+		if (!localSnapshot) return repos;
+		const byPath = new Map(localSnapshot.repos.map((r) => [normalizePathKey(r.path), r]));
+		return repos.map((row) =>
+			enrichLocalRepoRow(
+				row,
+				row.localPath ? byPath.get(normalizePathKey(row.localPath)) : undefined,
+			),
+		);
+	}, [repos, localSnapshot]);
+
+	const remoteRepos = useMemo(() => {
+		if (!remoteSnapshot || remoteSnapshot.repos.length === 0) return EMPTY_REPOS;
+		return remoteSnapshot.repos.map(repoStateToRepoRow);
+	}, [remoteSnapshot]);
 
 	switch (appState) {
 		case "loading":
@@ -62,9 +102,24 @@ export function App() {
 		case "dashboard":
 			return (
 				<DashboardShell
-					repos={repos}
+					localRepos={enrichedLocalRepos}
+					remoteRepos={remoteRepos}
+					activeMachine={activeMachine}
+					onSelectMachine={selectMachine}
+					localSnapshot={localSnapshot}
+					localSnapshotLoading={localSnapshotLoading}
+					remoteSnapshot={remoteSnapshot}
+					remoteLoading={remoteLoading}
+					remoteError={remoteError}
+					sshHost={sshHost}
+					onPullRemote={() => {
+						void pullRemote();
+					}}
 					onRescan={() => setAppState("scanning")}
-					onReload={loadRepos}
+					onReload={async () => {
+						await loadRepos();
+						await refreshLocalSnapshot();
+					}}
 				/>
 			);
 	}

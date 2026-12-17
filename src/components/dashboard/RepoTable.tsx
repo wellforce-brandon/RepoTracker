@@ -1,4 +1,15 @@
 import {
+	IconAlertTriangle,
+	IconArchive,
+	IconArrowDown,
+	IconArrowsSort,
+	IconArrowUp,
+	IconFileText,
+	IconGitFork,
+	IconMessageCircle,
+	IconSearch,
+} from "@tabler/icons-react";
+import {
 	type ColumnDef,
 	flexRender,
 	getCoreRowModel,
@@ -7,7 +18,6 @@ import {
 	type SortingState,
 	useReactTable,
 } from "@tanstack/react-table";
-import { IconArrowDown, IconArrowUp, IconArrowsSort, IconMessageCircle, IconSearch } from "@tabler/icons-react";
 import { useMemo, useState } from "react";
 import type { RepoRow } from "@/hooks/useRepos";
 import { StatusBadge } from "./StatusBadge";
@@ -17,8 +27,10 @@ interface RepoTableProps {
 	onRowClick: (repo: RepoRow) => void;
 }
 
+const EMPTY_REPOS: RepoRow[] = [];
+
 function timeAgo(dateStr: string | null): string {
-	if (!dateStr) return "--";
+	if (!dateStr) return "n/a";
 	const date = new Date(dateStr);
 	const now = new Date();
 	const seconds = Math.floor((now.getTime() - date.getTime()) / 1000);
@@ -37,37 +49,43 @@ function timeAgo(dateStr: string | null): string {
 export function RepoTable({ repos, onRowClick }: RepoTableProps) {
 	const [sorting, setSorting] = useState<SortingState>([]);
 	const [globalFilter, setGlobalFilter] = useState("");
+	const tableData = repos.length > 0 ? repos : EMPTY_REPOS;
 
 	const columns = useMemo<ColumnDef<RepoRow>[]>(
 		() => [
 			{
 				accessorKey: "name",
 				header: "Name",
-				size: 200,
+				size: 190,
 				cell: ({ row }) => (
-					<span className="font-medium">{row.original.name}</span>
+					<div className="flex items-center gap-1.5">
+						<span className="font-medium">{row.original.name}</span>
+						{row.original.probeError && (
+							<span title={row.original.probeError} className="text-destructive">
+								<IconAlertTriangle size={14} />
+							</span>
+						)}
+					</div>
 				),
 			},
 			{
 				id: "notes",
 				header: "",
-				size: 36,
+				size: 32,
 				enableSorting: false,
 				cell: ({ row }) =>
 					row.original.notes ? (
-						<IconMessageCircle
-							size={14}
-							className="text-muted-foreground"
-							title={row.original.notes.substring(0, 80)}
-						/>
+						<span title={row.original.notes.substring(0, 80)} className="text-muted-foreground">
+							<IconMessageCircle size={14} />
+						</span>
 					) : null,
 			},
 			{
 				accessorKey: "localPath",
 				header: "Path",
-				size: 250,
+				size: 230,
 				cell: ({ row }) => (
-					<span className="font-mono text-xs text-muted-foreground">
+					<span className="block max-w-[230px] truncate font-mono text-xs text-muted-foreground">
 						{row.original.localPath ?? "GitHub only"}
 					</span>
 				),
@@ -77,15 +95,15 @@ export function RepoTable({ repos, onRowClick }: RepoTableProps) {
 				header: "Branch",
 				size: 120,
 				cell: ({ row }) => (
-					<span className="font-mono text-xs">
-						{row.original.currentBranch ?? "--"}
+					<span className="block max-w-[120px] truncate font-mono text-xs">
+						{row.original.currentBranch ?? "n/a"}
 					</span>
 				),
 			},
 			{
 				accessorKey: "syncStatus",
 				header: "Status",
-				size: 130,
+				size: 120,
 				cell: ({ row }) => (
 					<StatusBadge
 						status={row.original.syncStatus}
@@ -95,9 +113,52 @@ export function RepoTable({ repos, onRowClick }: RepoTableProps) {
 				),
 			},
 			{
+				id: "signals",
+				header: "Signals",
+				size: 150,
+				enableSorting: false,
+				cell: ({ row }) => {
+					const wtCount = row.original.worktrees?.length ?? 0;
+					const stashCount = row.original.stashes?.length ?? 0;
+					const planCount = row.original.workingTree?.plan_files.length ?? 0;
+					if (wtCount <= 1 && stashCount === 0 && planCount === 0) return null;
+					return (
+						<div className="flex flex-wrap items-center gap-1 text-[10px]">
+							{wtCount > 1 && (
+								<span
+									className="inline-flex items-center gap-0.5 rounded bg-muted px-1.5 py-0.5 text-muted-foreground"
+									title={`${wtCount} worktrees`}
+								>
+									<IconGitFork size={11} />
+									{wtCount}
+								</span>
+							)}
+							{stashCount > 0 && (
+								<span
+									className="inline-flex items-center gap-0.5 rounded bg-warning/15 px-1.5 py-0.5 text-warning"
+									title={`${stashCount} stash(es)`}
+								>
+									<IconArchive size={11} />
+									{stashCount}
+								</span>
+							)}
+							{planCount > 0 && (
+								<span
+									className="inline-flex items-center gap-0.5 rounded bg-primary/15 px-1.5 py-0.5 text-primary"
+									title={`${planCount} loose plan file(s)`}
+								>
+									<IconFileText size={11} />
+									{planCount}
+								</span>
+							)}
+						</div>
+					);
+				},
+			},
+			{
 				id: "tags",
 				header: "Tags",
-				size: 150,
+				size: 130,
 				enableSorting: false,
 				cell: ({ row }) => {
 					const tags = row.original.tags;
@@ -115,11 +176,7 @@ export function RepoTable({ repos, onRowClick }: RepoTableProps) {
 									{t.name}
 								</span>
 							))}
-							{extra > 0 && (
-								<span className="text-[10px] text-muted-foreground">
-									+{extra}
-								</span>
-							)}
+							{extra > 0 && <span className="text-[10px] text-muted-foreground">+{extra}</span>}
 						</div>
 					);
 				},
@@ -127,7 +184,7 @@ export function RepoTable({ repos, onRowClick }: RepoTableProps) {
 			{
 				accessorKey: "lastCommitDate",
 				header: "Last Commit",
-				size: 150,
+				size: 110,
 				cell: ({ row }) => (
 					<span className="text-sm text-muted-foreground">
 						{timeAgo(row.original.lastCommitDate)}
@@ -137,10 +194,13 @@ export function RepoTable({ repos, onRowClick }: RepoTableProps) {
 			{
 				accessorKey: "hasUncommitted",
 				header: "Dirty",
-				size: 50,
+				size: 56,
 				cell: ({ row }) =>
 					row.original.hasUncommitted ? (
-						<span className="inline-block h-2.5 w-2.5 rounded-full bg-warning" title="Uncommitted changes" />
+						<span
+							className="inline-block h-2.5 w-2.5 rounded-full bg-warning"
+							title="Uncommitted changes"
+						/>
 					) : null,
 			},
 		],
@@ -148,7 +208,7 @@ export function RepoTable({ repos, onRowClick }: RepoTableProps) {
 	);
 
 	const table = useReactTable({
-		data: repos,
+		data: tableData,
 		columns,
 		state: { sorting, globalFilter },
 		onSortingChange: setSorting,
@@ -160,10 +220,12 @@ export function RepoTable({ repos, onRowClick }: RepoTableProps) {
 
 	return (
 		<div className="flex h-full flex-col">
-			{/* Search */}
 			<div className="mb-4 flex items-center gap-2">
 				<div className="relative flex-1">
-					<IconSearch size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+					<IconSearch
+						size={16}
+						className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
+					/>
 					<input
 						type="text"
 						placeholder="Filter repos..."
@@ -174,7 +236,6 @@ export function RepoTable({ repos, onRowClick }: RepoTableProps) {
 				</div>
 			</div>
 
-			{/* Table */}
 			<div className="flex-1 overflow-auto rounded-lg border border-border">
 				<table className="w-full">
 					<thead className="sticky top-0 bg-card">
@@ -183,7 +244,7 @@ export function RepoTable({ repos, onRowClick }: RepoTableProps) {
 								{headerGroup.headers.map((header) => (
 									<th
 										key={header.id}
-										className="cursor-pointer select-none border-b border-border px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-muted-foreground"
+										className="cursor-pointer select-none border-b border-border px-3 py-3 text-left text-xs font-medium uppercase tracking-wider text-muted-foreground"
 										style={{ width: header.getSize() }}
 										onClick={header.column.getToggleSortingHandler()}
 									>
@@ -209,7 +270,7 @@ export function RepoTable({ repos, onRowClick }: RepoTableProps) {
 								className="cursor-pointer border-b border-border transition-colors hover:bg-card"
 							>
 								{row.getVisibleCells().map((cell) => (
-									<td key={cell.id} className="px-4 py-3">
+									<td key={cell.id} className="px-3 py-2.5">
 										{flexRender(cell.column.columnDef.cell, cell.getContext())}
 									</td>
 								))}
@@ -217,7 +278,10 @@ export function RepoTable({ repos, onRowClick }: RepoTableProps) {
 						))}
 						{table.getRowModel().rows.length === 0 && (
 							<tr>
-								<td colSpan={columns.length} className="px-4 py-12 text-center text-muted-foreground">
+								<td
+									colSpan={columns.length}
+									className="px-4 py-12 text-center text-muted-foreground"
+								>
 									No repositories found.
 								</td>
 							</tr>

@@ -1,8 +1,14 @@
 import { desc, eq } from "drizzle-orm";
 import { useCallback, useState } from "react";
-import { db } from "@/lib/drizzle-bridge";
 import { repository, repoTag, scanDirectory, scanResult, tag, userMeta } from "@/db/schema";
-import { type GitHubRepo, type LocalRepoInfo, fetchGithubRepos, scanDirectoriesSequential } from "@/lib/tauri";
+import { db } from "@/lib/drizzle-bridge";
+import {
+	fetchGithubRepos,
+	type GitHubRepo,
+	type LocalRepoInfo,
+	scanDirectoriesSequential,
+} from "@/lib/tauri";
+import type { BranchState, StashEntry, WorkingTree, WorktreeState } from "@/types/snapshot";
 import { getConfig } from "./useConfig";
 import { useSync } from "./useSync";
 
@@ -33,6 +39,18 @@ export interface RepoRow {
 	cloneUrl: string | null;
 	notes: string | null;
 	tags: { id: number; name: string; color: string }[];
+	repoKey?: string;
+	detached?: boolean;
+	upstream?: string | null;
+	defaultBehindOrigin?: number | null;
+	defaultAheadOrigin?: number | null;
+	lastFetchAt?: number | null;
+	workingTree?: WorkingTree;
+	worktrees?: WorktreeState[];
+	stashes?: StashEntry[];
+	branches?: BranchState[];
+	probeError?: string | null;
+	isRemote?: boolean;
 }
 
 import { normalizeGitUrl } from "@/lib/git-utils";
@@ -68,10 +86,7 @@ async function mergeAndUpsert(
 
 		const syncStatus = computeSyncStatus(local);
 
-		const existing = await db
-			.select()
-			.from(repository)
-			.where(eq(repository.localPath, local.path));
+		const existing = await db.select().from(repository).where(eq(repository.localPath, local.path));
 
 		let repoId: number;
 
@@ -189,7 +204,9 @@ export function useRepos() {
 		const allTags = await db.select().from(tag);
 
 		const notesByRepo = new Map(allMeta.map((m) => [m.repoId, m.notes]));
-		const tagsById = new Map(allTags.map((t) => [t.id, { id: t.id, name: t.name, color: t.color }]));
+		const tagsById = new Map(
+			allTags.map((t) => [t.id, { id: t.id, name: t.name, color: t.color }]),
+		);
 		const tagsByRepo = new Map<number, RepoRow["tags"]>();
 		for (const rt of allRepoTags) {
 			const t = tagsById.get(rt.tagId);
@@ -249,9 +266,8 @@ export function useRepos() {
 			const excludedSet = new Set<string>(excludedList);
 
 			// Pass exclusions to Rust so excluded repos are skipped entirely
-			const localRepos = activeDirs.length > 0
-				? await scanDirectoriesSequential(activeDirs, excludedList)
-				: [];
+			const localRepos =
+				activeDirs.length > 0 ? await scanDirectoriesSequential(activeDirs, excludedList) : [];
 
 			let githubRepos: GitHubRepo[] = [];
 			try {

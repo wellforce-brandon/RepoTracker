@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { isSnapshot, type Snapshot } from "@/types/snapshot";
 
 export interface LocalRepoInfo {
 	path: string;
@@ -81,4 +82,31 @@ export interface RepoEntryInfo {
 
 export function listReposWithRemotes(path: string): Promise<RepoEntryInfo[]> {
 	return invoke<RepoEntryInfo[]>("list_repos_with_remotes", { path });
+}
+
+export async function scanLocalSnapshot(
+	directories: string[],
+	excluded?: string[],
+	fetch?: boolean,
+): Promise<Snapshot> {
+	const raw: unknown = await invoke("scan_local_snapshot", {
+		directories,
+		excluded: excluded ?? null,
+		fetch: fetch ?? false,
+	});
+	if (!isSnapshot(raw)) {
+		throw new Error("Invalid snapshot payload returned by scan_local_snapshot");
+	}
+	return raw;
+}
+
+export async function pullSshSnapshot(host: string, remoteCmd?: string): Promise<Snapshot> {
+	const raw: unknown = await invoke("pull_ssh_snapshot", {
+		host,
+		remoteCmd: remoteCmd ?? null,
+	});
+	if (!isSnapshot(raw)) {
+		throw new Error("Invalid snapshot payload returned by pull_ssh_snapshot");
+	}
+	return raw;
 }

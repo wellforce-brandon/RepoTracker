@@ -4,6 +4,7 @@ import { getConfig, setConfig } from "@/hooks/useConfig";
 export function GeneralSettings() {
 	const [staleThreshold, setStaleThreshold] = useState("30");
 	const [scanHistoryLimit, setScanHistoryLimit] = useState("10");
+	const [sshRemoteHost, setSshRemoteHost] = useState("pendragon");
 
 	useEffect(() => {
 		getConfig("stale_threshold_days").then((v) => {
@@ -11,6 +12,9 @@ export function GeneralSettings() {
 		});
 		getConfig("scan_history_limit").then((v) => {
 			if (v) setScanHistoryLimit(v);
+		});
+		getConfig("ssh_remote_host").then((v) => {
+			if (v) setSshRemoteHost(v);
 		});
 	}, []);
 
@@ -25,6 +29,13 @@ export function GeneralSettings() {
 		const num = Number.parseInt(scanHistoryLimit, 10);
 		if (num > 0) {
 			setConfig("scan_history_limit", String(num));
+		}
+	}
+
+	function saveSshRemoteHost() {
+		const trimmed = sshRemoteHost.trim();
+		if (trimmed.length > 0) {
+			setConfig("ssh_remote_host", trimmed);
 		}
 	}
 
@@ -69,6 +80,24 @@ export function GeneralSettings() {
 						onChange={(e) => setScanHistoryLimit(e.target.value)}
 						onBlur={saveHistoryLimit}
 						className="w-24 rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
+					/>
+				</div>
+
+				<div>
+					<label htmlFor="ssh-remote-host" className="mb-1 block text-sm font-medium">
+						Remote SSH Host (Phase 1 stopgap)
+					</label>
+					<p className="mb-2 text-xs text-muted-foreground">
+						SSH host alias used to pull Pendragon snapshots via repotracker scan.
+					</p>
+					<input
+						id="ssh-remote-host"
+						type="text"
+						value={sshRemoteHost}
+						onChange={(e) => setSshRemoteHost(e.target.value)}
+						onBlur={saveSshRemoteHost}
+						placeholder="pendragon"
+						className="w-56 rounded-lg border border-border bg-card px-3 py-2 font-mono text-sm text-foreground outline-none focus:border-primary"
 					/>
 				</div>
 			</div>

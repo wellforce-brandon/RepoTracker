@@ -1,0 +1,436 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Snapshot",
+  "type": "object",
+  "required": [
+    "duration_ms",
+    "error_count",
+    "machine",
+    "repo_count",
+    "repos",
+    "scanned_at",
+    "schema_version",
+    "snapshot_id"
+  ],
+  "properties": {
+    "duration_ms": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "error_count": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0.0
+    },
+    "machine": {
+      "$ref": "#/definitions/MachineInfo"
+    },
+    "repo_count": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0.0
+    },
+    "repos": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/RepoState"
+      }
+    },
+    "scanned_at": {
+      "type": "integer",
+      "format": "int64"
+    },
+    "schema_version": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "snapshot_id": {
+      "type": "string"
+    }
+  },
+  "definitions": {
+    "BranchState": {
+      "type": "object",
+      "required": [
+        "ahead_default",
+        "ahead_upstream",
+        "behind_default",
+        "behind_upstream",
+        "last_commit_at",
+        "merged",
+        "name",
+        "upstream_gone"
+      ],
+      "properties": {
+        "ahead_default": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "ahead_upstream": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "behind_default": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "behind_upstream": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "last_commit_at": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "merged": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "upstream": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "upstream_gone": {
+          "type": "boolean"
+        }
+      }
+    },
+    "CommitInfo": {
+      "type": "object",
+      "required": [
+        "committed_at",
+        "sha"
+      ],
+      "properties": {
+        "committed_at": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "sha": {
+          "type": "string"
+        },
+        "subject": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "MachineInfo": {
+      "type": "object",
+      "required": [
+        "app_version",
+        "display_name",
+        "machine_id",
+        "os"
+      ],
+      "properties": {
+        "app_version": {
+          "type": "string"
+        },
+        "display_name": {
+          "type": "string"
+        },
+        "git_version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "machine_id": {
+          "type": "string"
+        },
+        "os": {
+          "type": "string"
+        }
+      }
+    },
+    "RepoState": {
+      "type": "object",
+      "required": [
+        "ahead",
+        "behind",
+        "branches",
+        "default_branch",
+        "detached",
+        "name",
+        "path",
+        "repo_key",
+        "stashes",
+        "working_tree",
+        "worktrees"
+      ],
+      "properties": {
+        "ahead": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "behind": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "branches": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/BranchState"
+          }
+        },
+        "current_branch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "default_ahead_origin": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "default_behind_origin": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "default_branch": {
+          "type": "string"
+        },
+        "detached": {
+          "type": "boolean"
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "last_commit": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/CommitInfo"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "last_fetch_at": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "remote_url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "repo_key": {
+          "type": "string"
+        },
+        "stashes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/StashEntry"
+          }
+        },
+        "upstream": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "working_tree": {
+          "$ref": "#/definitions/WorkingTree"
+        },
+        "worktrees": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/WorktreeState"
+          }
+        }
+      }
+    },
+    "StashEntry": {
+      "type": "object",
+      "required": [
+        "created_at",
+        "index",
+        "ref_name"
+      ],
+      "properties": {
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "created_at": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "index": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "ref_name": {
+          "type": "string"
+        },
+        "subject": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "WorkingTree": {
+      "type": "object",
+      "required": [
+        "conflicted",
+        "plan_files",
+        "staged",
+        "unstaged",
+        "untracked"
+      ],
+      "properties": {
+        "conflicted": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "latest_dirty_mtime": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "plan_files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "staged": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "unstaged": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "untracked": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        }
+      }
+    },
+    "WorktreeState": {
+      "type": "object",
+      "required": [
+        "conflicted",
+        "is_main",
+        "locked",
+        "path",
+        "prunable",
+        "staged",
+        "status_skipped",
+        "unstaged",
+        "untracked"
+      ],
+      "properties": {
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "conflicted": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "head": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "is_main": {
+          "type": "boolean"
+        },
+        "last_commit_at": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "merged_into_default": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "path": {
+          "type": "string"
+        },
+        "prunable": {
+          "type": "boolean"
+        },
+        "staged": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "status_skipped": {
+          "type": "boolean"
+        },
+        "unstaged": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "untracked": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        }
+      }
+    }
+  }
+}

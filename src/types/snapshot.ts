@@ -1,0 +1,324 @@
+import type { RepoRow, SyncStatus } from "@/hooks/useRepos";
+
+export interface CommitInfo {
+	sha: string;
+	committed_at: number;
+	subject: string | null;
+}
+
+export interface WorkingTree {
+	staged: number;
+	unstaged: number;
+	untracked: number;
+	conflicted: number;
+	latest_dirty_mtime: number | null;
+	plan_files: string[];
+}
+
+export interface WorktreeState {
+	path: string;
+	branch: string | null;
+	head: string | null;
+	is_main: boolean;
+	locked: boolean;
+	prunable: boolean;
+	staged: number;
+	unstaged: number;
+	untracked: number;
+	conflicted: number;
+	status_skipped: boolean;
+	last_commit_at: number | null;
+	merged_into_default: boolean | null;
+}
+
+export interface StashEntry {
+	index: number;
+	ref_name: string;
+	created_at: number;
+	subject: string | null;
+	branch: string | null;
+}
+
+export interface BranchState {
+	name: string;
+	upstream: string | null;
+	ahead_upstream: number;
+	behind_upstream: number;
+	upstream_gone: boolean;
+	ahead_default: number;
+	behind_default: number;
+	last_commit_at: number;
+	merged: boolean;
+}
+
+export interface RepoState {
+	repo_key: string;
+	name: string;
+	path: string;
+	remote_url: string | null;
+	current_branch: string | null;
+	detached: boolean;
+	default_branch: string;
+	upstream: string | null;
+	ahead: number;
+	behind: number;
+	default_behind_origin: number | null;
+	default_ahead_origin: number | null;
+	last_commit: CommitInfo | null;
+	last_fetch_at: number | null;
+	working_tree: WorkingTree;
+	worktrees: WorktreeState[];
+	stashes: StashEntry[];
+	branches: BranchState[];
+	error: string | null;
+}
+
+export interface MachineInfo {
+	machine_id: string;
+	display_name: string;
+	os: string;
+	git_version: string | null;
+	app_version: string;
+}
+
+export interface Snapshot {
+	schema_version: number;
+	snapshot_id: string;
+	machine: MachineInfo;
+	scanned_at: number;
+	duration_ms: number;
+	repo_count: number;
+	error_count: number;
+	repos: RepoState[];
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isString(value: unknown): value is string {
+	return typeof value === "string";
+}
+
+function isNullableString(value: unknown): value is string | null {
+	return value === null || typeof value === "string";
+}
+
+function isFiniteNumber(value: unknown): value is number {
+	return typeof value === "number" && Number.isFinite(value);
+}
+
+function isNullableNumber(value: unknown): value is number | null {
+	return value === null || isFiniteNumber(value);
+}
+
+function isBoolean(value: unknown): value is boolean {
+	return typeof value === "boolean";
+}
+
+function isNullableBoolean(value: unknown): value is boolean | null {
+	return value === null || typeof value === "boolean";
+}
+
+function isStringArray(value: unknown): value is string[] {
+	return Array.isArray(value) && value.every(isString);
+}
+
+export function isCommitInfo(value: unknown): value is CommitInfo {
+	if (!isRecord(value)) return false;
+	return (
+		isString(value.sha) &&
+		isFiniteNumber(value.committed_at) &&
+		(value.subject === undefined || isNullableString(value.subject))
+	);
+}
+
+export function isWorkingTree(value: unknown): value is WorkingTree {
+	if (!isRecord(value)) return false;
+	return (
+		isFiniteNumber(value.staged) &&
+		isFiniteNumber(value.unstaged) &&
+		isFiniteNumber(value.untracked) &&
+		isFiniteNumber(value.conflicted) &&
+		(value.latest_dirty_mtime === undefined || isNullableNumber(value.latest_dirty_mtime)) &&
+		isStringArray(value.plan_files)
+	);
+}
+
+export function isWorktreeState(value: unknown): value is WorktreeState {
+	if (!isRecord(value)) return false;
+	return (
+		isString(value.path) &&
+		(value.branch === undefined || isNullableString(value.branch)) &&
+		(value.head === undefined || isNullableString(value.head)) &&
+		isBoolean(value.is_main) &&
+		isBoolean(value.locked) &&
+		isBoolean(value.prunable) &&
+		isFiniteNumber(value.staged) &&
+		isFiniteNumber(value.unstaged) &&
+		isFiniteNumber(value.untracked) &&
+		isFiniteNumber(value.conflicted) &&
+		isBoolean(value.status_skipped) &&
+		(value.last_commit_at === undefined || isNullableNumber(value.last_commit_at)) &&
+		(value.merged_into_default === undefined || isNullableBoolean(value.merged_into_default))
+	);
+}
+
+export function isStashEntry(value: unknown): value is StashEntry {
+	if (!isRecord(value)) return false;
+	return (
+		isFiniteNumber(value.index) &&
+		isString(value.ref_name) &&
+		isFiniteNumber(value.created_at) &&
+		(value.subject === undefined || isNullableString(value.subject)) &&
+		(value.branch === undefined || isNullableString(value.branch))
+	);
+}
+
+export function isBranchState(value: unknown): value is BranchState {
+	if (!isRecord(value)) return false;
+	return (
+		isString(value.name) &&
+		(value.upstream === undefined || isNullableString(value.upstream)) &&
+		isFiniteNumber(value.ahead_upstream) &&
+		isFiniteNumber(value.behind_upstream) &&
+		isBoolean(value.upstream_gone) &&
+		isFiniteNumber(value.ahead_default) &&
+		isFiniteNumber(value.behind_default) &&
+		isFiniteNumber(value.last_commit_at) &&
+		isBoolean(value.merged)
+	);
+}
+
+export function isRepoState(value: unknown): value is RepoState {
+	if (!isRecord(value)) return false;
+	return (
+		isString(value.repo_key) &&
+		isString(value.name) &&
+		isString(value.path) &&
+		(value.remote_url === undefined || isNullableString(value.remote_url)) &&
+		(value.current_branch === undefined || isNullableString(value.current_branch)) &&
+		isBoolean(value.detached) &&
+		isString(value.default_branch) &&
+		(value.upstream === undefined || isNullableString(value.upstream)) &&
+		isFiniteNumber(value.ahead) &&
+		isFiniteNumber(value.behind) &&
+		(value.default_behind_origin === undefined || isNullableNumber(value.default_behind_origin)) &&
+		(value.default_ahead_origin === undefined || isNullableNumber(value.default_ahead_origin)) &&
+		(value.last_commit === undefined ||
+			value.last_commit === null ||
+			isCommitInfo(value.last_commit)) &&
+		(value.last_fetch_at === undefined || isNullableNumber(value.last_fetch_at)) &&
+		isWorkingTree(value.working_tree) &&
+		Array.isArray(value.worktrees) &&
+		value.worktrees.every(isWorktreeState) &&
+		Array.isArray(value.stashes) &&
+		value.stashes.every(isStashEntry) &&
+		Array.isArray(value.branches) &&
+		value.branches.every(isBranchState) &&
+		(value.error === undefined || isNullableString(value.error))
+	);
+}
+
+export function isMachineInfo(value: unknown): value is MachineInfo {
+	if (!isRecord(value)) return false;
+	return (
+		isString(value.machine_id) &&
+		isString(value.display_name) &&
+		isString(value.os) &&
+		(value.git_version === undefined || isNullableString(value.git_version)) &&
+		isString(value.app_version)
+	);
+}
+
+export function isSnapshot(value: unknown): value is Snapshot {
+	if (!isRecord(value)) return false;
+	return (
+		isFiniteNumber(value.schema_version) &&
+		isString(value.snapshot_id) &&
+		isMachineInfo(value.machine) &&
+		isFiniteNumber(value.scanned_at) &&
+		isFiniteNumber(value.duration_ms) &&
+		isFiniteNumber(value.repo_count) &&
+		isFiniteNumber(value.error_count) &&
+		Array.isArray(value.repos) &&
+		value.repos.every(isRepoState)
+	);
+}
+
+export function computeSyncStatusFromRepoState(repo: RepoState): SyncStatus {
+	if (repo.error) return "unknown";
+	if (repo.ahead > 0 && repo.behind > 0) return "diverged";
+	if (repo.ahead > 0) return "ahead";
+	if (repo.behind > 0) return "behind";
+	if (repo.upstream || (repo.remote_url && repo.default_behind_origin !== null)) {
+		return "synced";
+	}
+	return "local_only";
+}
+
+export function workingTreeDirtyCount(tree: WorkingTree): number {
+	return tree.staged + tree.unstaged + tree.untracked + tree.conflicted;
+}
+
+export function repoStateToRepoRow(repo: RepoState, index: number): RepoRow {
+	const dirtyCount = workingTreeDirtyCount(repo.working_tree);
+	const lastCommitDate = repo.last_commit
+		? new Date(repo.last_commit.committed_at * 1000).toISOString()
+		: null;
+
+	return {
+		id: -(index + 1),
+		name: repo.name,
+		localPath: repo.path,
+		githubUrl: repo.remote_url?.startsWith("https://github.com/")
+			? repo.remote_url.replace(/\.git$/, "")
+			: null,
+		defaultBranch: repo.default_branch,
+		currentBranch: repo.detached ? "(detached)" : repo.current_branch,
+		syncStatus: computeSyncStatusFromRepoState(repo),
+		aheadCount: repo.ahead,
+		behindCount: repo.behind,
+		hasUncommitted: dirtyCount > 0,
+		lastCommitDate,
+		lastCommitMessage: repo.last_commit?.subject ?? null,
+		primaryLanguage: null,
+		description: null,
+		cloneUrl: repo.remote_url,
+		notes: null,
+		tags: [],
+		repoKey: repo.repo_key,
+		detached: repo.detached,
+		upstream: repo.upstream,
+		defaultBehindOrigin: repo.default_behind_origin,
+		defaultAheadOrigin: repo.default_ahead_origin,
+		lastFetchAt: repo.last_fetch_at,
+		workingTree: repo.working_tree,
+		worktrees: repo.worktrees,
+		stashes: repo.stashes,
+		branches: repo.branches,
+		probeError: repo.error,
+		isRemote: true,
+	};
+}
+
+export function enrichLocalRepoRow(row: RepoRow, state: RepoState | undefined): RepoRow {
+	if (!state) return row;
+	const dirtyCount = workingTreeDirtyCount(state.working_tree);
+	return {
+		...row,
+		hasUncommitted: row.hasUncommitted || dirtyCount > 0,
+		repoKey: state.repo_key,
+		detached: state.detached,
+		upstream: state.upstream,
+		defaultBehindOrigin: state.default_behind_origin,
+		defaultAheadOrigin: state.default_ahead_origin,
+		lastFetchAt: state.last_fetch_at,
+		workingTree: state.working_tree,
+		worktrees: state.worktrees,
+		stashes: state.stashes,
+		branches: state.branches,
+		probeError: state.error,
+		isRemote: false,
+	};
+}

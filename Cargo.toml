@@ -1,0 +1,13 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/repotracker-core",
+    "crates/repotracker-cli",
+    "src-tauri",
+]
+
+[workspace.package]
+version = "1.6.0"
+edition = "2021"
+license = "MIT"
+rust-version = "1.80"

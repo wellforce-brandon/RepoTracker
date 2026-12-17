@@ -1,0 +1,109 @@
+use schemars::schema::RootSchema;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+pub const SNAPSHOT_SCHEMA_VERSION: u32 = 1;
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+pub struct Snapshot {
+    pub schema_version: u32,
+    pub snapshot_id: String,
+    pub machine: MachineInfo,
+    pub scanned_at: i64,
+    pub duration_ms: u64,
+    pub repo_count: usize,
+    pub error_count: usize,
+    pub repos: Vec<RepoState>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+pub struct MachineInfo {
+    pub machine_id: String,
+    pub display_name: String,
+    pub os: String,
+    pub git_version: Option<String>,
+    pub app_version: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+pub struct RepoState {
+    pub repo_key: String,
+    pub name: String,
+    pub path: String,
+    pub remote_url: Option<String>,
+    pub current_branch: Option<String>,
+    pub detached: bool,
+    pub default_branch: String,
+    pub upstream: Option<String>,
+    pub ahead: u32,
+    pub behind: u32,
+    pub default_behind_origin: Option<u32>,
+    pub default_ahead_origin: Option<u32>,
+    pub last_commit: Option<CommitInfo>,
+    pub last_fetch_at: Option<i64>,
+    pub working_tree: WorkingTree,
+    pub worktrees: Vec<WorktreeState>,
+    pub stashes: Vec<StashEntry>,
+    pub branches: Vec<BranchState>,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+pub struct CommitInfo {
+    pub sha: String,
+    pub committed_at: i64,
+    pub subject: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+pub struct WorkingTree {
+    pub staged: u32,
+    pub unstaged: u32,
+    pub untracked: u32,
+    pub conflicted: u32,
+    pub latest_dirty_mtime: Option<i64>,
+    pub plan_files: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+pub struct WorktreeState {
+    pub path: String,
+    pub branch: Option<String>,
+    pub head: Option<String>,
+    pub is_main: bool,
+    pub locked: bool,
+    pub prunable: bool,
+    pub staged: u32,
+    pub unstaged: u32,
+    pub untracked: u32,
+    pub conflicted: u32,
+    pub status_skipped: bool,
+    pub last_commit_at: Option<i64>,
+    pub merged_into_default: Option<bool>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+pub struct StashEntry {
+    pub index: u32,
+    pub ref_name: String,
+    pub created_at: i64,
+    pub subject: Option<String>,
+    pub branch: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+pub struct BranchState {
+    pub name: String,
+    pub upstream: Option<String>,
+    pub ahead_upstream: u32,
+    pub behind_upstream: u32,
+    pub upstream_gone: bool,
+    pub ahead_default: u32,
+    pub behind_default: u32,
+    pub last_commit_at: i64,
+    pub merged: bool,
+}
+
+pub fn snapshot_json_schema() -> RootSchema {
+    schemars::schema_for!(Snapshot)
+}

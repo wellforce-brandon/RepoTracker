@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
-import { db } from "@/lib/drizzle-bridge";
 import { appConfig } from "@/db/schema";
+import { db } from "@/lib/drizzle-bridge";
 
 export type ConfigKey =
 	| "setup_complete"
@@ -9,13 +9,15 @@ export type ConfigKey =
 	| "view_mode"
 	| "stale_threshold_days"
 	| "scan_history_limit"
-	| "excluded_repos";
+	| "excluded_repos"
+	| "ssh_remote_host";
 
 const DEFAULTS: Partial<Record<ConfigKey, string>> = {
 	theme: "dark",
 	view_mode: "compact",
 	stale_threshold_days: "30",
 	scan_history_limit: "10",
+	ssh_remote_host: "pendragon",
 };
 
 export async function getConfig(key: ConfigKey): Promise<string | null> {

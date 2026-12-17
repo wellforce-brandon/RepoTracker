@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.6.0.0] - 2026-12-17
+
+### Added
+- Shared Rust scanner crate (`repotracker-core`) and `repotracker` CLI (`scan`, `outbox`, `config`, `schema`) for Windows and Linux
+- Shared snapshot contract in `schema/snapshot.schema.json` with runtime TypeScript type guards
+- Deep read-only repository probes for worktrees, stashes, branch drift (`for-each-ref` with `rev-list` fallback), dirty working tree breakdown, and loose plan files under `tasks/` and `plans/`
+- Machine switcher in the desktop dashboard (`Colt-Shine` and `Pendragon (SSH)`) backed by live `ssh pendragon repotracker scan --json` pulls
+- Repository detail drawer sections for worktrees, stashes, branches, working tree counts, and loose plan files, plus SSH host preference in Settings
+
+### Changed
+- Converted the repository root into a Cargo workspace unifying `repotracker-core`, `repotracker-cli`, and `src-tauri`
+- Excluded `OneDrive`, `node_modules`, `target`, `.venv`, symlinks, and Windows junctions during repository discovery
+
 ## [1.5.1.0] - 2026-12-17
 
 ### Fixed

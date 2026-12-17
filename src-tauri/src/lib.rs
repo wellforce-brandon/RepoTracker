@@ -20,6 +20,8 @@ pub fn run() {
             commands::scan::scan_directories_sequential,
             commands::scan::scan_single_repo,
             commands::scan::list_repos_with_remotes,
+            commands::snapshot::scan_local_snapshot,
+            commands::snapshot::pull_ssh_snapshot,
             commands::github::fetch_github_repos,
             commands::github::check_gh_status,
         ])
