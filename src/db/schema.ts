@@ -71,3 +71,9 @@ export const appConfig = sqliteTable("app_config", {
 	key: text("key").primaryKey(),
 	value: text("value").notNull(),
 });
+
+export const remoteCache = sqliteTable("remote_cache", {
+	cacheKey: text("cache_key").primaryKey(),
+	payloadJson: text("payload_json").notNull(),
+	fetchedAt: integer("fetched_at").notNull(),
+});

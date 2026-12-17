@@ -1,5 +1,15 @@
 import { invoke } from "@tauri-apps/api/core";
 import { isSnapshot, type Snapshot } from "@/types/snapshot";
+import {
+	isWorkerAttentionResponse,
+	isWorkerConfig,
+	isWorkerMachinesResponse,
+	isWorkerReposResponse,
+	type WorkerAttentionResponse,
+	type WorkerConfig,
+	type WorkerMachinesResponse,
+	type WorkerReposResponse,
+} from "@/types/worker";
 
 export interface LocalRepoInfo {
 	path: string;
@@ -107,6 +117,76 @@ export async function pullSshSnapshot(host: string, remoteCmd?: string): Promise
 	});
 	if (!isSnapshot(raw)) {
 		throw new Error("Invalid snapshot payload returned by pull_ssh_snapshot");
+	}
+	return raw;
+}
+
+export async function workerGetConfig(): Promise<WorkerConfig> {
+	const raw: unknown = await invoke("worker_get_config");
+	if (!isWorkerConfig(raw)) {
+		throw new Error("Invalid worker config returned by worker_get_config");
+	}
+	return raw;
+}
+
+export async function workerSaveConfig(args: {
+	serverUrl: string | null;
+	machineId: string;
+	displayName: string;
+	redactSubjects: boolean;
+}): Promise<WorkerConfig> {
+	const raw: unknown = await invoke("worker_save_config", {
+		serverUrl: args.serverUrl,
+		machineId: args.machineId,
+		displayName: args.displayName,
+		redactSubjects: args.redactSubjects,
+	});
+	if (!isWorkerConfig(raw)) {
+		throw new Error("Invalid worker config returned by worker_save_config");
+	}
+	return raw;
+}
+
+export async function workerSetToken(token: string): Promise<WorkerConfig> {
+	const raw: unknown = await invoke("worker_set_token", { token });
+	if (!isWorkerConfig(raw)) {
+		throw new Error("Invalid worker config returned by worker_set_token");
+	}
+	return raw;
+}
+
+export async function workerClearToken(): Promise<WorkerConfig> {
+	const raw: unknown = await invoke("worker_clear_token");
+	if (!isWorkerConfig(raw)) {
+		throw new Error("Invalid worker config returned by worker_clear_token");
+	}
+	return raw;
+}
+
+export async function workerFetchMachines(): Promise<WorkerMachinesResponse> {
+	const raw: unknown = await invoke("worker_fetch_machines");
+	if (!isWorkerMachinesResponse(raw)) {
+		throw new Error("Invalid response returned by worker_fetch_machines");
+	}
+	return raw;
+}
+
+export async function workerFetchRepos(machineId?: string): Promise<WorkerReposResponse> {
+	const raw: unknown = await invoke("worker_fetch_repos", {
+		machineId: machineId ?? null,
+	});
+	if (!isWorkerReposResponse(raw)) {
+		throw new Error("Invalid response returned by worker_fetch_repos");
+	}
+	return raw;
+}
+
+export async function workerFetchAttention(machineId?: string): Promise<WorkerAttentionResponse> {
+	const raw: unknown = await invoke("worker_fetch_attention", {
+		machineId: machineId ?? null,
+	});
+	if (!isWorkerAttentionResponse(raw)) {
+		throw new Error("Invalid response returned by worker_fetch_attention");
 	}
 	return raw;
 }

@@ -1,0 +1,136 @@
+export interface Env {
+	DB: D1Database;
+	MACHINE_TOKENS_JSON?: string;
+	MCP_TOKEN_HASH?: string;
+	GITHUB_TOKEN?: string;
+	ALLOWED_HOSTNAMES?: string;
+	DEFAULT_SCAN_INTERVAL_SECS?: string;
+}
+
+export interface MachineInfo {
+	machine_id: string;
+	display_name: string;
+	os: string;
+	git_version: string | null;
+	app_version: string;
+}
+
+export interface CommitInfo {
+	sha: string;
+	committed_at: number;
+	subject: string | null;
+}
+
+export interface WorkingTree {
+	staged: number;
+	unstaged: number;
+	untracked: number;
+	conflicted: number;
+	latest_dirty_mtime: number | null;
+	plan_files: string[];
+}
+
+export interface WorktreeState {
+	path: string;
+	branch: string | null;
+	head: string | null;
+	is_main: boolean;
+	locked: boolean;
+	prunable: boolean;
+	staged: number;
+	unstaged: number;
+	untracked: number;
+	conflicted: number;
+	status_skipped: boolean;
+	last_commit_at: number | null;
+	merged_into_default: boolean | null;
+}
+
+export interface StashEntry {
+	index: number;
+	ref_name: string;
+	created_at: number;
+	subject: string | null;
+	branch: string | null;
+}
+
+export interface BranchState {
+	name: string;
+	upstream: string | null;
+	ahead_upstream: number;
+	behind_upstream: number;
+	upstream_gone: boolean;
+	ahead_default: number;
+	behind_default: number;
+	last_commit_at: number;
+	merged: boolean;
+}
+
+export interface RepoState {
+	repo_key: string;
+	name: string;
+	path: string;
+	remote_url: string | null;
+	current_branch: string | null;
+	detached: boolean;
+	default_branch: string;
+	upstream: string | null;
+	ahead: number;
+	behind: number;
+	default_behind_origin: number | null;
+	default_ahead_origin: number | null;
+	last_commit: CommitInfo | null;
+	last_fetch_at: number | null;
+	working_tree: WorkingTree;
+	worktrees: WorktreeState[];
+	stashes: StashEntry[];
+	branches: BranchState[];
+	error: string | null;
+}
+
+export interface PullRequestRow {
+	repo_key: string;
+	pr_number: number;
+	title: string;
+	author: string;
+	draft: boolean;
+	review_state: string;
+	checks_state: string;
+	created_at: number;
+	updated_at: number;
+	url: string;
+	synced_at: number;
+}
+
+export type AttentionKind =
+	| "unpushed_work"
+	| "dirty_default_branch"
+	| "old_stash"
+	| "idle_worktree"
+	| "far_behind"
+	| "loose_plan_files"
+	| "pr_waiting"
+	| "stale_machine";
+
+export interface AttentionItem {
+	item_key: string;
+	kind: AttentionKind;
+	machine_id: string;
+	repo_key: string;
+	ref_name: string | null;
+	severity: number;
+	age_secs: number;
+	reason: string;
+	computed_at: number;
+}
+
+export interface AttentionThresholds {
+	unpushed_days: number;
+	dirty_default_days: number;
+	old_stash_days: number;
+	idle_worktree_days: number;
+	far_behind_commits: number;
+	pr_waiting_days: number;
+	stale_machine_intervals: number;
+	default_scan_interval_secs: number;
+}

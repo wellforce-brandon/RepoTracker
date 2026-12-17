@@ -1,4 +1,4 @@
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::PathBuf;
 
 use repotracker_core::config::{
@@ -9,8 +9,12 @@ use repotracker_core::probe::ProbeOptions;
 use repotracker_core::remote::slugify_machine_id;
 use repotracker_core::scanner::{run_scan, ScanRequest};
 use repotracker_core::schema::Snapshot;
+use repotracker_core::token::{
+    delete_worker_token, resolve_worker_token, store_worker_token, token_source,
+};
+use repotracker_core::worker_client::flush_outbox;
 
-use crate::{ConfigAction, ConfigArgs, OutboxAction, OutboxArgs, ScanArgs};
+use crate::{ConfigAction, ConfigArgs, OutboxAction, OutboxArgs, ScanArgs, TokenAction, TokenArgs};
 
 pub async fn run_scan_cmd(args: ScanArgs) -> u8 {
     let cfg = match load_config() {
@@ -78,10 +82,11 @@ pub async fn run_scan_cmd(args: ScanArgs) -> u8 {
     let snapshot = run_scan(req).await;
 
     if args.push {
-        match default_outbox_dir() {
+        let outbox_dir = match default_outbox_dir() {
             Ok(dir) => match write_snapshot(&dir, &snapshot) {
                 Ok(path) => {
                     eprintln!("queued snapshot in outbox: {}", path.display());
+                    dir
                 }
                 Err(e) => {
                     eprintln!("error: failed to write outbox: {e}");
@@ -92,16 +97,28 @@ pub async fn run_scan_cmd(args: ScanArgs) -> u8 {
                 eprintln!("error: {e}");
                 return 1;
             }
-        }
+        };
 
-        if cfg.server_url.is_none() {
+        let Some(ref server_url) = cfg.server_url else {
+            eprintln!("error: server_url is not configured; snapshot remains queued in outbox");
+            return 1;
+        };
+        let Some(token) = resolve_worker_token() else {
             eprintln!(
-                "error: server_url is not configured yet (Phase 2 Worker required for upload)"
+                "error: worker token not configured (set REPOTRACKER_TOKEN or run `repotracker token set`); snapshot remains queued in outbox"
             );
             return 1;
+        };
+
+        match flush_outbox(&outbox_dir, server_url, &token).await {
+            Ok(count) => {
+                eprintln!("pushed {count} queued snapshot(s) to {server_url}");
+            }
+            Err(e) => {
+                eprintln!("error: push failed (snapshot retained in outbox): {e}");
+                return 1;
+            }
         }
-        eprintln!("error: HTTP push is not enabled yet until Phase 2 Worker is deployed");
-        return 1;
     }
 
     if args.json {
@@ -124,7 +141,7 @@ pub async fn run_scan_cmd(args: ScanArgs) -> u8 {
                 return 1;
             }
         }
-    } else {
+    } else if !args.push {
         print_human_summary(&snapshot);
     }
 
@@ -169,7 +186,7 @@ fn print_human_summary(snapshot: &Snapshot) {
     }
 }
 
-pub fn run_outbox_cmd(args: OutboxArgs) -> u8 {
+pub async fn run_outbox_cmd(args: OutboxArgs) -> u8 {
     let dir = match default_outbox_dir() {
         Ok(d) => d,
         Err(e) => {
@@ -211,12 +228,31 @@ pub fn run_outbox_cmd(args: OutboxArgs) -> u8 {
                 println!("Outbox is empty");
                 return 0;
             }
-            eprintln!(
-                "error: {} snapshot(s) queued in {}; upload requires Phase 2 Worker",
-                files.len(),
-                dir.display()
-            );
-            1
+            let cfg = match load_config() {
+                Ok(c) => c,
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    return 1;
+                }
+            };
+            let Some(ref server_url) = cfg.server_url else {
+                eprintln!("error: server_url is not configured");
+                return 1;
+            };
+            let Some(token) = resolve_worker_token() else {
+                eprintln!("error: worker token not configured");
+                return 1;
+            };
+            match flush_outbox(&dir, server_url, &token).await {
+                Ok(count) => {
+                    println!("Flushed {count} snapshot(s) to {server_url}");
+                    0
+                }
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    1
+                }
+            }
         }
     }
 }
@@ -287,6 +323,42 @@ pub fn run_config_cmd(args: ConfigArgs) -> u8 {
             cfg.excluded_paths.retain(|p| p != &pattern);
             save_and_report(&cfg)
         }
+    }
+}
+
+pub fn run_token_cmd(args: TokenArgs) -> u8 {
+    match args.action {
+        TokenAction::Status => {
+            println!("token_source={}", token_source());
+            0
+        }
+        TokenAction::Set => {
+            let mut buf = String::new();
+            if let Err(e) = std::io::stdin().read_to_string(&mut buf) {
+                eprintln!("error reading token from stdin: {e}");
+                return 1;
+            }
+            match store_worker_token(&buf) {
+                Ok(()) => {
+                    println!("Saved worker token to OS keychain");
+                    0
+                }
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    1
+                }
+            }
+        }
+        TokenAction::Clear => match delete_worker_token() {
+            Ok(()) => {
+                println!("Cleared worker token from OS keychain");
+                0
+            }
+            Err(e) => {
+                eprintln!("error: {e}");
+                1
+            }
+        },
     }
 }
 

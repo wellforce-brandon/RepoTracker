@@ -30,7 +30,9 @@
 			"!**/target",
 			"!**/src-tauri/gen",
 			"!**/crates",
-			"!**/schema"
+			"!**/schema",
+			"!**/worker/dist",
+			"!**/worker/.wrangler"
 		]
 	}
 }

@@ -22,6 +22,13 @@ pub fn run() {
             commands::scan::list_repos_with_remotes,
             commands::snapshot::scan_local_snapshot,
             commands::snapshot::pull_ssh_snapshot,
+            commands::worker::worker_get_config,
+            commands::worker::worker_save_config,
+            commands::worker::worker_set_token,
+            commands::worker::worker_clear_token,
+            commands::worker::worker_fetch_machines,
+            commands::worker::worker_fetch_repos,
+            commands::worker::worker_fetch_attention,
             commands::github::fetch_github_repos,
             commands::github::check_gh_status,
         ])

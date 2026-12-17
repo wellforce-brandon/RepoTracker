@@ -225,16 +225,16 @@ Always ask Brandon and wait for his yes before:
   - Broken `.git` resilience: exit `2` on both Windows (Colt-Shine integration/CLI tests) and Linux (Pendragon `/tmp/rt-broken-check`: `repo_count: 2`, `error_count: 1`, healthy repo probed cleanly).
   - Tauri SSH pull command (`pull_ssh_snapshot`) and frontend `isSnapshot` / `repoStateToRepoRow` runtime guards validated against live Pendragon JSON output, and full `pnpm run build` + `cargo test --workspace --all-targets` + `cargo clippy --workspace --all-targets -- -D warnings` pass.
 
-### Phase 2: Core
-- Pin personal account in `worker/wrangler.toml`; create D1 database and migrations (`wrangler d1 create`, `wrangler d1 migrations apply --remote`).
-- Implement ingest API, read API, cron (PR sync, attention rules, retention), and read-only `/mcp` endpoint.
-- Implement `repotracker scan --push`, outbox flush, Task Scheduler job on Colt-Shine, and systemd user timer on Pendragon.
-- Wire Tauri app remote machine views to Worker Read API + offline SQLite cache.
-- **Done when**:
-  - Both machines push on schedule.
-  - Killing network mid-push and restoring it leaves no duplicate snapshot.
-  - App machine switcher shows both machines from Worker.
-  - MCP answers `list_machines` and `list_attention` through Brandon's hub.
+### Phase 2: Core (Implemented and Deployed; Hub Check Pending)
+- Pinned personal Cloudflare account in `worker/wrangler.toml`, created D1 database `repotracker` (`ddc912d3-0a10-4814-babc-6c39c63e0032`), applied `0001_initial.sql`, uploaded `MACHINE_TOKENS_JSON` and `MCP_TOKEN_HASH` secrets, and deployed Worker to `https://repotracker.repotracker-worker.workers.dev` (cron `*/30 * * * *`; `GITHUB_TOKEN` left unset until a fine-grained read-only PAT is added).
+- Implemented ingest API, read API, cron (PR sync, attention rules, retention), read-only `/mcp` endpoint, `repotracker scan --push`, outbox flush, OS keychain / `token.env` token storage, and Tauri Worker Read API + SQLite `remote_cache` offline fallback.
+- **Verified acceptance checks (Dec 17, 2026)**:
+  - Colt-Shine (`repotracker 1.7.0`, Windows Credential Manager `token_source=keychain`): initial push `39` repos (`16` dirty, `43` worktrees, `17` stashes, `8` plan files, `0` errors, `48` attention items); `RepoTrackerScan` scheduled task installed as `COLT-SHINE\B_StL` (`Interactive`, `Limited`, every `PT30M`).
+  - Pendragon (`repotracker 1.7.0`, `~/.config/repotracker/token.env` mode `0600`): initial push `28` repos (`10` dirty, `281` worktrees including `tcg` at `212` entries, `30` stashes, `44` plan files, `0` errors, `57` attention items); `repotracker-scan.timer` active every 30 minutes and manual `repotracker-scan.service` run pushed cleanly in `3.830s` wall clock (`15.700s` CPU, `113.2M` peak memory).
+  - Deduplication & idempotency: `push_outbox` unit test (`outbox_retains_on_mid_push_failure_and_deduplicates_on_retry`) and live remote D1 replay against `repotracker` (`repo_snap_cnt: 1`, `snap_cnt: 1`) passed with zero duplicate rows.
+  - Live `/mcp` and Read API: `/v1/machines`, `/v1/repos`, `/v1/attention` returned live two-machine data; unauthenticated `POST /mcp` returned `401`; authenticated `initialize`, `tools/list` (10 tools), `list_machines`, `get_overview`, and `list_attention` succeeded.
+- **Remaining user step to close Phase 2**:
+  - Register `https://repotracker.repotracker-worker.workers.dev/mcp` (bearer token in `%APPDATA%\RepoTracker\mcp-token.txt`) in the Wellforce MCP hub, then confirm Claude answers `list_machines` and `list_attention` through the hub and confirm the Tauri app machine switcher renders remote machines from the Worker.
 
 ### Phase 3: Polish
 - Radar tab, `All` cross-machine compare view, `get_history` chart, three skills in `skills/`, Linux AppImage/.deb build (if needed), `redact_subjects` toggle.
@@ -252,7 +252,7 @@ Always ask Brandon and wait for his yes before:
 
 ## Lessons Learned / Gotchas
 
-1. **Pendragon uses `fish` as its default shell**: Complex POSIX shell expressions sent directly as `ssh pendragon "..."` fail with fish syntax errors (e.g., `if [ ... ]; fi`). Invoke `sh -s` over stdin or pass simple single commands like `repotracker scan --json`.
+1. **Pendragon uses `fish` as its default shell**: Complex POSIX shell expressions sent directly as `ssh pendragon "..."` fail with fish syntax errors (e.g., `if [ ... ]; fi`). Invoke `sh -s` or `bash -lc` cleanly, or pass simple single commands like `repotracker scan --json`.
 2. **Worktrees live outside the scan root**: On Pendragon, `tcg` has 211 worktrees, many under `/home/brandon/.cache/tcg-prompt-main-verify-*`. Discovery must never rely on walking worktree directories, and probes must run `git worktree list --porcelain` on the parent repo and `git stash list` only once per repo.
 3. **Biome 2.4.9 config schema drift**: Repo had a Biome 1.9.0 config (`organizeImports`, `files.ignore`) while `@biomejs/biome` 2.4.9 is installed, causing `biome check` to reject config deserialization until migrated.
 4. **Blocking I/O on Tokio starves Tauri/async scans**: Directory walks and `symlink_metadata` loops must run in `tokio::task::spawn_blocking` or via `tokio::fs` (LL-G: `blocking-io-on-tokio.md`).
@@ -263,4 +263,8 @@ Always ask Brandon and wait for his yes before:
 9. **OneDrive placeholders and `safe.directory`**: Exclude `OneDrive` by default (broken `.git` cloud placeholders), do not follow symlinks/junctions, and never pass `-c safe.directory=*` unless explicitly requested.
 10. **`git for-each-ref` uses `%00`, not `%x00`, for NUL delimiters**: `git log` and `git stash list` (`pretty` formats) expand `%x00` to a NUL byte, while `git for-each-ref` (`ref-filter`) prints `%x00` literally and requires `%00` to emit NUL bytes.
 11. **`git status --untracked-files=normal` hides files inside brand-new untracked folders**: When `tasks/` or `plans/` has only untracked files, `--untracked-files=normal` emits `? tasks/` instead of `? tasks/idea.md`. Primary repo status probes must pass `--untracked-files=all` so loose plan files are enumerated accurately.
-12. **Phase 2 reminders (from LL-G)**: D1 binds JS numbers as REAL (cast integer counts explicitly); pin `account_id` AND pass `CLOUDFLARE_ACCOUNT_ID` for `wrangler d1 migrations`; coerce `null`/`"null"` MCP inputs; never return raw D1 errors; stay on `workers.dev` or configure `allowedHostnames` and keep "Block AI bots" off for `/mcp`.
+12. **Phase 2 platform and D1 details**: D1 binds JS numbers as REAL (cast integer counts explicitly); pin `account_id` AND pass `CLOUDFLARE_ACCOUNT_ID` for `wrangler d1 migrations`; coerce `null`/`"null"` MCP inputs; never return raw D1 errors; stay on `workers.dev` or configure `allowedHostnames` and keep "Block AI bots" off for `/mcp`.
+13. **PowerShell scalar unwrapping in `Where-Object` pipelines**: Filtering an array to a single element (`@(...) | Where-Object { ... }`) unwraps to a plain `string`, making `$candidates[0]` index the first character (`'C'`) instead of the path string. Wrap pipelines as `@(@(...) | Where-Object { ... })`.
+14. **Newly provisioned `*.workers.dev` subdomain TLS propagation**: After Wrangler auto-registers a new `workers.dev` subdomain, HTTP `/health` returns `200 OK` immediately while edge HTTPS returns TLS `handshake_failure` for ~20 to 60 seconds until Cloudflare finishes issuing the edge certificate.
+15. **`reqwest 0.13` feature flags (`default-features = false`)**: Enabling only `rustls` and `json` omits `.query(...)` (encode query strings manually or add the `query` feature), and `webpki-root-certs` must be registered via `ClientBuilder::tls_certs_only(...)`.
+16. **MCP SDK v2.6.0 transport routing**: Route 2025-era clients detected by `isLegacyRequest(req)` through `WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })`, and `2026-07-28` clients through `createMcpHandler(..., { legacy: "reject", maxSubscriptions: 0 })`.

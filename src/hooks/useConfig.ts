@@ -10,7 +10,8 @@ export type ConfigKey =
 	| "stale_threshold_days"
 	| "scan_history_limit"
 	| "excluded_repos"
-	| "ssh_remote_host";
+	| "ssh_remote_host"
+	| "scan_interval_minutes";
 
 const DEFAULTS: Partial<Record<ConfigKey, string>> = {
 	theme: "dark",
@@ -18,6 +19,7 @@ const DEFAULTS: Partial<Record<ConfigKey, string>> = {
 	stale_threshold_days: "30",
 	scan_history_limit: "10",
 	ssh_remote_host: "pendragon",
+	scan_interval_minutes: "30",
 };
 
 export async function getConfig(key: ConfigKey): Promise<string | null> {

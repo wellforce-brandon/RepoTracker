@@ -80,6 +80,10 @@ Icon?
 *.log
 logs/
 
+# Cloudflare Wrangler local artifacts
+.wrangler/
+worker/dist/
+
 # Temporary files
 tmp/
 temp/

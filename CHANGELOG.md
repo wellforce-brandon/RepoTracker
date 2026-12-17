@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.7.0.0] - 2026-12-17
+
+### Added
+- Cloudflare Worker (`worker/`) deployed to the personal Cloudflare account (`repotracker`) with D1 schema (`worker/migrations/0001_initial.sql`), batched ingest (`POST /v1/snapshots/:snapshot_id/repos` and `/complete`), Read API (`/v1/machines`, `/v1/repos`, `/v1/attention`, `/v1/history`), and cron trigger (`*/30 * * * *`) for GitHub PR sync, 8 attention rules, and 14d/90d snapshot retention
+- Read-only Streamable HTTP `/mcp` server inside the Worker serving 10 read-only tools (`list_machines`, `get_overview`, `list_attention`, `list_repos`, `get_repo`, `list_worktrees`, `list_stashes`, `compare_machines`, `list_prs`, `get_history`) with null coercion and cursor paging
+- Rust Worker client (`repotracker_core::worker_client`), outbox flush, and bearer token resolution (`REPOTRACKER_TOKEN` env var on Linux, Windows Credential Manager via `repotracker token status|set|clear`), plus `repotracker scan --push` and `repotracker outbox flush`
+- Tauri Worker backend commands (`worker_*`), SQLite `remote_cache` offline fallback with cached-age and stale-machine badges, and `WorkerSettings` UI in Settings
+- Scheduled push templates in `scripts/install-windows-task.ps1` and `scripts/systemd/` (`repotracker-scan.service`, `repotracker-scan.timer`)
+
+### Changed
+- Extracted `DashboardHeader` from `DashboardShell` to keep React components under 300 lines and connect Worker-backed machine views
+- Updated `worker/test/d1-shim.ts` to resolve migrations via `import.meta.url` so root `vitest` runs pass both frontend and Worker test suites
+- Bumped workspace, desktop app, and Worker versions to `1.7.0` / `1.7.0.0`
+
 ## [1.6.0.0] - 2026-12-17
 
 ### Added

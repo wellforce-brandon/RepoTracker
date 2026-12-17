@@ -21,6 +21,8 @@ enum Commands {
     Outbox(OutboxArgs),
     /// Inspect or update scanner configuration
     Config(ConfigArgs),
+    /// Manage the machine bearer token (never stored in config.json)
+    Token(TokenArgs),
     /// Print the snapshot JSON Schema to stdout
     Schema,
 }
@@ -114,13 +116,30 @@ pub struct ConfigSetArgs {
     pub redact_subjects: Option<bool>,
 }
 
+#[derive(Args)]
+pub struct TokenArgs {
+    #[command(subcommand)]
+    pub action: TokenAction,
+}
+
+#[derive(Subcommand)]
+pub enum TokenAction {
+    /// Show whether a bearer token is configured (env, keychain, or none)
+    Status,
+    /// Read bearer token from stdin and save in OS keychain
+    Set,
+    /// Remove bearer token from OS keychain
+    Clear,
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
     let cli = Cli::parse();
     let code = match cli.command {
         Commands::Scan(args) => commands::run_scan_cmd(args).await,
-        Commands::Outbox(args) => commands::run_outbox_cmd(args),
+        Commands::Outbox(args) => commands::run_outbox_cmd(args).await,
         Commands::Config(args) => commands::run_config_cmd(args),
+        Commands::Token(args) => commands::run_token_cmd(args),
         Commands::Schema => match serde_json::to_string_pretty(&snapshot_json_schema()) {
             Ok(json) => {
                 println!("{json}");

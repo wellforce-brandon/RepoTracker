@@ -1,0 +1,105 @@
+import { z } from "zod";
+
+const SNAPSHOT_ID_RE = /^[A-Za-z0-9_-]{8,128}$/;
+
+export function validateSnapshotId(id: string): boolean {
+	return SNAPSHOT_ID_RE.test(id);
+}
+
+export const machineInfoSchema = z.object({
+	machine_id: z.string().min(1).max(64),
+	display_name: z.string().min(1).max(128),
+	os: z.string().min(1).max(32),
+	git_version: z.string().max(64).nullable(),
+	app_version: z.string().min(1).max(32),
+});
+
+export const commitInfoSchema = z.object({
+	sha: z.string().min(1).max(64),
+	committed_at: z.number().int(),
+	subject: z.string().max(1024).nullable(),
+});
+
+export const workingTreeSchema = z.object({
+	staged: z.number().int().min(0),
+	unstaged: z.number().int().min(0),
+	untracked: z.number().int().min(0),
+	conflicted: z.number().int().min(0),
+	latest_dirty_mtime: z.number().int().nullable(),
+	plan_files: z.array(z.string().max(512)).max(500),
+});
+
+export const worktreeStateSchema = z.object({
+	path: z.string().min(1).max(1024),
+	branch: z.string().max(256).nullable(),
+	head: z.string().max(64).nullable(),
+	is_main: z.boolean(),
+	locked: z.boolean(),
+	prunable: z.boolean(),
+	staged: z.number().int().min(0),
+	unstaged: z.number().int().min(0),
+	untracked: z.number().int().min(0),
+	conflicted: z.number().int().min(0),
+	status_skipped: z.boolean(),
+	last_commit_at: z.number().int().nullable(),
+	merged_into_default: z.boolean().nullable(),
+});
+
+export const stashEntrySchema = z.object({
+	index: z.number().int().min(0),
+	ref_name: z.string().min(1).max(64),
+	created_at: z.number().int(),
+	subject: z.string().max(1024).nullable(),
+	branch: z.string().max(256).nullable(),
+});
+
+export const branchStateSchema = z.object({
+	name: z.string().min(1).max(256),
+	upstream: z.string().max(256).nullable(),
+	ahead_upstream: z.number().int().min(0),
+	behind_upstream: z.number().int().min(0),
+	upstream_gone: z.boolean(),
+	ahead_default: z.number().int().min(0),
+	behind_default: z.number().int().min(0),
+	last_commit_at: z.number().int(),
+	merged: z.boolean(),
+});
+
+export const repoStateSchema = z.object({
+	repo_key: z.string().min(1).max(512),
+	name: z.string().min(1).max(256),
+	path: z.string().min(1).max(1024),
+	remote_url: z.string().max(1024).nullable(),
+	current_branch: z.string().max(256).nullable(),
+	detached: z.boolean(),
+	default_branch: z.string().min(1).max(256),
+	upstream: z.string().max(256).nullable(),
+	ahead: z.number().int().min(0),
+	behind: z.number().int().min(0),
+	default_behind_origin: z.number().int().min(0).nullable(),
+	default_ahead_origin: z.number().int().min(0).nullable(),
+	last_commit: commitInfoSchema.nullable(),
+	last_fetch_at: z.number().int().nullable(),
+	working_tree: workingTreeSchema,
+	worktrees: z.array(worktreeStateSchema).max(1000),
+	stashes: z.array(stashEntrySchema).max(500),
+	branches: z.array(branchStateSchema).max(2000),
+	error: z.string().max(2048).nullable(),
+});
+
+export const repoBatchPayloadSchema = z.object({
+	schema_version: z.literal(1),
+	machine: machineInfoSchema,
+	scanned_at: z.number().int().nonnegative(),
+	repos: z.array(repoStateSchema).min(0).max(25),
+});
+
+export const completeSnapshotPayloadSchema = z.object({
+	schema_version: z.literal(1),
+	machine: machineInfoSchema,
+	scanned_at: z.number().int().nonnegative(),
+	duration_ms: z.number().int().min(0),
+	repo_count: z.number().int().min(0),
+	error_count: z.number().int().min(0),
+	repo_keys: z.array(z.string().min(1).max(512)).max(2000).optional(),
+});

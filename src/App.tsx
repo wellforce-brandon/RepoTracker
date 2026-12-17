@@ -6,7 +6,7 @@ import { initDatabase } from "@/db/init";
 import { isSetupComplete } from "@/hooks/useConfig";
 import { useMachineSnapshots } from "@/hooks/useMachineSnapshots";
 import { type RepoRow, useRepos } from "@/hooks/useRepos";
-import { enrichLocalRepoRow, repoStateToRepoRow } from "@/types/snapshot";
+import { enrichLocalRepoRow } from "@/types/snapshot";
 
 type AppState = "loading" | "wizard" | "scanning" | "dashboard";
 
@@ -25,9 +25,14 @@ export function App() {
 		localSnapshot,
 		localSnapshotLoading,
 		refreshLocalSnapshot,
+		workerConfigured,
+		remoteOtherMachines,
+		refreshWorkerMeta,
 		remoteSnapshot,
+		remoteRepos,
 		remoteLoading,
 		remoteError,
+		remoteCacheFetchedAt,
 		sshHost,
 		pullRemote,
 	} = useMachineSnapshots();
@@ -76,11 +81,6 @@ export function App() {
 		);
 	}, [repos, localSnapshot]);
 
-	const remoteRepos = useMemo(() => {
-		if (!remoteSnapshot || remoteSnapshot.repos.length === 0) return EMPTY_REPOS;
-		return remoteSnapshot.repos.map(repoStateToRepoRow);
-	}, [remoteSnapshot]);
-
 	switch (appState) {
 		case "loading":
 			return (
@@ -108,9 +108,12 @@ export function App() {
 					onSelectMachine={selectMachine}
 					localSnapshot={localSnapshot}
 					localSnapshotLoading={localSnapshotLoading}
+					workerConfigured={workerConfigured}
+					remoteMachines={remoteOtherMachines}
 					remoteSnapshot={remoteSnapshot}
 					remoteLoading={remoteLoading}
 					remoteError={remoteError}
+					remoteCacheFetchedAt={remoteCacheFetchedAt}
 					sshHost={sshHost}
 					onPullRemote={() => {
 						void pullRemote();
@@ -120,6 +123,7 @@ export function App() {
 						await loadRepos();
 						await refreshLocalSnapshot();
 					}}
+					onWorkerChanged={refreshWorkerMeta}
 				/>
 			);
 	}

@@ -1,0 +1,13 @@
+[Unit]
+Description=RepoTracker read-only repository snapshot push
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.config/repotracker/token.env
+ExecStart=%h/.local/bin/repotracker scan --push
+Nice=10
+
+[Install]
+WantedBy=default.target
