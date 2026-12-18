@@ -242,17 +242,24 @@ Always ask Brandon and wait for his yes before:
   - Worker Vitest (`12` passed, including redacted repo E2E confirming absent commit/stash subjects in D1 and MCP responses), root Vitest (`24` passed, including `compare.test.ts` and `updater-format.test.ts`), Biome, `tsc`, and Vite build passed.
   - Live Worker `1.8.0` deployed cleanly (`serverInfo.version: "1.8.0"`, all 10 tools `readOnlyHint: true`), signed release pipeline updated (`TAURI_SIGNING_PRIVATE_KEY`, matching crate/NPM versions, NSIS updater artifacts).
 
-### Phase 4: Ship (4A Complete, Awaiting Phase 4B Approval)
+### Phase 4: Ship (Complete)
 - **Phase 4A local deliverables (Dec 18, 2026)**:
-  - Fixed Windows `.gitignore` (`Icon?` removed so all 18 `src-tauri/icons/` files are tracked for CI NSIS builds after `v1.8.0` run `50330737811` failed on missing `icon.ico`) and deleted stale `%APPDATA%\RepoTracker\mcp-token.txt`.
+  - Fixed Windows `.gitignore` (`Icon?` removed so all 16 `src-tauri/icons/` files are tracked for CI NSIS builds after `v1.8.0` run `50330737811` failed on missing `icon.ico`) and deleted stale `%APPDATA%\RepoTracker\mcp-token.txt`.
   - Added pure-Rust `sha256_hex` + `repotracker token hash` (`TokenAction::Hash`) with FIPS 180-4 test vectors, plus dry-run-by-default `scripts/rotate-token.ps1` supporting zero-downtime `[old, new]` overlap rotation for `colt-shine`, `pendragon`, and `mcp`.
   - Chunked `worker/src/retention.ts` D1 deletes in 25-snapshot (50-statement) batches and added a 3-step token rotation cutoff test to `worker/test/ingest.test.ts`; live D1 check showed `latest_rows = 67`, `attention_rows = 116`, DB size ~12.96 MB.
   - Added `StepWorker.tsx` (`Worker Sync`) to `WizardShell.tsx` (5 steps), fixed `StepDone.tsx` `useEffect` deps, wired `refreshWorkerMeta()` in `src/App.tsx`, rewrote `README.md`, bumped versions to `1.8.1` / `1.8.1.0`, and updated `CHANGELOG.md`.
-- **Phase 4B pending Brandon approval**:
-  - Commit & push `src-tauri/icons/` and `1.8.1` changes (`v1.8.1` release tag -> CI signed NSIS build + `latest.json` verification), deploy Worker `1.8.1`, update Pendragon `~/.local/bin/repotracker`, run live token rotation test confirming old token returns `401`, and publish 3 new lessons to `wellforce-brandon/LL-G`.
-- **Done when**:
-  - Fresh install on each machine reaches the Worker using only the setup wizard.
-  - Rotating a machine token immediately rejects the old token.
+- **Phase 4B verified outcomes (Dec 18, 2026)**:
+  - **Signed CI Release (`v1.8.1`)**: Pushed commit `76e0d98` to `main`; GitHub Actions run `50334134172` succeeded in 9m0s and published `https://github.com/wellforce-brandon/RepoTracker/releases/tag/v1.8.1` with `RepoTracker_1.8.1_x64-setup.exe`, `RepoTracker_1.8.1_x64-setup.exe.sig`, and signed `latest.json` (`version: "1.8.1"` for `windows-x86_64` and `windows-x86_64-nsis`).
+  - **Cloudflare Worker `1.8.1`**: Verified `wrangler whoami` on personal account `4d6f253ea9728a32ddb670e8289f7e2b` (`rememberdafuture@gmail.com`) and deployed version `2cfeccf6-44e4-41a1-9653-81581cd2c445` (`/health` ok).
+  - **CLI `1.8.1` & live push parity**: Rebuilt and installed `repotracker 1.8.1` on Colt-Shine and Pendragon (`~/.local/bin/repotracker`); `GET /v1/machines` verified both `colt-shine` (`39` repos, `app_version: "1.8.1"`, `stale: false`) and `pendragon` (`28` repos, `app_version: "1.8.1"`, `stale: false`).
+  - **Live zero-downtime token rotation (`colt-shine`)**: Executed `scripts/rotate-token.ps1 -Target colt-shine -Apply` (`9317a488ff29...` -> `6faa415ff0b0...`), verified the captured old bearer token moved from HTTP `200` to `401`, flushed the queued snapshot cleanly via `outbox flush`, and passed a fresh `repotracker scan --push` alongside `repotracker-scan.service` on Pendragon.
+  - **Published LL-G lessons (`BoardPandas/LL-G`)**:
+    - `https://github.com/BoardPandas/LL-G/blob/main/kb/git/gitignore-icon-glob-windows-icons-dir.md`
+    - `https://github.com/BoardPandas/LL-G/blob/main/kb/git/for-each-ref-nul-delimiter-00-not-x00.md`
+    - `https://github.com/BoardPandas/LL-G/blob/main/kb/tauri/tauri-v2-crate-vs-npm-minor-parity.md`
+- **Done when (Verified)**:
+  - Fresh install on each machine reaches the Worker using only the setup wizard (`StepWorker` in 5-step onboarding).
+  - Rotating a machine token immediately rejects the old token (`401` verified live and via automated Worker test).
 
 ---
 
@@ -278,3 +285,4 @@ Always ask Brandon and wait for his yes before:
 18. **`gh auth status` `(keyring)` suffix & Settings scroll containers**: `gh auth status` prints `account <user> (keyring)`, so parsing the token after `account` avoids showing `(keyring)` as the username. Inside flex `overflow-hidden` shells, give scrollable panels `h-full overflow-y-auto` so long settings lists do not clip.
 19. **`.gitignore` `Icon?` on Windows matches `src-tauri/icons/`**: On case-insensitive Windows filesystems, macOS template patterns like `Icon?` match `icons` (5 chars = `icon` + `?`) and silently hide `src-tauri/icons/` from `git status` and `git add`, breaking Linux/Windows CI `tauri-build`. Always verify trackable icon bundles with `git check-ignore -v`.
 20. **Chunk D1 `db.batch()` cleanup statements**: Worker retention deletes multiple snapshots (`repo_snapshots` + `snapshots`); batch deletes in bounded chunks (25 snapshots / 50 prepared statements) to stay well clear of D1 statement-per-batch ceilings.
+21. **Worker secret edge propagation lag vs durable outbox**: Immediately after `wrangler secret put MACHINE_TOKENS_JSON` cutover, different Cloudflare edge isolates can briefly reject the rotated token (`401`) for several seconds until secret propagation finishes; queueing scans to the local outbox first preserves the snapshot cleanly for `repotracker outbox flush`.
