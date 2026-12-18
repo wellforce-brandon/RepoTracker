@@ -1,10 +1,17 @@
-import { IconGitBranch, IconRadar, IconServer, IconSettings } from "@tabler/icons-react";
+import {
+	IconGitBranch,
+	IconRadar,
+	IconServer,
+	IconSettings,
+	IconShieldCheck,
+} from "@tabler/icons-react";
 import { cn } from "@/lib/cn";
 import type { DashboardView } from "./DashboardHeader";
 
 interface DashboardSidebarProps {
 	view: DashboardView;
 	onChangeView: (view: DashboardView) => void;
+	pullReviewCount: number;
 	attentionCount: number;
 	machineCount: number;
 	updateAvailable: boolean;
@@ -14,6 +21,7 @@ interface DashboardSidebarProps {
 export function DashboardSidebar({
 	view,
 	onChangeView,
+	pullReviewCount,
 	attentionCount,
 	machineCount,
 	updateAvailable,
@@ -39,6 +47,26 @@ export function DashboardSidebar({
 				>
 					<IconGitBranch size={16} />
 					Dashboard
+				</button>
+				<button
+					type="button"
+					onClick={() => onChangeView("pull-review")}
+					className={cn(
+						"flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm transition-colors",
+						view === "pull-review"
+							? "bg-primary/10 font-medium text-primary"
+							: "text-muted-foreground hover:bg-muted hover:text-foreground",
+					)}
+				>
+					<span className="flex items-center gap-2">
+						<IconShieldCheck size={16} />
+						Pull Review
+					</span>
+					{pullReviewCount > 0 && (
+						<span className="rounded-full bg-warning/20 px-1.5 py-0.5 font-mono text-[10px] text-warning">
+							{pullReviewCount}
+						</span>
+					)}
 				</button>
 				<button
 					type="button"

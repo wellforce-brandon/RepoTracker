@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+	type BatchSafePullSummary,
 	getVerdictMeta,
+	isBatchSafePullSummary,
 	isPullSafetyReport,
 	isSafePullOutcome,
 	PULL_SAFETY_VERDICTS,
@@ -79,5 +81,37 @@ describe("pull-safety runtime guards and verdict metadata", () => {
 			const meta = getVerdictMeta(verdict);
 			expect(meta.label.length).toBeGreaterThan(0);
 		}
+	});
+
+	it("validates BatchSafePullSummary payloads", () => {
+		const valid: BatchSafePullSummary = {
+			total: 2,
+			pulled_count: 1,
+			skipped_count: 1,
+			error_count: 0,
+			results: [
+				{
+					path: "C:\\Github\\clean",
+					name: "clean",
+					status: "pulled",
+					verdict: "up_to_date",
+					target_ref: "origin/main",
+					target_sha: "abcdef1234567",
+					message: "Fast-forwarded to origin/main (abcdef1)",
+				},
+				{
+					path: "C:\\Github\\dirty",
+					name: "dirty",
+					status: "skipped",
+					verdict: "needs_stash_non_overlapping",
+					target_ref: "origin/main",
+					target_sha: null,
+					message: "Modified tracked files present.",
+				},
+			],
+		};
+		expect(isBatchSafePullSummary(valid)).toBe(true);
+		expect(isBatchSafePullSummary({ ...valid, total: "2" })).toBe(false);
+		expect(isBatchSafePullSummary({ ...valid, results: [{ path: 1 }] })).toBe(false);
 	});
 });

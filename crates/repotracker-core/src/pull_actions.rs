@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -203,4 +203,126 @@ pub async fn safe_stash_and_fast_forward_repo(
         before_verdict: before.verdict,
         after_report,
     })
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct BatchPullItemResult {
+    pub path: String,
+    pub name: String,
+    pub status: String,
+    pub verdict: Option<PullSafetyVerdict>,
+    pub target_ref: Option<String>,
+    pub target_sha: Option<String>,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct BatchSafePullSummary {
+    pub total: usize,
+    pub pulled_count: usize,
+    pub skipped_count: usize,
+    pub error_count: usize,
+    pub results: Vec<BatchPullItemResult>,
+}
+
+/// Re-checks a single repo and runs strict `--ff-only` only when it is cleanly fast-forwardable.
+/// Never stashes, resets, cleans, or alters any dirty, colliding, conflicted, or diverged repo.
+pub async fn process_single_batch_ff_repo(
+    repo_path: &Path,
+    redact_subjects: bool,
+    allow_safe_directory: bool,
+) -> BatchPullItemResult {
+    let path = repo_path.display().to_string();
+    let name = repo_path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| path.clone());
+
+    let before = match review_repo_pull_safety(repo_path, false, false, allow_safe_directory).await {
+        Ok(report) => report,
+        Err(err) => {
+            return BatchPullItemResult {
+                path,
+                name,
+                status: "error".to_string(),
+                verdict: None,
+                target_ref: None,
+                target_sha: None,
+                message: err,
+            };
+        }
+    };
+
+    let eligible = before.verdict == PullSafetyVerdict::SafeFastForward
+        && before.safe_to_ff
+        && before.ahead_count == 0
+        && before.behind_count > 0
+        && before.overlapping_local_files.is_empty()
+        && before.merge_tree_conflicts.is_empty();
+
+    if !eligible {
+        return BatchPullItemResult {
+            path,
+            name,
+            status: "skipped".to_string(),
+            verdict: Some(before.verdict),
+            target_ref: before.target_ref,
+            target_sha: None,
+            message: before.reason,
+        };
+    }
+
+    match safe_fast_forward_repo(repo_path, redact_subjects, allow_safe_directory).await {
+        Ok(outcome) => {
+            let short_sha = &outcome.target_sha[..7.min(outcome.target_sha.len())];
+            let message = format!("Fast-forwarded to {} ({short_sha})", outcome.target_ref);
+            BatchPullItemResult {
+                path,
+                name,
+                status: "pulled".to_string(),
+                verdict: Some(outcome.after_report.verdict),
+                target_ref: Some(outcome.target_ref),
+                target_sha: Some(outcome.target_sha),
+                message,
+            }
+        }
+        Err(err) => BatchPullItemResult {
+            path,
+            name,
+            status: "error".to_string(),
+            verdict: Some(before.verdict),
+            target_ref: before.target_ref,
+            target_sha: None,
+            message: err,
+        },
+    }
+}
+
+pub async fn batch_safe_fast_forward_repos(
+    repo_paths: &[PathBuf],
+    redact_subjects: bool,
+    allow_safe_directory: bool,
+) -> BatchSafePullSummary {
+    let mut results = Vec::with_capacity(repo_paths.len());
+    let mut pulled_count = 0usize;
+    let mut skipped_count = 0usize;
+    let mut error_count = 0usize;
+
+    for path in repo_paths {
+        let item = process_single_batch_ff_repo(path, redact_subjects, allow_safe_directory).await;
+        match item.status.as_str() {
+            "pulled" => pulled_count += 1,
+            "skipped" => skipped_count += 1,
+            _ => error_count += 1,
+        }
+        results.push(item);
+    }
+
+    BatchSafePullSummary {
+        total: repo_paths.len(),
+        pulled_count,
+        skipped_count,
+        error_count,
+        results,
+    }
 }

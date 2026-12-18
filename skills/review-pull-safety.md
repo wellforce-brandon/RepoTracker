@@ -10,3 +10,4 @@ Use this skill when Brandon asks whether behind or out-of-sync repositories are 
    - **Blocked (`blocked_collision` / `blocked_conflict`)**: name the exact `overlapping_local_files` and `merge_tree_conflicts` that would block or conflict with `origin/<default>`. Do not tell Brandon to run destructive clean/reset commands.
    - **Unpushed or Other Branch (`diverged_unpushed` / `not_on_default_branch`)**: highlight `ahead_count` unpushed commits or active feature branch so forgotten work is pushed or reviewed first.
 3. If `analysis_depth` is `"summary_fallback"` (from an older scanner version) and dirty files exist, advise re-scanning on that machine (`repotracker review-pull`) before pulling.
+4. For local batch updates of clean fast-forwardable repositories on one machine, advise `repotracker pull-safe --fetch` (dry-run by default) followed by `repotracker pull-safe --apply` after Brandon confirms. Never suggest `--apply` for colliding, dirty, or diverged repos.

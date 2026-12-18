@@ -147,7 +147,7 @@ export function useMachineSnapshots() {
 		void refreshWorkerMeta();
 	}, [refreshWorkerMeta]);
 
-	const refreshLocalSnapshot = useCallback(async () => {
+	const refreshLocalSnapshot = useCallback(async (options?: { fetch?: boolean }) => {
 		setLocalSnapshotLoading(true);
 		try {
 			const dirs = await db.select().from(scanDirectory);
@@ -161,7 +161,7 @@ export function useMachineSnapshots() {
 			const excludedList = Array.isArray(parsed)
 				? parsed.filter((item): item is string => typeof item === "string")
 				: [];
-			const snap = await scanLocalSnapshot(activeDirs, excludedList, false);
+			const snap = await scanLocalSnapshot(activeDirs, excludedList, options?.fetch ?? false);
 			setLocalSnapshot(snap);
 		} catch (err) {
 			console.warn("[useMachineSnapshots] local snapshot probe failed:", err);

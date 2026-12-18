@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.11.0.0] - 2026-12-18
+
+### Added
+- **Batch Pull Safety Review View**: Added dedicated **Pull Review** sidebar view (`PullReviewView`, `PullReviewRow`, `PullReviewBatchBar`, `src/types/pull-review.ts`) grouping behind repositories across all connected machines into **Safe to Fast-Forward**, **Needs Safety Stash**, **Blocked**, and **Diverged / Other Branch** with clickable KPI filter cards, machine filter, search, and **Fetch & Recheck All**
+- **Local Batch Fast-Forward Engine & Live Progress**: Added `batch_safe_fast_forward_repos` and `process_single_batch_ff_repo` in `crates/repotracker-core/src/pull_actions.rs`, Tauri command `batch_safe_fast_forward_repos_cmd` emitting live `pull_safety:batch_progress` events, inline confirmation, animated progress bar, and `ActivityBar` status strictly refusing dirty, colliding, conflicted, diverged, or remote repositories
+- **CLI `repotracker pull-safe`**: Added dry-run-by-default `repotracker pull-safe` (`--root`, `--fetch`, `--apply`, `--json`, `--safe-directory`) in `crates/repotracker-cli/src/pull_commands.rs` and updated `skills/review-pull-safety.md`
+
+### Fixed
+- **Pull Safety Header Wrapping**: Split `PullSafetyPanel` header into two unwrapped rows inside the 440px repo drawer so the verdict badge pill and **Fetch & Recheck** button never wrap awkwardly
+
+### Changed
+- Bumped workspace crates, Tauri app (`1.11.0` / `1.11.0.0`), Worker metadata (`1.11.0`), and MCP server version (`1.11.0`)
+
 ## [1.10.0.0] - 2026-12-18
 
 ### Added

@@ -3,7 +3,9 @@ use std::path::Path;
 use std::process::Command;
 
 use repotracker_core::probe::{probe_repo, ProbeOptions};
-use repotracker_core::pull_actions::{safe_fast_forward_repo, safe_stash_and_fast_forward_repo};
+use repotracker_core::pull_actions::{
+    batch_safe_fast_forward_repos, safe_fast_forward_repo, safe_stash_and_fast_forward_repo,
+};
 use repotracker_core::schema::PullSafetyVerdict;
 use tempfile::TempDir;
 
@@ -251,4 +253,64 @@ async fn safe_stash_and_fast_forward_stashes_edits_and_refuses_collisions() {
             .replace("\r\n", "\n"),
         "base\n"
     );
+}
+
+#[tokio::test]
+async fn batch_safe_fast_forward_pulls_only_clean_and_skips_dirty_and_colliding() {
+    let tmp_clean = TempDir::new().unwrap();
+    let (_seed_c, clean) = setup_behind_pair(&tmp_clean);
+    fs::write(clean.join("keep.md"), "stay safe\n").unwrap();
+
+    let tmp_col = TempDir::new().unwrap();
+    let (_seed_x, colliding) = setup_behind_pair(&tmp_col);
+    fs::write(colliding.join("incoming.txt"), "local collision\n").unwrap();
+
+    let tmp_dirty = TempDir::new().unwrap();
+    let (_seed_d, dirty) = setup_behind_pair(&tmp_dirty);
+    fs::write(dirty.join("README.md"), "local dirty edit\n").unwrap();
+
+    let summary = batch_safe_fast_forward_repos(
+        &[clean.clone(), colliding.clone(), dirty.clone()],
+        false,
+        false,
+    )
+    .await;
+
+    assert_eq!(summary.total, 3);
+    assert_eq!(summary.pulled_count, 1);
+    assert_eq!(summary.skipped_count, 2);
+    assert_eq!(summary.error_count, 0);
+
+    assert_eq!(summary.results[0].status, "pulled");
+    assert_eq!(
+        fs::read_to_string(clean.join("incoming.txt"))
+            .unwrap()
+            .replace("\r\n", "\n"),
+        "remote version\n"
+    );
+    assert_eq!(
+        fs::read_to_string(clean.join("keep.md")).unwrap(),
+        "stay safe\n"
+    );
+
+    assert_eq!(summary.results[1].status, "skipped");
+    assert_eq!(
+        summary.results[1].verdict,
+        Some(PullSafetyVerdict::BlockedCollision)
+    );
+    assert_eq!(
+        fs::read_to_string(colliding.join("incoming.txt")).unwrap(),
+        "local collision\n"
+    );
+
+    assert_eq!(summary.results[2].status, "skipped");
+    assert_eq!(
+        summary.results[2].verdict,
+        Some(PullSafetyVerdict::NeedsStashNonOverlapping)
+    );
+    assert_eq!(
+        fs::read_to_string(dirty.join("README.md")).unwrap(),
+        "local dirty edit\n"
+    );
+    assert_eq!(git(&dirty, &["stash", "list"]), "");
 }

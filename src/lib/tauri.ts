@@ -1,5 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import {
+	type BatchSafePullSummary,
+	isBatchSafePullSummary,
 	isPullSafetyReport,
 	isSafePullOutcome,
 	type PullSafetyReport,
@@ -355,6 +357,14 @@ export async function safeStashAndFastForwardRepo(path: string): Promise<SafePul
 	const raw: unknown = await invoke("safe_stash_and_fast_forward_repo_cmd", { path });
 	if (!isSafePullOutcome(raw)) {
 		throw new Error("Invalid response returned by safe_stash_and_fast_forward_repo_cmd");
+	}
+	return raw;
+}
+
+export async function batchSafeFastForwardRepos(paths: string[]): Promise<BatchSafePullSummary> {
+	const raw: unknown = await invoke("batch_safe_fast_forward_repos_cmd", { paths });
+	if (!isBatchSafePullSummary(raw)) {
+		throw new Error("Invalid response returned by batch_safe_fast_forward_repos_cmd");
 	}
 	return raw;
 }

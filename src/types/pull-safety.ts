@@ -142,3 +142,54 @@ const VERDICT_META_MAP: Record<PullSafetyVerdict, VerdictMeta> = {
 export function getVerdictMeta(verdict: PullSafetyVerdict): VerdictMeta {
 	return VERDICT_META_MAP[verdict];
 }
+
+export interface BatchPullItemResult {
+	path: string;
+	name: string;
+	status: string;
+	verdict: PullSafetyVerdict | null;
+	target_ref: string | null;
+	target_sha: string | null;
+	message: string;
+}
+
+export interface BatchSafePullSummary {
+	total: number;
+	pulled_count: number;
+	skipped_count: number;
+	error_count: number;
+	results: BatchPullItemResult[];
+}
+
+export interface BatchPullProgressPayload {
+	index: number;
+	total: number;
+	path: string;
+	name: string;
+	phase: string;
+}
+
+function isBatchPullItemResult(value: unknown): value is BatchPullItemResult {
+	if (!isRecord(value)) return false;
+	return (
+		isString(value.path) &&
+		isString(value.name) &&
+		isString(value.status) &&
+		(value.verdict === undefined || value.verdict === null || isPullSafetyVerdict(value.verdict)) &&
+		(value.target_ref === undefined || isNullableString(value.target_ref)) &&
+		(value.target_sha === undefined || isNullableString(value.target_sha)) &&
+		isString(value.message)
+	);
+}
+
+export function isBatchSafePullSummary(value: unknown): value is BatchSafePullSummary {
+	if (!isRecord(value)) return false;
+	return (
+		isFiniteNumber(value.total) &&
+		isFiniteNumber(value.pulled_count) &&
+		isFiniteNumber(value.skipped_count) &&
+		isFiniteNumber(value.error_count) &&
+		Array.isArray(value.results) &&
+		value.results.every(isBatchPullItemResult)
+	);
+}

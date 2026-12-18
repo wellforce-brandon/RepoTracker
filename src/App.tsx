@@ -43,6 +43,7 @@ export function App() {
 		remoteCacheFetchedAt,
 		sshHost,
 		pullRemote,
+		loadRemoteForMachine,
 		attentionItems,
 		attentionLoading,
 		attentionError,
@@ -231,6 +232,12 @@ export function App() {
 					updater={updater}
 					onPullRemote={() => {
 						void pullRemote();
+					}}
+					onLoadAllMachines={async () => {
+						await loadRemoteForMachine("all");
+					}}
+					onFetchLocalSnapshot={async () => {
+						await refreshLocalSnapshot({ fetch: true });
 					}}
 					onRescan={() => {
 						forceRescanRef.current = true;

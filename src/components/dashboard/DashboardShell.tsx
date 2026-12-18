@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { SettingsPanel } from "@/components/settings/SettingsPanel";
 import type { MachineTab } from "@/hooks/useMachineSnapshots";
 import type { RepoRow } from "@/hooks/useRepos";
 import type { UseUpdaterResult } from "@/hooks/useUpdater";
 import type { MachineReposInput } from "@/types/compare";
+import { buildPullReviewItems } from "@/types/pull-review";
 import type { Snapshot } from "@/types/snapshot";
 import type { WorkerAttentionItem, WorkerConfig, WorkerMachineSummary } from "@/types/worker";
 import { ActivityBar } from "./ActivityBar";
@@ -11,6 +12,7 @@ import { DashboardHeader, type DashboardView } from "./DashboardHeader";
 import { DashboardRemoteBody } from "./DashboardRemoteBody";
 import { DashboardSidebar } from "./DashboardSidebar";
 import { MachinesView } from "./MachinesView";
+import { PullReviewView } from "./PullReviewView";
 import { RadarView } from "./RadarView";
 import { RepoDetailDrawer } from "./RepoDetailDrawer";
 
@@ -41,6 +43,8 @@ interface DashboardShellProps {
 	sshHost: string;
 	updater: UseUpdaterResult;
 	onPullRemote: () => void;
+	onLoadAllMachines: () => Promise<void>;
+	onFetchLocalSnapshot: () => Promise<void>;
 	onRescan: () => void;
 	onReload: () => Promise<void>;
 	onWorkerChanged: () => Promise<void>;
@@ -71,6 +75,8 @@ export function DashboardShell({
 	sshHost,
 	updater,
 	onPullRemote,
+	onLoadAllMachines,
+	onFetchLocalSnapshot,
 	onRescan,
 	onReload,
 	onWorkerChanged,
@@ -155,11 +161,17 @@ export function DashboardShell({
 								? "Updating connected machines..."
 								: pullBusyLabel;
 
+	const pullReviewCount = useMemo(
+		() => buildPullReviewItems(compareMachines, localMachineId).counts.total,
+		[compareMachines, localMachineId],
+	);
+
 	return (
 		<div className="flex h-screen">
 			<DashboardSidebar
 				view={view}
 				onChangeView={setView}
+				pullReviewCount={pullReviewCount}
 				attentionCount={attentionItems.length}
 				machineCount={workerMachines.length}
 				updateAvailable={updater.status === "available"}
@@ -190,7 +202,27 @@ export function DashboardShell({
 				<ActivityBar active={backgroundActivityLabel !== null} label={backgroundActivityLabel} />
 
 				<div className="flex-1 overflow-hidden p-6">
-					{view === "radar" ? (
+					{view === "pull-review" ? (
+						<PullReviewView
+							machines={compareMachines}
+							localMachineId={localMachineId}
+							workerConfigured={workerConfigured}
+							hasRemoteMachines={remoteMachines.length > 0}
+							localSnapshotLoading={localSnapshotLoading}
+							remoteLoading={remoteLoading}
+							onSelectRepo={(repo, machineId) => {
+								setSelectedOverrideRepo({ repo, machineId });
+								setSelectedRepoId(null);
+							}}
+							onLoadAllMachines={onLoadAllMachines}
+							onFetchRecheckAll={async () => {
+								await onFetchLocalSnapshot();
+								if (workerConfigured) await onLoadAllMachines();
+							}}
+							onReload={onReload}
+							onBusyChange={setPullBusyLabel}
+						/>
+					) : view === "radar" ? (
 						<RadarView
 							items={attentionItems}
 							machines={workerMachines}

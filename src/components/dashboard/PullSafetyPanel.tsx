@@ -100,22 +100,12 @@ export function PullSafetyPanel({ repo, onReload, onBusyChange }: PullSafetyPane
 
 	return (
 		<div className="space-y-2.5 rounded-lg border border-border bg-card/40 p-3">
-			<div className="flex items-center justify-between gap-2">
-				<span className="flex items-center gap-1.5 text-xs font-medium uppercase text-muted-foreground">
-					<IconShieldCheck size={14} />
-					Pull Safety
-				</span>
-				<div className="flex items-center gap-2">
-					{meta && report && (
-						<span
-							className={cn(
-								"rounded-full px-2 py-0.5 text-[11px] font-medium",
-								VERDICT_BADGE_CLASSES[meta.tone],
-							)}
-						>
-							{meta.label}
-						</span>
-					)}
+			<div className="space-y-2">
+				<div className="flex items-center justify-between gap-2">
+					<span className="flex items-center gap-1.5 whitespace-nowrap text-xs font-medium uppercase text-muted-foreground">
+						<IconShieldCheck size={14} className="shrink-0" />
+						Pull Safety
+					</span>
 					{canActLocally && (
 						<button
 							type="button"
@@ -124,13 +114,25 @@ export function PullSafetyPanel({ repo, onReload, onBusyChange }: PullSafetyPane
 								void handleRecheck();
 							}}
 							title="Fetch origin and recompute pull safety"
-							className="inline-flex items-center gap-1 rounded border border-border px-2 py-0.5 text-[11px] text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+							className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded border border-border px-2 py-0.5 text-[11px] text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
 						>
 							<IconRefresh size={12} className={busyAction === "recheck" ? "animate-spin" : ""} />
 							Fetch & Recheck
 						</button>
 					)}
 				</div>
+				{meta && report && (
+					<div>
+						<span
+							className={cn(
+								"inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium",
+								VERDICT_BADGE_CLASSES[meta.tone],
+							)}
+						>
+							{meta.label}
+						</span>
+					</div>
+				)}
 			</div>
 
 			{!report ? (

@@ -45,6 +45,7 @@ pub fn run() {
             commands::pull_safety::review_repo_pull_safety_cmd,
             commands::pull_safety::safe_fast_forward_repo_cmd,
             commands::pull_safety::safe_stash_and_fast_forward_repo_cmd,
+            commands::pull_safety::batch_safe_fast_forward_repos_cmd,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
