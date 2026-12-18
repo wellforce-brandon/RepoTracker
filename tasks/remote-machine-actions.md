@@ -55,6 +55,11 @@ Let Brandon trigger safe fast-forward pulls (`pull_safe`) and on-demand rescans 
   - Version bump to `1.13.0` / `1.13.0.0` across `Cargo.toml`, `Cargo.lock` (workspace crates only), `package.json`, `src-tauri/tauri.conf.json`, `worker/package.json`, `worker/src/mcp_tools.ts`, `worker/src/enrollment.ts`, `worker/test/mcp.test.ts`; updated `CHANGELOG.md`, `README.md`, and `skills/review-pull-safety.md`.
   - Verification: Rust `cargo check --offline`, `29` tests, `0` clippy warnings; Worker `tsc --noEmit`, `21` tests, dry-run bundle ok (`1501.03 KiB / gzip 268.39 KiB`); Frontend Biome clean on all 33 touched files, `tsc --noEmit`, `15` test files / `52` tests, Vite production build succeeded.
   - Next: Milestone 3 Ship (requires Brandon's approval for remote D1 migration `0003_remote_jobs.sql`, Worker `1.13.0` deploy, commit & push `main` for signed release `v1.13.0`, Colt-Shine + Pendragon CLI rebuilds, and Pendragon `repotracker-agent.service` setup).
+- **Milestone 3 Checkpoint 3 (2026-12-18, Shipped & Verified End to End):**
+  - D1 & Worker: Applied `0003_remote_jobs.sql` remotely on personal account `4d6f253ea9728a32ddb670e8289f7e2b` (`6` commands, `1.16ms`) and deployed Worker `1.13.0` (`108222b0-ccdb-4367-ab61-cec9ad09ff43`, `/health` OK).
+  - Desktop Release: Commit `57124ad` pushed to `main`; CI run `50392462448` published signed release `https://github.com/wellforce-brandon/RepoTracker/releases/tag/v1.13.0` (`RepoTracker_1.13.0_x64-setup.exe`, `.sig`, `latest.json`).
+  - Machines & Agent: Colt-Shine (`app=1.13.0`, `repos=39`, `dirty=15`, snapshot `0acc6616-9a98-4044-90c2-a8161eff542e`, `agent=offline`) and Pendragon (`app=1.13.0`, `repos=28`, `dirty=10`, offline build, snapshot `e853737a-3dac-4c73-9414-e2eafeb6c48b`, `repotracker-agent.service` active, `Linger=yes`, `allow_remote_actions=true`, `agent=ready`).
+  - Live E2E Job: `2edea92e-fffe-470c-968e-ed0feb6259a8` (`rescan` on `pendragon`, `requested_by: machine:colt-shine`) claimed in 11s, completed in 2s (`succeeded`), pushed snapshot `29d2a08c-3170-4b91-80c7-06bd1fb2f946` (`28` repos, `0` errors).
 
 ## Lessons Learned / Gotchas
 - Keep `Cargo.lock` offline-safe for Pendragon builds: verify `cargo check --offline -p repotracker-cli` whenever touching Cargo manifests. Enabling tokio `"time"` and `"signal"` in `repotracker-cli` required zero new crates.
