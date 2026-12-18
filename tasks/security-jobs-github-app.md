@@ -54,6 +54,12 @@ Deliver the combined security and low-maintenance upgrade across Phases 1, 2 (Wo
   - Live `GET /v1/attention/changes?since=0&limit=2` returned `HTTP 200` (`appeared_count: 113`, `resolved_count: 1`).
   - Live member isolation verified: Pendragon `POST /v1/pairing-codes` returned `HTTP 403`.
   - Live remote `rescan` job `9beb5605-8490-4c71-929f-08606662e5c0` completed (`succeeded`, snapshot `52b7f794-c1b2-4981-ba87-d8bb57739a3b`, `29` repos, `0` errors).
+- Milestone 4 (GitHub App live + static machine token retirement) complete:
+  - Signed desktop release `v1.15.0` CI run `50405851458` completed (`success`).
+  - Removed `EnvironmentFile=%h/.config/repotracker/token.env` from Pendragon systemd units, reloaded daemon, restarted `repotracker-agent.service` (`active`), deleted `~/.config/repotracker/token.env`, and verified `scan --push` via `~/.config/repotracker/credentials` (`600 brandon`).
+  - Added admin-only `POST /v1/github/sync`, flipped `ALLOW_STATIC_TOKENS = "false"` in `worker/wrangler.toml`, uploaded `GITHUB_APP_ID` (`6291599`) and `GITHUB_APP_PRIVATE_KEY` on personal account `4d6f253ea9728a32ddb670e8289f7e2b`, deployed Worker `e11749b3-26ae-4e2a-8300-3340999d16ce`, and permanently deleted `MACHINE_TOKENS_JSON` (retaining `MCP_TOKEN_HASH` until Hub swap).
+  - Verified both machines on pure D1 auth (`colt-shine`: `auth=d1 tokens=1`; `pendragon`: `auth=d1 tokens=1 agent=ready`).
+  - Triggered live `POST /v1/github/sync`: `syncedRepos: 41`, `openPrs: 18` across `boardpandas` (`194678052`, including `supportforge-platform #556` `review_required`) and `wellforce-brandon` (`194678025`); `missingOwners` surfaced `aumatahq`, `ghost-foundry`, `h3ikablad3`, `redsovereignone`, `support-forge` cleanly in `github_sync_status`.
 
 ## Lessons Learned / Gotchas
 - Fixing the empty `MACHINE_TOKENS_JSON` early return in `worker/src/auth.ts` before retiring static tokens prevents locking out every D1-paired machine.

@@ -1,6 +1,6 @@
 # RepoTracker AI Handoff Checkpoint
 
-**Updated:** 2026-12-18 (v1.15.0 Worker, D1, & CLIs Live; Release CI Running)
+**Updated:** 2026-12-18 (v1.15.0 Live: D1-Only Machine Auth & GitHub App PR Sync Verified)
 **Repo:** `C:\Github\RepoTracker` (`wellforce-brandon/RepoTracker`)
 **Branch:** `main` (`0c412b3` plus this docs checkpoint; clean working tree)
 
@@ -8,16 +8,18 @@
 
 ## 1. Current Deployed Baseline (Live Production)
 
-- **Desktop App Release:** Release **`v1.15.0`** building via CI run `50405851458` (commit `0c412b3`; previous live signed release is **`v1.14.1`** at `ff44128`).
+- **Desktop App Release:** Signed NSIS release **`v1.15.0`** published at `https://github.com/wellforce-brandon/RepoTracker/releases/tag/v1.15.0` (commit `0c412b3`, CI run `50405851458`).
 - **Cloudflare Worker & D1 (Personal Account ONLY):**
   - Account email: `rememberdafuture@gmail.com`
   - Account ID: `4d6f253ea9728a32ddb670e8289f7e2b` (pinned in `worker/wrangler.toml`; NEVER touch Wellforce company Cloudflare)
-  - Live Worker URL: `https://repotracker.repotracker-worker.workers.dev` (running **`1.15.0`**, Version ID `dd334b22-f947-4de1-aeda-df64e6cbeda9`, `/health` ok, unauthenticated `POST /mcp` returns `401`, `ALLOW_STATIC_TOKENS = "true"` during cutover grace period)
+  - Live Worker URL: `https://repotracker.repotracker-worker.workers.dev` (running **`1.15.0`**, Version ID `e11749b3-26ae-4e2a-8300-3340999d16ce`, `/health` ok, unauthenticated `POST /mcp` returns `401`, `ALLOW_STATIC_TOKENS = "false"`)
+  - Secrets: `GITHUB_APP_ID` (`6291599`), `GITHUB_APP_PRIVATE_KEY`, and legacy `MCP_TOKEN_HASH` (`MACHINE_TOKENS_JSON` permanently deleted).
   - D1 database: `repotracker` (`ddc912d3-0a10-4814-babc-6c39c63e0032`), migrations `0001` through `0007` applied remotely.
+  - GitHub App `repotracker-pr-sync` (`6291599`): active on `wellforce-brandon` (`194678025`) and `boardpandas` (`194678052`). Live `POST /v1/github/sync` synced `41` repos and `18` open PRs (including `boardpandas/supportforge-platform #556`, `boardpandas/tcg #79`, `boardpandas/caravail #19-#24`, `wellforce-brandon/cleaning-planner #1`, `wellforce-brandon/tmnt-sf #2`). Additional orgs surfaced in `github_sync_status` as `missing_installation`: `aumatahq`, `ghost-foundry`, `h3ikablad3`, `redsovereignone`, `support-forge`.
 - **Wellforce MCP Hub:** Connected to `custom:repotracker` (`https://repotracker.repotracker-worker.workers.dev/mcp`, legacy Bearer auth `MCP_TOKEN_HASH` still active until swapped to a D1-managed `mcp_tokens` token, **28 tools** live including `list_changes`).
-- **Connected CLIs & Remote Agents (Both Verified Online at `1.15.0` & Auto-Exchanged):**
-  - **Colt-Shine (Windows):** `C:\Github\RepoTracker\target\release\repotracker.exe` (`1.15.0`), `39` repos (`dirty=15`, `token_source=keychain`, `auth=both`, `tokens=2`, `agent=offline` until desktop app updates and enables remote actions).
-  - **Pendragon (Linux, `ssh pendragon`):** `~/.local/bin/repotracker` (`1.15.0`), `29` repos (`dirty=10`, snapshot `52b7f794-c1b2-4981-ba87-d8bb57739a3b`, `token_source=credentials` mode `600 brandon`, `auth=both`, `tokens=2`), **`agent=ready`** (`repotracker-agent.service` active, `Linger=yes`, `allow_remote_actions=true`).
+- **Connected CLIs & Remote Agents (Both Verified Online at `1.15.0`, Pure D1 Auth):**
+  - **Colt-Shine (Windows):** `C:\Github\RepoTracker\target\release\repotracker.exe` (`1.15.0`), `39` repos (`dirty=16`, `token_source=keychain`, `auth=d1`, `tokens=1`, `agent=offline` until desktop app updates and enables remote actions).
+  - **Pendragon (Linux, `ssh pendragon`):** `~/.local/bin/repotracker` (`1.15.0`), `29` repos (`dirty=10`, `token_source=credentials` mode `600 brandon`, `token.env` & `EnvironmentFile` removed, `auth=d1`, `tokens=1`), **`agent=ready`** (`repotracker-agent.service` active, `Linger=yes`, `allow_remote_actions=true`).
 
 ---
 
@@ -44,7 +46,7 @@ Plan: [security-jobs-github-app.md](file:///C:/Github/RepoTracker/tasks/security
   - Live `GET /v1/attention/changes?since=0&limit=2` returned `HTTP 200` (`appeared_count: 113`, `resolved_count: 1`).
   - Live member isolation check: Pendragon `POST /v1/pairing-codes` returned `HTTP 403`.
   - Live remote `rescan` job `9beb5605-8490-4c71-929f-08606662e5c0` claimed in 8s, succeeded in 3s, pushed snapshot `52b7f794-c1b2-4981-ba87-d8bb57739a3b` (`29` repos, `0` errors).
-- **Remaining Manual External Steps:** (1) Create & install GitHub App and upload `GITHUB_APP_ID` + `GITHUB_APP_PRIVATE_KEY` via `wrangler secret put`; (2) Update Colt-Shine Desktop App to `v1.15.0`; (3) Swap Wellforce MCP Hub token to a D1-managed `mcp_tokens` bearer token and inspect Hub `readOnlyHint` classification; (4) Remove `REPOTRACKER_TOKEN` from Windows env / Pendragon systemd `EnvironmentFile`, flip `ALLOW_STATIC_TOKENS = "false"`, deploy, and delete legacy `MACHINE_TOKENS_JSON` and `MCP_TOKEN_HASH`.
+- **Remaining Manual External Steps:** (1) Update Colt-Shine Desktop App to signed `v1.15.0` via Settings > Updates; (2) Mint a D1-managed `mcp_tokens` token in Settings > MCP Access Tokens, swap Wellforce MCP Hub (`custom:repotracker`), then delete legacy `MCP_TOKEN_HASH`; (3) Optionally install `repotracker-pr-sync` on `aumatahq`, `ghost-foundry`, `h3ikablad3`, `redsovereignone`, and `support-forge`, and delete the downloaded `.pem` file from `Downloads`.
 
 ### `v1.14.1` Desktop-Only Release (Shipped at `ff44128`)
 - CI run `50401403527` (`completed` / `success`); signed assets live at `https://github.com/wellforce-brandon/RepoTracker/releases/tag/v1.14.1` (`RepoTracker_1.14.1_x64-setup.exe`, `.sig`, `latest.json`). Worker, D1, and CLIs remain on `1.14.0` (no backend changes).

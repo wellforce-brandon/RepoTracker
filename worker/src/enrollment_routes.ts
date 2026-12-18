@@ -1,5 +1,6 @@
 import type { Context } from "hono";
 import { z } from "zod";
+import { recomputeAllAttention } from "./attention";
 import { getAttentionConfigData, updateAttentionConfigData } from "./attention_config";
 import {
 	authenticateRead,
@@ -7,6 +8,7 @@ import {
 	canManageMachine,
 	isAdminCaller,
 } from "./auth";
+import { toInt } from "./db";
 import {
 	createPairingCode,
 	DomainError,
@@ -17,6 +19,7 @@ import {
 	revokePairingCode,
 	updateMachineMeta,
 } from "./enrollment";
+import { syncGitHubPullRequests } from "./github_sync";
 import { createMcpToken, exchangeStaticToken, listMcpTokens, revokeMcpToken } from "./mcp_tokens";
 import type { Env } from "./types";
 
@@ -259,5 +262,19 @@ export async function handleRevokeMcpToken(c: Context<{ Bindings: Env }>): Promi
 		return c.json(await revokeMcpToken(c.env, tokenId));
 	} catch (err) {
 		return handleRouteError(c, "revoke_mcp_token_error", err);
+	}
+}
+
+export async function handleSyncGitHubPrs(c: Context<{ Bindings: Env }>): Promise<Response> {
+	const gate = await requireAdmin(c);
+	if (!gate.ok) return gate.res;
+	const nowSecs = Math.floor(Date.now() / 1000);
+	const defaultInterval = Math.max(60, toInt(c.env.DEFAULT_SCAN_INTERVAL_SECS, 1800));
+	try {
+		const syncRes = await syncGitHubPullRequests(c.env, nowSecs);
+		await recomputeAllAttention(c.env.DB, nowSecs, defaultInterval);
+		return c.json({ ok: true, ...syncRes, server_time: nowSecs });
+	} catch (err) {
+		return handleRouteError(c, "sync_github_prs_error", err);
 	}
 }
