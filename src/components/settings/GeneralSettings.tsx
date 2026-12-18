@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react";
 import { getConfig, setConfig } from "@/hooks/useConfig";
+import { DEFAULT_HANDOFF_DIR, sanitizeHandoffDir } from "@/lib/repo-handoff";
 
 export function GeneralSettings() {
 	const [staleThreshold, setStaleThreshold] = useState("30");
 	const [skipSyncHours, setSkipSyncHours] = useState("3");
 	const [scanHistoryLimit, setScanHistoryLimit] = useState("10");
 	const [sshRemoteHost, setSshRemoteHost] = useState("pendragon");
+	const [handoffDir, setHandoffDir] = useState(DEFAULT_HANDOFF_DIR);
+	const [handoffDirError, setHandoffDirError] = useState<string | null>(null);
 
 	useEffect(() => {
 		getConfig("stale_threshold_days").then((v) => {
@@ -19,6 +22,9 @@ export function GeneralSettings() {
 		});
 		getConfig("ssh_remote_host").then((v) => {
 			if (v) setSshRemoteHost(v);
+		});
+		getConfig("handoff_dir").then((v) => {
+			if (v) setHandoffDir(sanitizeHandoffDir(v) ?? DEFAULT_HANDOFF_DIR);
 		});
 	}, []);
 
@@ -50,6 +56,19 @@ export function GeneralSettings() {
 		if (trimmed.length > 0) {
 			setConfig("ssh_remote_host", trimmed);
 		}
+	}
+
+	function saveHandoffDir() {
+		const clean = sanitizeHandoffDir(handoffDir);
+		if (!clean) {
+			setHandoffDirError(
+				"Enter a relative folder inside each repo (no '..', drive letters, or '.git').",
+			);
+			return;
+		}
+		setHandoffDirError(null);
+		setHandoffDir(clean);
+		setConfig("handoff_dir", clean);
 	}
 
 	return (
@@ -132,6 +151,26 @@ export function GeneralSettings() {
 						placeholder="pendragon"
 						className="w-56 rounded-lg border border-border bg-card px-3 py-2 font-mono text-sm text-foreground outline-none focus:border-primary"
 					/>
+				</div>
+
+				<div>
+					<label htmlFor="handoff-dir" className="mb-1 block text-sm font-medium">
+						AI handoff folder
+					</label>
+					<p className="mb-2 text-xs text-muted-foreground">
+						Relative folder inside each repository where AI resolution handoffs are saved (created
+						automatically if missing).
+					</p>
+					<input
+						id="handoff-dir"
+						type="text"
+						value={handoffDir}
+						onChange={(e) => setHandoffDir(e.target.value)}
+						onBlur={saveHandoffDir}
+						placeholder={DEFAULT_HANDOFF_DIR}
+						className="w-64 rounded-lg border border-border bg-card px-3 py-2 font-mono text-sm text-foreground outline-none focus:border-primary"
+					/>
+					{handoffDirError && <p className="mt-1 text-xs text-destructive">{handoffDirError}</p>}
 				</div>
 			</div>
 		</section>

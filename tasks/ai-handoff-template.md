@@ -1,28 +1,32 @@
-# RepoTracker v1.12.0 Plan: Deterministic "AI handoff to resolve" Clipboard Template
+# RepoTracker v1.12.x Plan: Deterministic "AI handoff to resolve" & Designated Handoff Folder
 
 ## Goal
-Generate a paste-ready, deterministic Markdown handoff brief for any repository that is stuck or requires extra steps (zero LLM API calls, zero working-tree writes), expose a one-click **`AI handoff to resolve`** clipboard button (plus inline preview) in the Repo Drawer and **Pull Review** view, and provide full CLI (`repotracker handoff`) and Worker/MCP (`GET /v1/handoff` + MCP tool #20 `generate_repo_handoff`) parity.
+Generate a paste-ready, deterministic Markdown handoff brief for any repository that is stuck or requires extra steps (zero LLM API calls, zero working-tree writes), instruct the AI to save its audit and resolution plan into a designated relative folder (default `tasks/handoffs/`, configurable and auto-created if missing), and expose both clipboard copy and local save actions across Desktop UI, CLI, and MCP tool #20.
 
 ## Milestones
 
-### Milestone 1: Template Engine, Desktop Button, CLI, MCP Tool #20, & Local Verification (Complete & Verified)
-- Created `crates/repotracker-core/src/handoff.rs` (`415` lines: `HandoffContext`, `build_repo_handoff_markdown`, verdict playbooks, capped evidence lists, redaction handling, hard safety guardrails, unit test).
-- Added `repotracker handoff --repo <PATH> [--fetch] [--redact-subjects] [--safe-directory] [--json]` in `crates/repotracker-cli/src/pull_commands.rs` and `main.rs`.
-- Added `worker/src/handoff.ts` (`366` lines: `GET /v1/handoff` + `queryRepoHandoff` with pre-`1.10.0` fallback), registered read-only MCP tool #20 `generate_repo_handoff` in `worker/src/mcp_tools.ts`, and extended `worker/test/mcp.test.ts`.
-- Created `src/lib/repo-handoff.ts` (`277` lines) + `src/lib/repo-handoff.test.ts` (`3` tests) and `src/components/dashboard/PullHandoffBar.tsx` (`95` lines: **`AI handoff to resolve`** clipboard button with inline **Preview** toggle in `PullSafetyPanel` and compact row button in `PullReviewRow`).
-- Extracted `computeBackgroundActivityLabel` into `src/components/dashboard/ActivityBar.tsx` (`38` lines) so `DashboardShell.tsx` stays at `295` lines (`< 300`).
-- Bumped versions to `1.12.0` / `1.12.0.0`, updated `skills/review-pull-safety.md`, `CHANGELOG.md`, and `README.md`.
+### v1.12.0 Milestone 1 & 2 (Shipped & Verified)
+- Deployed Worker `1.12.0` (`270911cd-e81c-4dc1-9ea2-66d8e6c672bc`) with `GET /v1/handoff` and MCP tool #20 `generate_repo_handoff`; pushed `2dacca2`; CI run `50384873683` published signed release `https://github.com/wellforce-brandon/RepoTracker/releases/tag/v1.12.0`.
+- Rebuilt & pushed `repotracker 1.12.0` on Colt-Shine (`39` repos) and Pendragon (`28` repos, offline build); verified live `GET /v1/handoff` returning the `tcg` brief.
 
-### Milestone 2: Ship (`v1.12.0`) (Awaiting Brandon's Approval)
-- Deploy Worker `1.12.0` (no D1 migration required), commit and push `main` for signed Windows CI release `v1.12.0`, and rebuild/install `repotracker 1.12.0` on Colt-Shine and Pendragon.
+### v1.12.1 Milestone 1: Designated Handoff Folder (`tasks/handoffs`), Auto-Create Save Action, & Settings Input (Complete & Verified)
+- Added `crates/repotracker-core/src/handoff_fs.rs` (`128` lines: `DEFAULT_HANDOFF_DIR`, `SavedHandoffFile`, `sanitize_handoff_dir`, `build_handoff_filename`, `utc_today_ymd`, `save_repo_handoff_file`) and `crates/repotracker-core/tests/handoff_integration.rs` (`3` tests).
+- Updated `crates/repotracker-core/src/handoff.rs` (`449` lines), `config.rs` (`handoff_dir` with serde default), CLI `repotracker handoff --handoff-dir <REL_PATH> --write`, and Tauri IPC `save_repo_handoff_file_cmd`.
+- Updated `worker/src/handoff.ts` (`434` lines: `?handoff_dir=`, traversal guard returning HTTP `400`), `worker/src/mcp_tools.ts` (`handoff_dir` arg), and `worker/test/mcp.test.ts`.
+- Updated `src/lib/repo-handoff.ts` (`327` lines) + `repo-handoff.test.ts` (`4` tests), `src/hooks/useConfig.ts` (`handoff_dir` `ConfigKey`), `src/hooks/useHandoffDir.ts` (`25` lines), `src/components/settings/GeneralSettings.tsx` (`178` lines), and `src/components/dashboard/PullHandoffBar.tsx` (`166` lines: **`Save to <folder>`** local action).
+- Bumped versions to `1.12.1` / `1.12.1.0`, updated `skills/review-pull-safety.md`, `CHANGELOG.md`, and `README.md`.
+
+### v1.12.1 Milestone 2: Ship (`v1.12.1`) (Awaiting Brandon's Approval)
+- Deploy Worker `1.12.1` (no D1 migration needed), commit and push `main` for signed Windows CI release `v1.12.1`, and rebuild/install `repotracker 1.12.1` on Colt-Shine and Pendragon.
 
 ## Progress Checkpoints
-- **Checkpoint 1 (2026-12-18, Milestone 1 Complete & Verified at HEAD `ed52d4c`, paused before Milestone 2 Ship):**
-  - Rust: `cargo test --workspace --all-targets` passed `25` tests (`app_lib`: 3, `cli_exit_codes`: 1, `repotracker_core`: 8, `pull_safety_integration`: 5, `push_outbox`: 1, `scanner_integration`: 6, `schema_parity`: 1); `cargo clippy --workspace --all-targets -- -D warnings` passed with `0` warnings.
-  - Live read-only sample: `cargo run -q -p repotracker-cli -- handoff --repo C:\Github\BP` produced a complete paste-ready Markdown brief listing all 45 colliding files (capped at 30 with `+15 more`), 10 incoming commits, counts, playbook, and safety guardrails.
-  - Worker: `typecheck` passed, `vitest run` (`4` files, `17` tests), Wrangler dry-run `bundle ok` (`1471.06 KiB / gzip 262.36 KiB`).
-  - Root frontend: Biome `--error-on-warnings` clean across all 16 modified/created TS/TSX files, `tsc --noEmit` exit `0`, `vitest run` (`13` files, `45` tests), `tsc -b && vite build` succeeded. See [HANDOFF.md](file:///C:/Github/RepoTracker/tasks/HANDOFF.md) to resume at Milestone 2.
+- **v1.12.0 Checkpoint 2 (2026-12-18, Shipped & Verified):** Worker `270911cd-e81c-4dc1-9ea2-66d8e6c672bc`, release commit `2dacca2`, CI run `50384873683`, signed release `v1.12.0`, both machines online at `app=1.12.0`.
+- **v1.12.1 Checkpoint 1 (2026-12-18, Milestone 1 Complete & Verified at HEAD `2dacca2`, paused before Milestone 2 Ship):**
+  - Rust: `cargo test --workspace --all-targets` passed `28` tests (`app_lib`: 3, `cli_exit_codes`: 1, `repotracker_core`: 8, `handoff_integration`: 3, `pull_safety_integration`: 5, `push_outbox`: 1, `scanner_integration`: 6, `schema_parity`: 1); `cargo clippy --workspace --all-targets -- -D warnings` passed with `0` warnings.
+  - Live read-only sample: `cargo run -q -p repotracker-cli -- handoff --repo C:\Github\BP` emitted `## Handoff Tracking & Designated Folder` targeting `tasks/handoffs/2026-12-18-bp-resolution.md` with folder creation instructions.
+  - Worker: `typecheck` passed, `vitest run` (`4` files, `17` tests), Wrangler dry-run `bundle ok` (`1473.75 KiB / gzip 263.20 KiB`).
+  - Root frontend: Biome `--error-on-warnings` clean, `tsc --noEmit` exit `0`, `vitest run` (`13` files, `46` tests), `tsc -b && vite build` succeeded. See [HANDOFF.md](file:///C:/Github/RepoTracker/tasks/HANDOFF.md).
 
 ## Lessons Learned / Gotchas
-- **Deterministic templates across 3 runtimes stay fast and free**: Sharing the identical 5-section Markdown structure, verdict playbooks, redaction markers, and list caps across Rust (`repotracker-core`), TypeScript Worker (`/v1/handoff` + MCP #20), and React frontend (`src/lib/repo-handoff.ts`) ensures instant clipboard copy with zero LLM latency or token cost.
-- **Keep `DashboardShell.tsx` under 300 lines by moving pure label helpers**: Extracting `computeBackgroundActivityLabel` to `ActivityBar.tsx` kept `DashboardShell.tsx` at `295` lines while threading `machineName` and `machineOs` into the repo drawer.
+- **Biome `noControlCharactersInRegex` forbids `[\u0000-\u001f\u007f]` regex literals**: Use a simple `charCodeAt` loop (`code < 0x20 || code === 0x7f`) to reject control characters in relative path sanitizers cleanly without disabling lint rules.
+- **Avoid prop drilling `handoffDir` through `DashboardShell.tsx`**: Reading `handoff_dir` via a small `useHandoffDir` hook kept `DashboardShell.tsx` at `295` lines (`< 300`) and `PullReviewView.tsx` at `295` lines (`< 300`).

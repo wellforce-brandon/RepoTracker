@@ -237,7 +237,7 @@ describe("MCP remote endpoint", () => {
 		expect(initRes.status).toBe(200);
 		expect(initRes.headers.get("content-type")).toContain("application/json");
 		const initBody = (await initRes.json()) as { result: { serverInfo: { version: string } } };
-		expect(initBody.result.serverInfo.version).toBe("1.12.0");
+		expect(initBody.result.serverInfo.version).toBe("1.12.1");
 
 		const listRes = await mcpPost(
 			app,
@@ -795,7 +795,32 @@ describe("MCP remote endpoint", () => {
 		expect(handoffData.items[0]?.markdown).toContain("# AI Resolution Handoff: tcg");
 		expect(handoffData.items[0]?.markdown).toContain("bash -lc");
 		expect(handoffData.items[0]?.markdown).toContain("tasks/plan.md");
+		expect(handoffData.items[0]?.markdown).toContain("## Handoff Tracking & Designated Folder");
+		expect(handoffData.items[0]?.markdown).toContain("tasks/handoffs/");
 		expect(handoffData.items[0]?.markdown).toContain("Hard Safety Guardrails");
+
+		const customHandoffRes = await app.fetch(
+			new Request(
+				"https://worker.test/v1/handoff?repo_key=github.com/boardpandas/tcg&machine=pendragon&handoff_dir=docs/ai-handoffs",
+				{ headers: { Authorization: `Bearer ${MCP_TOKEN}` } },
+			),
+			env,
+		);
+		expect(customHandoffRes.status).toBe(200);
+		const customJson = (await customHandoffRes.json()) as {
+			items: Array<{ handoff_dir: string; markdown: string }>;
+		};
+		expect(customJson.items[0]?.handoff_dir).toBe("docs/ai-handoffs");
+		expect(customJson.items[0]?.markdown).toContain("docs/ai-handoffs/");
+
+		const traversalRes = await app.fetch(
+			new Request(
+				"https://worker.test/v1/handoff?repo_key=github.com/boardpandas/tcg&handoff_dir=../evil",
+				{ headers: { Authorization: `Bearer ${MCP_TOKEN}` } },
+			),
+			env,
+		);
+		expect(traversalRes.status).toBe(400);
 
 		const handoffRestRes = await app.fetch(
 			new Request(

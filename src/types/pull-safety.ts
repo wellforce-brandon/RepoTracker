@@ -193,3 +193,16 @@ export function isBatchSafePullSummary(value: unknown): value is BatchSafePullSu
 		value.results.every(isBatchPullItemResult)
 	);
 }
+
+export interface SavedHandoffFile {
+	saved_path: string;
+	relative_path: string;
+	created_dir: boolean;
+}
+
+export function isSavedHandoffFile(value: unknown): value is SavedHandoffFile {
+	if (!isRecord(value)) return false;
+	return (
+		isString(value.saved_path) && isString(value.relative_path) && isBoolean(value.created_dir)
+	);
+}

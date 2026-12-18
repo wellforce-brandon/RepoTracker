@@ -1,11 +1,49 @@
 import type { RepoRow } from "@/hooks/useRepos";
 import { getVerdictMeta, type PullSafetyVerdict } from "@/types/pull-safety";
 
+export const DEFAULT_HANDOFF_DIR = "tasks/handoffs";
+
+function hasControlChar(raw: string): boolean {
+	for (let i = 0; i < raw.length; i += 1) {
+		const code = raw.charCodeAt(i);
+		if (code < 0x20 || code === 0x7f) return true;
+	}
+	return false;
+}
+
+export function sanitizeHandoffDir(raw?: string | null): string | null {
+	if (!raw) return null;
+	if (hasControlChar(raw)) return null;
+	const normalized = raw.replace(/\\/g, "/").trim();
+	if (!normalized || normalized.startsWith("/") || normalized.includes(":")) return null;
+	const segments: string[] = [];
+	for (const seg of normalized.split("/")) {
+		const part = seg.trim();
+		if (!part) continue;
+		if (part === "." || part === ".." || part.toLowerCase() === ".git") return null;
+		segments.push(part);
+	}
+	return segments.length > 0 ? segments.join("/") : null;
+}
+
+export function buildHandoffFilename(
+	repoName: string,
+	dateYmd = new Date().toISOString().slice(0, 10),
+): string {
+	const slug = repoName
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, "-")
+		.replace(/^-+|-+$/g, "");
+	return `${dateYmd}-${slug || "repo"}-resolution.md`;
+}
+
 export interface RepoHandoffInput {
 	repo: RepoRow;
 	machineId?: string;
 	machineName?: string;
 	machineOs?: string;
+	handoffDir?: string;
+	dateYmd?: string;
 }
 
 function pushCappedList(lines: string[], heading: string, items: string[], cap: number): void {
@@ -263,7 +301,19 @@ export function buildRepoHandoffMarkdown(input: RepoHandoffInput): string {
 		}
 	}
 
+	const effectiveDir =
+		(input.handoffDir ? sanitizeHandoffDir(input.handoffDir) : null) ?? DEFAULT_HANDOFF_DIR;
+	const targetFile = `${effectiveDir}/${buildHandoffFilename(repo.name, input.dateYmd)}`;
+
 	lines.push(
+		"",
+		"## Handoff Tracking & Designated Folder",
+		"",
+		`- **Designated Folder:** \`${effectiveDir}/\``,
+		`- **Target Handoff File:** \`${targetFile}\``,
+		`1. Create \`${effectiveDir}/\` if it does not already exist (\`mkdir -p ${effectiveDir}\` on Linux/macOS or \`New-Item -ItemType Directory -Force ${effectiveDir}\` on Windows).`,
+		`2. Check the repository's \`CLAUDE.md\` and \`AGENTS.md\` for repo-specific rules, then record your read-only audit, proposed resolution plan, and final outcome in \`${targetFile}\` so any AI tool can resume cleanly.`,
+		`3. Before finishing, ask the user whether to commit, archive, or remove \`${targetFile}\` once the repo is cleanly synced.`,
 		"",
 		"## Hard Safety Guardrails",
 		"",

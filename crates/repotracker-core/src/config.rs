@@ -5,7 +5,12 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::discovery::DEFAULT_MAX_DEPTH;
+use crate::handoff_fs::DEFAULT_HANDOFF_DIR;
 use crate::remote::slugify_machine_id;
+
+fn default_handoff_dir() -> String {
+    DEFAULT_HANDOFF_DIR.to_string()
+}
 
 #[derive(Debug, Error)]
 pub enum ConfigError {
@@ -32,6 +37,8 @@ pub struct AppScannerConfig {
     pub redact_subjects: bool,
     #[serde(default)]
     pub redacted_repos: Vec<String>,
+    #[serde(default = "default_handoff_dir")]
+    pub handoff_dir: String,
 }
 
 impl Default for AppScannerConfig {
@@ -54,6 +61,7 @@ impl Default for AppScannerConfig {
             max_depth: DEFAULT_MAX_DEPTH,
             redact_subjects: false,
             redacted_repos: Vec::new(),
+            handoff_dir: default_handoff_dir(),
         }
     }
 }

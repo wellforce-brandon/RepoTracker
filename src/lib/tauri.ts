@@ -4,8 +4,10 @@ import {
 	isBatchSafePullSummary,
 	isPullSafetyReport,
 	isSafePullOutcome,
+	isSavedHandoffFile,
 	type PullSafetyReport,
 	type SafePullOutcome,
+	type SavedHandoffFile,
 } from "@/types/pull-safety";
 import { isSnapshot, type Snapshot } from "@/types/snapshot";
 import {
@@ -365,6 +367,24 @@ export async function batchSafeFastForwardRepos(paths: string[]): Promise<BatchS
 	const raw: unknown = await invoke("batch_safe_fast_forward_repos_cmd", { paths });
 	if (!isBatchSafePullSummary(raw)) {
 		throw new Error("Invalid response returned by batch_safe_fast_forward_repos_cmd");
+	}
+	return raw;
+}
+
+export async function saveRepoHandoffFile(args: {
+	path: string;
+	repoName: string;
+	handoffDir?: string;
+	content: string;
+}): Promise<SavedHandoffFile> {
+	const raw: unknown = await invoke("save_repo_handoff_file_cmd", {
+		path: args.path,
+		repoName: args.repoName,
+		handoffDir: args.handoffDir ?? null,
+		content: args.content,
+	});
+	if (!isSavedHandoffFile(raw)) {
+		throw new Error("Invalid response returned by save_repo_handoff_file_cmd");
 	}
 	return raw;
 }

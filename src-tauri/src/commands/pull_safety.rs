@@ -2,6 +2,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use repotracker_core::config::load_config;
+use repotracker_core::handoff_fs::{
+    save_repo_handoff_file, SavedHandoffFile, DEFAULT_HANDOFF_DIR,
+};
 use repotracker_core::process::{run_git, GitCommandOptions};
 use repotracker_core::pull_actions::{
     process_single_batch_ff_repo, safe_fast_forward_repo, safe_stash_and_fast_forward_repo,
@@ -155,4 +158,19 @@ pub async fn batch_safe_fast_forward_repos_cmd(
         error_count,
         results,
     })
+}
+
+#[tauri::command]
+pub async fn save_repo_handoff_file_cmd(
+    path: String,
+    repo_name: String,
+    handoff_dir: Option<String>,
+    content: String,
+) -> Result<SavedHandoffFile, String> {
+    let repo_path = validate_repo_dir(&path)?;
+    let dir = handoff_dir
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or(DEFAULT_HANDOFF_DIR);
+    save_repo_handoff_file(&repo_path, dir, &repo_name, &content)
 }

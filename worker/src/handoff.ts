@@ -18,11 +18,45 @@ interface HandoffRow {
 	state_json: string;
 }
 
+export const DEFAULT_HANDOFF_DIR = "tasks/handoffs";
+
+function hasControlChar(raw: string): boolean {
+	for (let i = 0; i < raw.length; i += 1) {
+		const code = raw.charCodeAt(i);
+		if (code < 0x20 || code === 0x7f) return true;
+	}
+	return false;
+}
+
+export function sanitizeHandoffDir(raw: string): string | null {
+	if (hasControlChar(raw)) return null;
+	const normalized = raw.replace(/\\/g, "/").trim();
+	if (!normalized || normalized.startsWith("/") || normalized.includes(":")) return null;
+	const segments: string[] = [];
+	for (const seg of normalized.split("/")) {
+		const part = seg.trim();
+		if (!part) continue;
+		if (part === "." || part === ".." || part.toLowerCase() === ".git") return null;
+		segments.push(part);
+	}
+	return segments.length > 0 ? segments.join("/") : null;
+}
+
+export function buildHandoffFilename(repoName: string, dateYmd: string): string {
+	const slug = repoName
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, "-")
+		.replace(/^-+|-+$/g, "");
+	return `${dateYmd}-${slug || "repo"}-resolution.md`;
+}
+
 export interface WorkerHandoffContext {
 	machine_id: string;
 	display_name: string;
 	os: string;
 	is_remote: boolean;
+	handoff_dir?: string;
+	date_ymd?: string;
 }
 
 const VERDICT_LABELS: Record<PullSafetyVerdict, string> = {
@@ -260,7 +294,20 @@ export function buildWorkerRepoHandoff(
 		}
 	}
 
+	const effectiveDir =
+		(ctx.handoff_dir ? sanitizeHandoffDir(ctx.handoff_dir) : null) ?? DEFAULT_HANDOFF_DIR;
+	const dateYmd = ctx.date_ymd ?? new Date().toISOString().slice(0, 10);
+	const targetFile = `${effectiveDir}/${buildHandoffFilename(repo.name, dateYmd)}`;
+
 	lines.push(
+		"",
+		"## Handoff Tracking & Designated Folder",
+		"",
+		`- **Designated Folder:** \`${effectiveDir}/\``,
+		`- **Target Handoff File:** \`${targetFile}\``,
+		`1. Create \`${effectiveDir}/\` if it does not already exist (\`mkdir -p ${effectiveDir}\` on Linux/macOS or \`New-Item -ItemType Directory -Force ${effectiveDir}\` on Windows).`,
+		`2. Check the repository's \`CLAUDE.md\` and \`AGENTS.md\` for repo-specific rules, then record your read-only audit, proposed resolution plan, and final outcome in \`${targetFile}\` so any AI tool can resume cleanly.`,
+		`3. Before finishing, ask the user whether to commit, archive, or remove \`${targetFile}\` once the repo is cleanly synced.`,
 		"",
 		"## Hard Safety Guardrails",
 		"",
@@ -286,10 +333,24 @@ function inferFallbackVerdict(row: HandoffRow, state: RepoState): PullSafetyVerd
 	return dirty === 0 ? "safe_fast_forward" : "needs_stash_non_overlapping";
 }
 
-export async function queryRepoHandoff(env: Env, opts: { repo_key: string; machine?: string }) {
+export async function queryRepoHandoff(
+	env: Env,
+	opts: { repo_key: string; machine?: string; handoff_dir?: string },
+) {
 	const repoKey = opts.repo_key.trim();
 	if (!repoKey) {
 		throw new ToolRefusalError("invalid_arguments", "repo_key is required.");
+	}
+	let effectiveHandoffDir = DEFAULT_HANDOFF_DIR;
+	if (opts.handoff_dir && opts.handoff_dir.trim().length > 0) {
+		const clean = sanitizeHandoffDir(opts.handoff_dir);
+		if (!clean) {
+			throw new ToolRefusalError(
+				"invalid_arguments",
+				"handoff_dir must be a safe relative path without '.', '..', drive letters, or '.git'.",
+			);
+		}
+		effectiveHandoffDir = clean;
 	}
 
 	const binds: unknown[] = [repoKey];
@@ -322,6 +383,7 @@ export async function queryRepoHandoff(env: Env, opts: { repo_key: string; machi
 				display_name: row.display_name,
 				os: row.os,
 				is_remote: true,
+				handoff_dir: effectiveHandoffDir,
 			},
 			state,
 			fallback,
@@ -334,6 +396,7 @@ export async function queryRepoHandoff(env: Env, opts: { repo_key: string; machi
 			name: row.name,
 			path: row.path,
 			verdict: built.verdict,
+			handoff_dir: effectiveHandoffDir,
 			markdown: built.markdown,
 		});
 	}
@@ -350,8 +413,13 @@ export async function handleGetHandoff(c: Context<{ Bindings: Env }>): Promise<R
 		return c.json({ error: "repo_key query parameter is required" }, 400);
 	}
 	const machine = c.req.query("machine")?.trim() || undefined;
+	const handoffDir = c.req.query("handoff_dir")?.trim() || undefined;
 	try {
-		const result = await queryRepoHandoff(c.env, { repo_key: repoKey, machine });
+		const result = await queryRepoHandoff(c.env, {
+			repo_key: repoKey,
+			machine,
+			handoff_dir: handoffDir,
+		});
 		if (result.count === 0) {
 			return c.json({ error: "Repository not found" }, 404);
 		}

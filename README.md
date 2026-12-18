@@ -73,7 +73,7 @@ repotracker scan --repo /path/to/repo --fetch
 repotracker review-pull --only-behind --fetch --json
 repotracker pull-safe --fetch
 repotracker pull-safe --apply
-repotracker handoff --repo /path/to/repo
+repotracker handoff --repo /path/to/repo --write
 repotracker outbox list
 repotracker outbox flush
 repotracker config show

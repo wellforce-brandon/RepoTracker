@@ -2,6 +2,9 @@ use std::path::PathBuf;
 
 use repotracker_core::config::load_config;
 use repotracker_core::handoff::{build_repo_handoff_markdown, HandoffContext};
+use repotracker_core::handoff_fs::{
+    sanitize_handoff_dir, save_repo_handoff_file, utc_today_ymd,
+};
 use repotracker_core::probe::{probe_repo, ProbeOptions};
 use repotracker_core::pull_actions::batch_safe_fast_forward_repos;
 use repotracker_core::scanner::{run_scan, ScanRequest};
@@ -204,13 +207,39 @@ pub async fn run_handoff_cmd(args: HandoffArgs) -> u8 {
     )
     .await;
 
+    let raw_dir = args
+        .handoff_dir
+        .as_deref()
+        .unwrap_or(cfg.handoff_dir.as_str());
+    let handoff_dir = match sanitize_handoff_dir(raw_dir) {
+        Ok(dir) => dir,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return 1;
+        }
+    };
+    let date_ymd = utc_today_ymd();
+
     let ctx = HandoffContext {
         machine_id: &cfg.machine_id,
         machine_name: &cfg.display_name,
         machine_os: std::env::consts::OS,
         is_remote: false,
+        handoff_dir: &handoff_dir,
+        date_ymd: &date_ymd,
     };
     let markdown = build_repo_handoff_markdown(&ctx, &repo);
+    let saved = if args.write {
+        match save_repo_handoff_file(&args.repo, &handoff_dir, &repo.name, &markdown) {
+            Ok(info) => Some(info),
+            Err(e) => {
+                eprintln!("error: {e}");
+                return 1;
+            }
+        }
+    } else {
+        None
+    };
 
     if args.json {
         let verdict = repo
@@ -223,6 +252,8 @@ pub async fn run_handoff_cmd(args: HandoffArgs) -> u8 {
             "name": repo.name,
             "path": repo.path,
             "verdict": verdict,
+            "handoff_dir": handoff_dir,
+            "saved": saved,
             "markdown": markdown,
         });
         match serde_json::to_string_pretty(&payload) {
@@ -233,6 +264,12 @@ pub async fn run_handoff_cmd(args: HandoffArgs) -> u8 {
             }
         }
     } else {
+        if let Some(info) = saved {
+            eprintln!(
+                "saved handoff to {} (created_dir={})",
+                info.saved_path, info.created_dir
+            );
+        }
         print!("{markdown}");
     }
 

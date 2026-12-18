@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { RepoRow } from "@/hooks/useRepos";
-import { buildRepoHandoffMarkdown, needsResolutionHandoff } from "./repo-handoff";
+import {
+	buildHandoffFilename,
+	buildRepoHandoffMarkdown,
+	needsResolutionHandoff,
+	sanitizeHandoffDir,
+} from "./repo-handoff";
 
 function makeRepo(overrides: Partial<RepoRow> = {}): RepoRow {
 	return {
@@ -78,8 +83,29 @@ describe("deterministic repo handoff generator", () => {
 		expect(md).toContain("tasks/2026-12-13-decks-page-brief.md");
 		expect(md).toContain("...and 2 more stash(es)");
 		expect(md).toContain("(subject redacted)");
+		expect(md).toContain("## Handoff Tracking & Designated Folder");
+		expect(md).toContain("tasks/handoffs/");
 		expect(md).toContain("Hard Safety Guardrails");
 		expect(md).not.toContain("—");
+	});
+
+	it("validates custom handoff folders and blocks path traversal", () => {
+		expect(sanitizeHandoffDir("docs/ai-handoffs/")).toBe("docs/ai-handoffs");
+		expect(sanitizeHandoffDir("../escape")).toBeNull();
+		expect(sanitizeHandoffDir("C:\\Temp\\x")).toBeNull();
+		expect(sanitizeHandoffDir(".git/hooks")).toBeNull();
+		expect(buildHandoffFilename("Repo Tracker!", "2026-12-18")).toBe(
+			"2026-12-18-repo-tracker-resolution.md",
+		);
+		const custom = buildRepoHandoffMarkdown({
+			repo: makeRepo(),
+			machineId: "pendragon",
+			machineName: "Pendragon",
+			machineOs: "linux",
+			handoffDir: "docs/ai-handoffs",
+			dateYmd: "2026-12-18",
+		});
+		expect(custom).toContain("docs/ai-handoffs/2026-12-18-tcg-resolution.md");
 	});
 
 	it("builds a local collision handoff listing colliding files cleanly", () => {

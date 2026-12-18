@@ -1,5 +1,11 @@
 use std::fmt::Write as _;
 
+use crate::handoff_fs::{
+    build_handoff_filename, sanitize_handoff_dir, DEFAULT_HANDOFF_DIR,
+};
+pub use crate::handoff_fs::{
+    save_repo_handoff_file, utc_today_ymd, SavedHandoffFile,
+};
 use crate::schema::{BranchState, PullSafetyVerdict, RepoState, WorktreeState};
 
 pub struct HandoffContext<'a> {
@@ -7,6 +13,8 @@ pub struct HandoffContext<'a> {
     pub machine_name: &'a str,
     pub machine_os: &'a str,
     pub is_remote: bool,
+    pub handoff_dir: &'a str,
+    pub date_ymd: &'a str,
 }
 
 fn verdict_label(verdict: PullSafetyVerdict) -> &'static str {
@@ -297,6 +305,28 @@ pub fn build_repo_handoff_markdown(ctx: &HandoffContext<'_>, repo: &RepoState) -
     format_worktrees_section(&mut out, &repo.worktrees);
     format_branches_section(&mut out, &repo.branches);
 
+    let effective_dir = sanitize_handoff_dir(ctx.handoff_dir)
+        .unwrap_or_else(|_| DEFAULT_HANDOFF_DIR.to_string());
+    let target_file = format!(
+        "{effective_dir}/{}",
+        build_handoff_filename(&repo.name, ctx.date_ymd)
+    );
+    let _ = writeln!(out, "\n## Handoff Tracking & Designated Folder\n");
+    let _ = writeln!(out, "- **Designated Folder:** `{effective_dir}/`");
+    let _ = writeln!(out, "- **Target Handoff File:** `{target_file}`");
+    let _ = writeln!(
+        out,
+        "1. Create `{effective_dir}/` if it does not already exist (`mkdir -p {effective_dir}` on Linux/macOS or `New-Item -ItemType Directory -Force {effective_dir}` on Windows)."
+    );
+    let _ = writeln!(
+        out,
+        "2. Check the repository's `CLAUDE.md` and `AGENTS.md` for repo-specific rules, then record your read-only audit, proposed resolution plan, and final outcome in `{target_file}` so any AI tool can resume cleanly."
+    );
+    let _ = writeln!(
+        out,
+        "3. Before finishing, ask the user whether to commit, archive, or remove `{target_file}` once the repo is cleanly synced."
+    );
+
     let _ = writeln!(out, "\n## Hard Safety Guardrails\n");
     let _ = writeln!(
         out,
@@ -393,6 +423,8 @@ mod tests {
             machine_name: "Pendragon",
             machine_os: "linux",
             is_remote: true,
+            handoff_dir: DEFAULT_HANDOFF_DIR,
+            date_ymd: "2026-12-18",
         };
         let stash_md = build_repo_handoff_markdown(&ctx, &sample_repo(PullSafetyVerdict::NeedsStashNonOverlapping, true));
         assert!(stash_md.contains("Needs stash before pull"));
@@ -401,6 +433,8 @@ mod tests {
         assert!(stash_md.contains("tasks/idea-1.md"));
         assert!(stash_md.contains("...and 5 more"));
         assert!(stash_md.contains("(subject redacted)"));
+        assert!(stash_md.contains("## Handoff Tracking & Designated Folder"));
+        assert!(stash_md.contains("tasks/handoffs/2026-12-18-tcg-resolution.md"));
         assert!(!stash_md.contains('—'));
 
         let col_md = build_repo_handoff_markdown(&ctx, &sample_repo(PullSafetyVerdict::BlockedCollision, false));

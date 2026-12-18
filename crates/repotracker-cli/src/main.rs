@@ -238,6 +238,12 @@ pub struct HandoffArgs {
     /// Repository path to inspect and format into an AI handoff template
     #[arg(long, value_name = "PATH")]
     pub repo: PathBuf,
+    /// Relative folder inside the repo for saving/referencing handoff notes (default: tasks/handoffs)
+    #[arg(long, value_name = "REL_PATH")]
+    pub handoff_dir: Option<String>,
+    /// Create the designated folder if missing and write the handoff markdown file
+    #[arg(long)]
+    pub write: bool,
     /// Run git fetch --quiet before probing (off by default)
     #[arg(long)]
     pub fetch: bool,

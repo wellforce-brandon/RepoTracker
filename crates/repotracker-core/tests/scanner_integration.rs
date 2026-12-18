@@ -249,6 +249,7 @@ fn config_never_serializes_token_and_outbox_orders_oldest_first() {
         max_depth: 4,
         redact_subjects: false,
         redacted_repos: vec!["github.com/org/secret".to_string()],
+        handoff_dir: "tasks/handoffs".to_string(),
     };
     save_config_to(&cfg_path, &cfg).unwrap();
     let raw = fs::read_to_string(&cfg_path).unwrap();

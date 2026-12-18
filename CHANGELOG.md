@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.12.1.0] - 2026-12-18
+
+### Added
+- **Designated Handoff Folder (`tasks/handoffs`) & Auto-Create Save Action**: Upgraded the deterministic `AI handoff to resolve` template across Rust (`handoff_fs.rs`, `handoff.rs`), Worker/MCP (`worker/src/handoff.ts`), and Desktop (`src/lib/repo-handoff.ts`) with a **Handoff Tracking & Designated Folder** section instructing the AI to create the folder if missing, check `CLAUDE.md`/`AGENTS.md`, and write its reconciliation record to `<handoff_dir>/<date>-<slug>-resolution.md`
+- **Configurable Folder & Path-Traversal Guard**: Added `AI handoff folder` input in `GeneralSettings` (`handoff_dir`), `handoff_dir` on `AppScannerConfig`, CLI `--handoff-dir` / `--write`, Worker `?handoff_dir=` / MCP `handoff_dir`, and strict relative-path sanitization blocking `..`, `.`, drive letters, control characters, and `.git`
+- **One-Click Local Save Button**: Added **`Save to tasks/handoffs`** (uses the configured folder, creating it automatically if missing) in `PullHandoffBar` backed by `save_repo_handoff_file_cmd` and `useHandoffDir`
+
+### Changed
+- Bumped workspace crates, Tauri app (`1.12.1` / `1.12.1.0`), Worker metadata (`1.12.1`), and MCP server version (`1.12.1`)
+
 ## [1.12.0.0] - 2026-12-18
 
 ### Added
