@@ -2,6 +2,7 @@ import {
 	IconCloudOff,
 	IconDeviceDesktop,
 	IconGitCompare,
+	IconLoader2,
 	IconRefresh,
 	IconServer,
 	IconTerminal2,
@@ -192,7 +193,10 @@ export function DashboardHeader({
 						</span>
 					)}
 					{activeMachine === "local" && localSnapshotLoading && (
-						<span className="text-xs text-muted-foreground">Probing details...</span>
+						<span className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 text-xs text-primary">
+							<IconLoader2 size={12} className="animate-spin" />
+							Refreshing local status...
+						</span>
 					)}
 					{activeMachine === "local" ? (
 						<button
@@ -200,7 +204,7 @@ export function DashboardHeader({
 							onClick={onRescan}
 							className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
 						>
-							<IconRefresh size={16} />
+							<IconRefresh size={16} className={localSnapshotLoading ? "animate-spin" : ""} />
 							Rescan
 						</button>
 					) : (

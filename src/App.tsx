@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { SyncScreen } from "@/components/dashboard/SyncScreen";
 import { WizardShell } from "@/components/wizard/WizardShell";
@@ -22,7 +22,8 @@ function normalizePathKey(rawPath: string): string {
 export function App() {
 	const [appState, setAppState] = useState<AppState>("loading");
 	const updater = useUpdater();
-	const { repos, runScan, loadRepos, sync } = useRepos();
+	const { repos, runScan, loadRepos, sync, checkRecentLaunchSync } = useRepos();
+	const forceRescanRef = useRef(false);
 	const {
 		activeMachine,
 		selectMachine,
@@ -53,23 +54,45 @@ export function App() {
 	const [initError, setInitError] = useState<string | null>(null);
 
 	useEffect(() => {
+		let cancelled = false;
 		async function init() {
 			try {
 				await initDatabase();
 				const done = await isSetupComplete();
-				setAppState(done ? "scanning" : "wizard");
+				if (cancelled) return;
+				if (!done) {
+					setAppState("wizard");
+					return;
+				}
+				const freshness = await checkRecentLaunchSync();
+				if (cancelled) return;
+				if (freshness.canSkipLaunchSync) {
+					await loadRepos();
+					if (cancelled) return;
+					setAppState("dashboard");
+					void refreshLocalSnapshot();
+				} else {
+					forceRescanRef.current = false;
+					setAppState("scanning");
+				}
 			} catch (err) {
+				if (cancelled) return;
 				const msg = err instanceof Error ? err.message : String(err);
 				console.error("Init failed:", msg, err);
 				setInitError(msg);
 			}
 		}
 		init();
-	}, []);
+		return () => {
+			cancelled = true;
+		};
+	}, [checkRecentLaunchSync, loadRepos, refreshLocalSnapshot]);
 
 	useEffect(() => {
 		if (appState === "scanning") {
-			runScan()
+			const forceFetch = forceRescanRef.current;
+			forceRescanRef.current = false;
+			runScan({ forceFetch })
 				.then(async () => {
 					setAppState("dashboard");
 					await refreshLocalSnapshot();
@@ -170,6 +193,7 @@ export function App() {
 			return (
 				<WizardShell
 					onComplete={() => {
+						forceRescanRef.current = true;
 						void refreshWorkerMeta();
 						setAppState("scanning");
 					}}
@@ -208,7 +232,10 @@ export function App() {
 					onPullRemote={() => {
 						void pullRemote();
 					}}
-					onRescan={() => setAppState("scanning")}
+					onRescan={() => {
+						forceRescanRef.current = true;
+						setAppState("scanning");
+					}}
 					onReload={async () => {
 						await loadRepos();
 						await refreshLocalSnapshot();

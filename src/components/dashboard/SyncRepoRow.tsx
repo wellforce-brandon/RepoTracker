@@ -1,10 +1,5 @@
-import {
-	IconCheck,
-	IconClock,
-	IconLoader2,
-	IconAlertTriangle,
-} from "@tabler/icons-react";
-import type { SyncRepoState, RepoSyncStatus } from "@/hooks/useSync";
+import { IconAlertTriangle, IconCheck, IconClock, IconLoader2 } from "@tabler/icons-react";
+import type { RepoSyncStatus, SyncRepoState } from "@/hooks/useSync";
 
 interface SyncRepoRowProps {
 	repo: SyncRepoState;
@@ -54,6 +49,14 @@ const STATUS_CONFIG: Record<
 		iconClass: "text-green-500",
 		animate: false,
 	},
+	skipped: {
+		label: "Done (recent)",
+		barWidth: "100%",
+		barColor: "bg-green-500",
+		icon: IconCheck,
+		iconClass: "text-green-500",
+		animate: false,
+	},
 	error: {
 		label: "Error",
 		barWidth: "100%",
@@ -75,22 +78,20 @@ export function SyncRepoRow({ repo, innerRef }: SyncRepoRowProps) {
 			<div className="min-w-0 flex-1">
 				<div className="mb-1 flex items-center justify-between">
 					<span className="truncate font-mono text-sm">{repo.name}</span>
-					<span className="ml-2 shrink-0 text-xs text-muted-foreground">
-						{config.label}
-					</span>
+					<span className="ml-2 shrink-0 text-xs text-muted-foreground">{config.label}</span>
 				</div>
 
 				<div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
 					<div
-						className={`h-full rounded-full transition-all duration-700 ease-out ${config.barColor}`}
+						className={`h-full rounded-full transition-all duration-300 ease-out ${config.barColor} ${
+							config.animate ? "animate-pulse" : ""
+						}`}
 						style={{ width: config.barWidth }}
 					/>
 				</div>
 
 				{repo.errorMessage && (
-					<p className="mt-1 truncate text-xs text-red-400">
-						{repo.errorMessage}
-					</p>
+					<p className="mt-1 truncate text-xs text-red-400">{repo.errorMessage}</p>
 				)}
 			</div>
 		</div>

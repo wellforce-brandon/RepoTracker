@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.8.2.0] - 2026-12-18
+
+### Added
+- Configurable launch skip window (`skip_sync_hours` in General Settings, default `3` hours; `0` = always sync on launch) that opens straight into the dashboard from SQLite cache when recently synced while refreshing local snapshots in the background
+- Per-repository freshness skip (`skipped` / `Done (recent)`) skipping unnecessary `git fetch` calls for already-fresh repositories on non-forced syncs (`Rescan` still forces a fresh `git fetch` across all repositories)
+- Always-visible animated background activity bar (`ActivityBar`) beneath `DashboardHeader` whenever background local scans, remote refreshes, Radar updates, or app update checks/downloads are in progress
+- Animated overall progress bar in `SyncScreen` (indeterminate during discovery, percentage fill + active counter while syncing) and `src/lib/sync-freshness.ts` unit tests
+
+### Changed
+- Removed the hardcoded 3-second sequential delay (`SYNC_DELAY`) in `scan_directories_sequential` and parallelized repository scans up to 8 concurrent tasks using `tokio::task::JoinSet` and `Semaphore` with `GIT_TERMINAL_PROMPT=0` and `GIT_OPTIONAL_LOCKS=0`
+- Upgraded `DashboardHeader` local scan status to a spinning pill badge (`Refreshing local status...`) and tightened `SyncRepoRow` progress transitions (`duration-300`) with active pulse animations
+
 ## [1.8.1.0] - 2026-12-18
 
 ### Added

@@ -1,11 +1,102 @@
-use std::path::Path;
-use std::path::PathBuf;
-use tauri::Emitter;
 use super::process::hidden_command;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use tauri::Emitter;
+use tokio::sync::Semaphore;
+use tokio::task::JoinSet;
 use tokio::time::{timeout, Duration};
 
 const GIT_TIMEOUT: Duration = Duration::from_secs(15);
-const SYNC_DELAY: Duration = Duration::from_secs(3);
+const SCAN_CONCURRENCY: usize = 8;
+
+fn normalize_path_key(raw: &str) -> String {
+    raw.trim()
+        .replace('\\', "/")
+        .trim_end_matches('/')
+        .to_lowercase()
+}
+
+fn emit_repo_status(
+    app: &tauri::AppHandle,
+    path_str: &str,
+    name: &str,
+    status: &str,
+    error_message: Option<String>,
+    index: usize,
+    total: usize,
+) {
+    let _ = app.emit(
+        "sync:repo_status",
+        &SyncRepoStatusPayload {
+            path: path_str.to_string(),
+            name: name.to_string(),
+            status: status.to_string(),
+            error_message,
+            index,
+            total,
+        },
+    );
+}
+
+async fn process_discovered_repo(
+    app: tauri::AppHandle,
+    path: PathBuf,
+    index: usize,
+    total: usize,
+    skip_fetch: bool,
+) -> (usize, Option<LocalRepoInfo>, bool) {
+    let path_str = path.display().to_string();
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_default();
+
+    if skip_fetch {
+        emit_repo_status(&app, &path_str, &name, "checking", None, index, total);
+        return match scan_single_local_repo(&path, false).await {
+            Ok(info) => {
+                emit_repo_status(&app, &path_str, &name, "skipped", None, index, total);
+                (index, Some(info), true)
+            }
+            Err(e) => {
+                emit_repo_status(&app, &path_str, &name, "error", Some(e), index, total);
+                (index, None, false)
+            }
+        };
+    }
+
+    emit_repo_status(&app, &path_str, &name, "fetching", None, index, total);
+    // A failed fetch (offline, auth, no remote) still leaves usable local state,
+    // so keep the repo and report the fetch error instead of dropping it.
+    let fetch_error = run_git(&path_str, &["fetch", "--quiet"]).await.err();
+
+    emit_repo_status(&app, &path_str, &name, "checking", None, index, total);
+    match scan_single_local_repo(&path, false).await {
+        Ok(info) => match fetch_error {
+            Some(e) => {
+                emit_repo_status(
+                    &app,
+                    &path_str,
+                    &name,
+                    "error",
+                    Some(format!("fetch failed, showing local status: {}", e)),
+                    index,
+                    total,
+                );
+                (index, Some(info), false)
+            }
+            None => {
+                emit_repo_status(&app, &path_str, &name, "complete", None, index, total);
+                (index, Some(info), true)
+            }
+        },
+        Err(e) => {
+            emit_repo_status(&app, &path_str, &name, "error", Some(e), index, total);
+            (index, None, false)
+        }
+    }
+}
 
 #[derive(serde::Serialize, Clone)]
 struct RepoEntry {
@@ -57,11 +148,9 @@ pub async fn scan_directories_sequential(
     app: tauri::AppHandle,
     directories: Vec<String>,
     excluded: Option<Vec<String>>,
+    skip_fetch_paths: Option<Vec<String>>,
 ) -> Result<Vec<LocalRepoInfo>, String> {
-    let excluded_set: std::collections::HashSet<String> = excluded
-        .unwrap_or_default()
-        .into_iter()
-        .collect();
+    let excluded_set: HashSet<String> = excluded.unwrap_or_default().into_iter().collect();
     // Phase 1: discover all repo paths
     let mut repo_paths: Vec<PathBuf> = Vec::new();
 
@@ -89,6 +178,12 @@ pub async fn scan_directories_sequential(
         }
     }
 
+    repo_paths.sort_by_key(|p| {
+        p.file_name()
+            .map(|n| n.to_string_lossy().to_lowercase())
+            .unwrap_or_default()
+    });
+
     // Emit discovered list
     let total = repo_paths.len();
     let entries: Vec<RepoEntry> = repo_paths
@@ -109,64 +204,56 @@ pub async fn scan_directories_sequential(
         },
     );
 
-    // Phase 2: scan repos one at a time
-    let mut repos = Vec::new();
+    // Phase 2: scan repos concurrently (up to SCAN_CONCURRENCY)
+    let skip_fetch_set: Arc<HashSet<String>> = Arc::new(
+        skip_fetch_paths
+            .unwrap_or_default()
+            .into_iter()
+            .map(|p| normalize_path_key(&p))
+            .collect(),
+    );
+
+    let semaphore = Arc::new(Semaphore::new(SCAN_CONCURRENCY));
+    let mut join_set = JoinSet::new();
+
+    for (index, path) in repo_paths.into_iter().enumerate() {
+        let app_handle = app.clone();
+        let sem = Arc::clone(&semaphore);
+        let skip_set = Arc::clone(&skip_fetch_set);
+        let skip_fetch = skip_set.contains(&normalize_path_key(&path.display().to_string()));
+
+        join_set.spawn(async move {
+            let Ok(_permit) = sem.acquire_owned().await else {
+                return (index, None, false);
+            };
+            process_discovered_repo(app_handle, path, index, total, skip_fetch).await
+        });
+    }
+
+    let mut ordered_results: Vec<(usize, LocalRepoInfo)> = Vec::with_capacity(total);
     let mut success_count: usize = 0;
     let mut error_count: usize = 0;
 
-    for (index, path) in repo_paths.iter().enumerate() {
-        let path_str = path.display().to_string();
-        let name = path
-            .file_name()
-            .map(|n| n.to_string_lossy().to_string())
-            .unwrap_or_default();
-        let emit_status = |status: &str, error_message: Option<String>| {
-            let _ = app.emit(
-                "sync:repo_status",
-                &SyncRepoStatusPayload {
-                    path: path_str.clone(),
-                    name: name.clone(),
-                    status: status.to_string(),
-                    error_message,
-                    index,
-                    total,
-                },
-            );
-        };
-
-        emit_status("fetching", None);
-        // A failed fetch (offline, auth, no remote) still leaves usable local state,
-        // so keep the repo and report the fetch error instead of dropping it.
-        let fetch_error = run_git(&path_str, &["fetch", "--quiet"]).await.err();
-
-        emit_status("checking", None);
-        match scan_single_local_repo(path, false).await {
-            Ok(info) => {
-                repos.push(info);
-                match fetch_error {
-                    Some(e) => {
-                        emit_status(
-                            "error",
-                            Some(format!("fetch failed, showing local status: {}", e)),
-                        );
-                        error_count += 1;
-                    }
-                    None => {
-                        emit_status("complete", None);
-                        success_count += 1;
-                    }
+    while let Some(joined) = join_set.join_next().await {
+        match joined {
+            Ok((index, maybe_info, ok)) => {
+                if let Some(info) = maybe_info {
+                    ordered_results.push((index, info));
+                }
+                if ok {
+                    success_count += 1;
+                } else {
+                    error_count += 1;
                 }
             }
-            Err(e) => {
-                emit_status("error", Some(e));
+            Err(_) => {
                 error_count += 1;
             }
         }
-
-        if index + 1 < total {
-            tokio::time::sleep(SYNC_DELAY).await;
-        }
     }
+
+    ordered_results.sort_by_key(|(idx, _)| *idx);
+    let repos: Vec<LocalRepoInfo> = ordered_results.into_iter().map(|(_, info)| info).collect();
 
     let _ = app.emit(
         "sync:complete",
@@ -255,6 +342,8 @@ async fn run_git(repo_path: &str, args: &[&str]) -> Result<String, String> {
     let result = timeout(
         GIT_TIMEOUT,
         hidden_command("git")
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .env("GIT_OPTIONAL_LOCKS", "0")
             .args([&["-C", repo_path], args].concat())
             .output(),
     )
@@ -364,4 +453,21 @@ pub async fn list_repos_with_remotes(path: String) -> Result<Vec<LocalRepoEntry>
     }
     repos.sort_by(|a, b| a.name.cmp(&b.name));
     Ok(repos)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::normalize_path_key;
+
+    #[test]
+    fn normalize_path_key_normalizes_separators_trailing_slashes_and_case() {
+        assert_eq!(
+            normalize_path_key(r"  C:\Github\RepoTracker\\ "),
+            "c:/github/repotracker"
+        );
+        assert_eq!(
+            normalize_path_key("/home/Brandon/Repos/RepoTracker/"),
+            "/home/brandon/repos/repotracker"
+        );
+    }
 }

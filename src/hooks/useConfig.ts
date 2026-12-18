@@ -11,7 +11,8 @@ export type ConfigKey =
 	| "scan_history_limit"
 	| "excluded_repos"
 	| "ssh_remote_host"
-	| "scan_interval_minutes";
+	| "scan_interval_minutes"
+	| "skip_sync_hours";
 
 const DEFAULTS: Partial<Record<ConfigKey, string>> = {
 	theme: "dark",
@@ -20,6 +21,7 @@ const DEFAULTS: Partial<Record<ConfigKey, string>> = {
 	scan_history_limit: "10",
 	ssh_remote_host: "pendragon",
 	scan_interval_minutes: "30",
+	skip_sync_hours: "3",
 };
 
 export async function getConfig(key: ConfigKey): Promise<string | null> {

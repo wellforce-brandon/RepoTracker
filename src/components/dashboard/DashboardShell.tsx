@@ -7,6 +7,7 @@ import type { UseUpdaterResult } from "@/hooks/useUpdater";
 import type { MachineReposInput } from "@/types/compare";
 import type { Snapshot } from "@/types/snapshot";
 import type { WorkerAttentionItem, WorkerConfig, WorkerMachineSummary } from "@/types/worker";
+import { ActivityBar } from "./ActivityBar";
 import { CompareView } from "./CompareView";
 import { DashboardHeader, type DashboardView } from "./DashboardHeader";
 import { DashboardSidebar } from "./DashboardSidebar";
@@ -138,6 +139,19 @@ export function DashboardShell({
 	const footerLabel =
 		activeMachine === "all" ? `${compareMachines.length} machines` : `${activeRepos.length} repos`;
 
+	const backgroundActivityLabel =
+		updater.status === "downloading"
+			? "Downloading update..."
+			: updater.status === "checking"
+				? "Checking for updates..."
+				: localSnapshotLoading
+					? "Refreshing local status..."
+					: remoteLoading
+						? "Syncing remote machine..."
+						: attentionLoading
+							? "Refreshing Radar..."
+							: null;
+
 	return (
 		<div className="flex h-screen">
 			<DashboardSidebar
@@ -169,6 +183,7 @@ export function DashboardShell({
 					onPullRemote={onPullRemote}
 					onRescan={onRescan}
 				/>
+				<ActivityBar active={backgroundActivityLabel !== null} label={backgroundActivityLabel} />
 
 				<div className="flex-1 overflow-hidden p-6">
 					{view === "radar" ? (

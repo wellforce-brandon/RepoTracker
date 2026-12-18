@@ -48,10 +48,12 @@ export interface GhStatus {
 export function scanDirectoriesSequential(
 	directories: string[],
 	excluded?: string[],
+	skipFetchPaths?: string[],
 ): Promise<LocalRepoInfo[]> {
 	return invoke<LocalRepoInfo[]>("scan_directories_sequential", {
 		directories,
 		excluded: excluded ?? null,
+		skipFetchPaths: skipFetchPaths ?? null,
 	});
 }
 
@@ -63,7 +65,7 @@ export interface SyncDiscoveredPayload {
 export interface SyncRepoStatusPayload {
 	path: string;
 	name: string;
-	status: "fetching" | "checking" | "complete" | "error";
+	status: "fetching" | "checking" | "complete" | "skipped" | "error";
 	error_message: string | null;
 	index: number;
 	total: number;

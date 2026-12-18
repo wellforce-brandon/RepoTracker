@@ -3,12 +3,16 @@ import { getConfig, setConfig } from "@/hooks/useConfig";
 
 export function GeneralSettings() {
 	const [staleThreshold, setStaleThreshold] = useState("30");
+	const [skipSyncHours, setSkipSyncHours] = useState("3");
 	const [scanHistoryLimit, setScanHistoryLimit] = useState("10");
 	const [sshRemoteHost, setSshRemoteHost] = useState("pendragon");
 
 	useEffect(() => {
 		getConfig("stale_threshold_days").then((v) => {
 			if (v) setStaleThreshold(v);
+		});
+		getConfig("skip_sync_hours").then((v) => {
+			if (v) setSkipSyncHours(v);
 		});
 		getConfig("scan_history_limit").then((v) => {
 			if (v) setScanHistoryLimit(v);
@@ -22,6 +26,15 @@ export function GeneralSettings() {
 		const num = Number.parseInt(staleThreshold, 10);
 		if (num > 0) {
 			setConfig("stale_threshold_days", String(num));
+		}
+	}
+
+	function saveSkipSyncHours() {
+		const num = Number.parseInt(skipSyncHours, 10);
+		if (!Number.isNaN(num) && num >= 0) {
+			const clamped = Math.min(num, 168);
+			setSkipSyncHours(String(clamped));
+			setConfig("skip_sync_hours", String(clamped));
 		}
 	}
 
@@ -60,6 +73,26 @@ export function GeneralSettings() {
 						value={staleThreshold}
 						onChange={(e) => setStaleThreshold(e.target.value)}
 						onBlur={saveStaleThreshold}
+						className="w-24 rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
+					/>
+				</div>
+
+				<div>
+					<label htmlFor="skip-sync-hours" className="mb-1 block text-sm font-medium">
+						Skip launch sync if synced within (hours)
+					</label>
+					<p className="mb-2 text-xs text-muted-foreground">
+						Open straight to the dashboard if repos were synced within this window (0 = always sync
+						on launch).
+					</p>
+					<input
+						id="skip-sync-hours"
+						type="number"
+						min={0}
+						max={168}
+						value={skipSyncHours}
+						onChange={(e) => setSkipSyncHours(e.target.value)}
+						onBlur={saveSkipSyncHours}
 						className="w-24 rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
 					/>
 				</div>
