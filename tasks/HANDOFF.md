@@ -1,8 +1,8 @@
 # RepoTracker AI Handoff Checkpoint
 
-**Updated:** 2026-12-18 (v1.12.1 Shipped & Verified)
+**Updated:** 2026-12-18 (v1.12.1 Live in Production; v1.13.0 Milestone 1 & 2 Complete & Verified Locally at Checkpoint 2)
 **Repo:** `C:\Github\RepoTracker` (`wellforce-brandon/RepoTracker`)
-**Branch:** `main` (`447c225` plus this docs checkpoint; clean working tree)
+**Branch:** `main` (`2eed488`, uncommitted working tree holds all verified `v1.13.0` Milestone 1 & 2 changes ready to ship)
 
 ---
 
@@ -50,5 +50,21 @@
 - **Live CLI & Worker Check:** Both `colt-shine` (`39` repos, `dirty=15`) and `pendragon` (`28` repos, `dirty=10`) online at `app=1.12.1`; live `GET /v1/handoff?repo_key=github.com/boardpandas/tcg&machine=pendragon` returned `count: 1`, `handoff_dir: tasks/handoffs`, and `## Handoff Tracking & Designated Folder` targeting `tasks/handoffs/2026-12-18-tcg-resolution.md`.
 - **Local Pre-Ship Gates:** Rust `28` tests / `0` clippy warnings; Worker `typecheck`, `17` tests, dry-run bundle ok; Frontend Biome clean, `tsc --noEmit`, `46` tests, Vite build ok.
 
-### Next Suggested Step
-- Update the installed Colt-Shine desktop app to `v1.12.1` via Settings, test **`Save to tasks/handoffs`** on a local stuck repo, or ask Brandon what feature/phase comes next (see [ai-handoff-template.md](file:///C:/Github/RepoTracker/tasks/ai-handoff-template.md)).
+### Active Work: `v1.13.0` Cross-Machine Remote Actions (Paused at Milestone 2 Checkpoint 2)
+Plan: [remote-machine-actions.md](file:///C:/Github/RepoTracker/tasks/remote-machine-actions.md).
+
+- **Uncommitted Changes Ready to Ship (at HEAD `2eed488`, bumped to `1.13.0` / `1.13.0.0`):**
+  - Worker & D1: `worker/migrations/0003_remote_jobs.sql`, `worker/src/jobs_types.ts` (`217` lines), `worker/src/jobs.ts` (`456` lines), `worker/src/jobs_routes.ts` (`168` lines), `worker/src/mcp_job_tools.ts` (`165` lines; 4 new MCP tools bringing total to **24**), `app.ts`, `read_api.ts`, `mcp_queries_overview.ts`, `enrollment.ts`, `cron.ts`, `mcp_tools.ts`, `worker/test/jobs.test.ts`, `worker/test/mcp.test.ts`.
+  - Rust Core & CLI: `worker_jobs.rs` (`295` lines), `job_executor.rs` (`215` lines), `config.rs` (`allow_remote_actions: false`), `worker_client.rs`, `agent_commands.rs` (`273` lines), `main.rs`, `commands.rs`, `admin_commands.rs`, `remote_jobs_integration.rs`, `scanner_integration.rs`.
+  - Tauri Backend & Frontend UI: `src-tauri/src/commands/worker.rs`, `src-tauri/src/commands/worker_jobs.rs`, `src-tauri/src/commands/mod.rs`, `src-tauri/src/lib.rs`, `src/types/worker.ts`, `src/types/remote-jobs.ts` + tests, `src/lib/tauri.ts`, `src/lib/tauri-jobs.ts`, `src/hooks/useRemoteJobs.ts`, `RemotePullJobsBanner.tsx`, `RemotePullQueueAction.tsx`, `PullReviewFilters.tsx` (`103` lines), `PullReviewView.tsx` (`290` lines), `PullReviewRow.tsx`, `PullReviewBatchBar.tsx`, `PullSafetyPanel.tsx`, `RepoDetailDrawer.tsx`, `DashboardShell.tsx` (`295` lines), `PairingCodesSection.tsx`, `MachineCard.tsx`, `MachinesView.tsx` (`269` lines), `MachineTokenSection.tsx`, `WorkerSettings.tsx` (`282` lines), `src/App.tsx`.
+  - Versions & Docs: `Cargo.toml`, `Cargo.lock` (workspace crates only), `package.json`, `src-tauri/tauri.conf.json`, `worker/package.json`, `CHANGELOG.md`, `README.md`, `skills/review-pull-safety.md`.
+- **Verified Local Gates at Checkpoint 2:**
+  - **Worker:** `tsc --noEmit` clean, `vitest run` (`5` files, `21` tests), Wrangler dry-run bundle ok (`1501.03 KiB / gzip 268.39 KiB`).
+  - **Rust:** `cargo check --offline -p repotracker-cli` passed (`Cargo.lock` updated internal workspace crates only), `cargo test --workspace --all-targets` passed (`29` tests, `0` failed), `cargo clippy --workspace --all-targets -- -D warnings` passed (`0` warnings).
+  - **Frontend:** Biome `--error-on-warnings` clean on all 33 touched files, `tsc --noEmit` exit `0`, Vitest (`15` files, `52` tests), `tsc -b && vite build` succeeded.
+- **Next Milestone (Milestone 3 Ship, Pending Brandon's Approval):**
+  1. Verify personal Cloudflare account (`4d6f253ea9728a32ddb670e8289f7e2b`), apply remote D1 migration `0003_remote_jobs.sql`, deploy Worker `1.13.0`, check `/health`.
+  2. Commit and push `v1.13.0` to `origin/main` (triggers `.github/workflows/release.yml` signed Windows NSIS release `v1.13.0`).
+  3. Rebuild and install `repotracker 1.13.0` on Colt-Shine and Pendragon (offline `git archive` + `scp` build on Pendragon if `github.com:443` stays unreachable).
+  4. Enable `allow_remote_actions=true` on Pendragon and install/start systemd user unit `repotracker-agent.service` running `~/.local/bin/repotracker agent run --interval-secs 30`.
+  5. Verify live `machines list` shows `pendragon` `agent=ready` and run an end-to-end remote `rescan` and `pull_safe` check.

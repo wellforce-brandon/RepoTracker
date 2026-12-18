@@ -16,6 +16,7 @@ pub fn run() {
                         .build(),
                 )?;
             }
+            commands::worker_jobs::spawn_local_agent_loop(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -40,6 +41,10 @@ pub fn run() {
             commands::worker_admin::worker_update_machine,
             commands::worker_admin::worker_revoke_machine_tokens,
             commands::worker_admin::worker_remove_machine,
+            commands::worker_jobs::worker_create_remote_job,
+            commands::worker_jobs::worker_list_remote_jobs,
+            commands::worker_jobs::worker_get_remote_job,
+            commands::worker_jobs::worker_cancel_remote_job,
             commands::github::fetch_github_repos,
             commands::github::check_gh_status,
             commands::pull_safety::review_repo_pull_safety_cmd,

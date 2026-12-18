@@ -1,3 +1,4 @@
+import { listen } from "@tauri-apps/api/event";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { SyncScreen } from "@/components/dashboard/SyncScreen";
@@ -105,6 +106,24 @@ export function App() {
 				});
 		}
 	}, [appState, runScan, refreshLocalSnapshot]);
+
+	useEffect(() => {
+		let active = true;
+		let unlisten: (() => void) | undefined;
+		void listen("remote_agent:job_finished", () => {
+			if (!active) return;
+			void loadRepos();
+			void refreshLocalSnapshot();
+			void refreshWorkerMeta();
+		}).then((fn) => {
+			if (active) unlisten = fn;
+			else fn();
+		});
+		return () => {
+			active = false;
+			unlisten?.();
+		};
+	}, [loadRepos, refreshLocalSnapshot, refreshWorkerMeta]);
 
 	const enrichedLocalRepos = useMemo(() => {
 		if (repos.length === 0) return EMPTY_REPOS;

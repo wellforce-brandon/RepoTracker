@@ -8,10 +8,15 @@ import { PullHandoffBar } from "./PullHandoffBar";
 interface PullReviewRowProps {
 	item: PullReviewItem;
 	showMachine: boolean;
+	canQueueRemote: boolean;
 	selected: boolean;
 	disabled: boolean;
-	onToggleSelect: (path: string) => void;
+	onToggleSelect: (key: string) => void;
 	onInspect: (repo: RepoRow, machineId: string) => void;
+}
+
+export function pullReviewSelectionKey(item: PullReviewItem): string {
+	return `${item.machineId}:${item.isLocal ? (item.repo.localPath ?? "") : (item.repo.repoKey ?? "")}`;
 }
 
 const BADGE_CLS: Record<VerdictTone, string> = {
@@ -24,6 +29,7 @@ const BADGE_CLS: Record<VerdictTone, string> = {
 export function PullReviewRow({
 	item,
 	showMachine,
+	canQueueRemote,
 	selected,
 	disabled,
 	onToggleSelect,
@@ -32,8 +38,9 @@ export function PullReviewRow({
 	const meta = getVerdictMeta(item.verdict);
 	const report = item.repo.pullSafety;
 	const canCheck =
-		item.isLocal && item.bucket === "safe_fast_forward" && Boolean(item.repo.localPath);
-	const localPath = item.repo.localPath;
+		item.bucket === "safe_fast_forward" &&
+		(item.isLocal ? Boolean(item.repo.localPath) : canQueueRemote && Boolean(item.repo.repoKey));
+	const selKey = pullReviewSelectionKey(item);
 
 	const collidingCount =
 		(report?.overlapping_local_files.length ?? 0) + (report?.merge_tree_conflicts.length ?? 0);
@@ -44,13 +51,13 @@ export function PullReviewRow({
 	return (
 		<div className="flex items-start gap-3 px-4 py-2.5 transition-colors hover:bg-muted/40">
 			<div className="flex h-5 w-5 shrink-0 items-center justify-center pt-0.5">
-				{canCheck && localPath ? (
+				{canCheck ? (
 					<input
 						type="checkbox"
 						aria-label={`Select ${item.repo.name} for fast-forward`}
 						checked={selected}
 						disabled={disabled}
-						onChange={() => onToggleSelect(localPath)}
+						onChange={() => onToggleSelect(selKey)}
 						className="h-3.5 w-3.5 rounded border-border accent-primary"
 					/>
 				) : (

@@ -1,0 +1,178 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+	workerCancelRemoteJob,
+	workerCreateRemoteJob,
+	workerListRemoteJobs,
+} from "@/lib/tauri-jobs";
+import { isActiveRemoteJob, type RemoteJob } from "@/types/remote-jobs";
+
+interface UseRemoteJobsArgs {
+	enabled: boolean;
+	machineId?: string;
+	onJobCompleted?: (job: RemoteJob) => Promise<void> | void;
+}
+
+export function useRemoteJobs({ enabled, machineId, onJobCompleted }: UseRemoteJobsArgs) {
+	const [jobs, setJobs] = useState<RemoteJob[]>([]);
+	const [trackedDoneIds, setTrackedDoneIds] = useState<Set<string>>(() => new Set());
+	const [dismissedIds, setDismissedIds] = useState<Set<string>>(() => new Set());
+	const [error, setError] = useState<string | null>(null);
+	const [warning, setWarning] = useState<string | null>(null);
+	const [queueing, setQueueing] = useState(false);
+
+	const prevActiveIdsRef = useRef<Set<string>>(new Set());
+	const onCompletedRef = useRef(onJobCompleted);
+	onCompletedRef.current = onJobCompleted;
+
+	const refreshJobs = useCallback(async () => {
+		if (!enabled) {
+			setJobs([]);
+			prevActiveIdsRef.current = new Set();
+			return;
+		}
+		try {
+			const res = await workerListRemoteJobs({ machineId, limit: 15 });
+			setJobs(res.jobs);
+
+			const newlyFinished: RemoteJob[] = [];
+			const nextActive = new Set<string>();
+			for (const job of res.jobs) {
+				if (isActiveRemoteJob(job)) {
+					nextActive.add(job.job_id);
+				} else if (prevActiveIdsRef.current.has(job.job_id)) {
+					newlyFinished.push(job);
+				}
+			}
+			prevActiveIdsRef.current = nextActive;
+
+			if (newlyFinished.length > 0) {
+				setTrackedDoneIds((prev) => {
+					const next = new Set(prev);
+					for (const j of newlyFinished) next.add(j.job_id);
+					return next;
+				});
+				for (const finished of newlyFinished) {
+					if (finished.status === "succeeded" || finished.status === "failed") {
+						await onCompletedRef.current?.(finished);
+					}
+				}
+			}
+		} catch (err) {
+			setError(err instanceof Error ? err.message : String(err));
+		}
+	}, [enabled, machineId]);
+
+	useEffect(() => {
+		void refreshJobs();
+	}, [refreshJobs]);
+
+	const activeJobs = useMemo(() => jobs.filter(isActiveRemoteJob), [jobs]);
+	const recentDoneJobs = useMemo(
+		() =>
+			jobs.filter(
+				(j) => !isActiveRemoteJob(j) && trackedDoneIds.has(j.job_id) && !dismissedIds.has(j.job_id),
+			),
+		[jobs, trackedDoneIds, dismissedIds],
+	);
+
+	useEffect(() => {
+		if (!enabled || activeJobs.length === 0) return;
+		const id = window.setInterval(() => {
+			void refreshJobs();
+		}, 4000);
+		return () => window.clearInterval(id);
+	}, [enabled, activeJobs.length, refreshJobs]);
+
+	const queuePullSafe = useCallback(
+		async (targetMachineId: string, repoKeys?: string[], fetch = false) => {
+			setQueueing(true);
+			setError(null);
+			setWarning(null);
+			try {
+				const res = await workerCreateRemoteJob({
+					machineId: targetMachineId,
+					action: "pull_safe",
+					repoKeys,
+					fetch,
+				});
+				if (res.warning) setWarning(res.warning);
+				prevActiveIdsRef.current.add(res.job.job_id);
+				setJobs((prev) => [res.job, ...prev.filter((j) => j.job_id !== res.job.job_id)]);
+				return res.job;
+			} catch (err) {
+				const msg = err instanceof Error ? err.message : String(err);
+				setError(msg);
+				throw err;
+			} finally {
+				setQueueing(false);
+			}
+		},
+		[],
+	);
+
+	const queueRescan = useCallback(async (targetMachineId: string, fetch = true) => {
+		setQueueing(true);
+		setError(null);
+		setWarning(null);
+		try {
+			const res = await workerCreateRemoteJob({
+				machineId: targetMachineId,
+				action: "rescan",
+				fetch,
+			});
+			if (res.warning) setWarning(res.warning);
+			prevActiveIdsRef.current.add(res.job.job_id);
+			setJobs((prev) => [res.job, ...prev.filter((j) => j.job_id !== res.job.job_id)]);
+			return res.job;
+		} catch (err) {
+			const msg = err instanceof Error ? err.message : String(err);
+			setError(msg);
+			throw err;
+		} finally {
+			setQueueing(false);
+		}
+	}, []);
+
+	const cancelJob = useCallback(
+		async (jobId: string) => {
+			setError(null);
+			try {
+				await workerCancelRemoteJob(jobId);
+				await refreshJobs();
+			} catch (err) {
+				setError(err instanceof Error ? err.message : String(err));
+			}
+		},
+		[refreshJobs],
+	);
+
+	const dismissJob = useCallback((jobId: string) => {
+		setDismissedIds((prev) => {
+			const next = new Set(prev);
+			next.add(jobId);
+			return next;
+		});
+	}, []);
+
+	const busyLabel = useMemo(() => {
+		if (queueing) return "Queueing remote job...";
+		const first = activeJobs[0];
+		if (!first) return null;
+		const verb = first.action === "pull_safe" ? "safe pull" : "rescan";
+		const state = first.status === "running" ? "Running" : "Waiting for agent";
+		return `${state}: ${verb} on ${first.machine_id}${activeJobs.length > 1 ? ` (+${activeJobs.length - 1})` : ""}...`;
+	}, [queueing, activeJobs]);
+
+	return {
+		activeJobs,
+		recentDoneJobs,
+		busyLabel,
+		error,
+		warning,
+		queuePullSafe,
+		queueRescan,
+		cancelJob,
+		dismissJob,
+		refreshJobs,
+	};
+}

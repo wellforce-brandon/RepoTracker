@@ -22,12 +22,14 @@ import {
 import { PullHandoffBar } from "./PullHandoffBar";
 import { PullSafetyActions } from "./PullSafetyActions";
 import { PullSafetyFileList } from "./PullSafetyFileList";
+import { RemotePullQueueAction } from "./RemotePullQueueAction";
 
 interface PullSafetyPanelProps {
 	repo: RepoRow;
 	machineId?: string;
 	machineName?: string;
 	machineOs?: string;
+	workerConfigured?: boolean;
 	onReload?: () => Promise<void> | void;
 	onBusyChange?: (label: string | null) => void;
 }
@@ -44,6 +46,7 @@ export function PullSafetyPanel({
 	machineId,
 	machineName,
 	machineOs,
+	workerConfigured = false,
 	onReload,
 	onBusyChange,
 }: PullSafetyPanelProps) {
@@ -229,6 +232,21 @@ export function PullSafetyPanel({
 							void handleSafePull(mode);
 						}}
 					/>
+
+					{repo.isRemote &&
+						workerConfigured &&
+						machineId &&
+						repo.repoKey &&
+						report.verdict === "safe_fast_forward" &&
+						report.safe_to_ff && (
+							<RemotePullQueueAction
+								machineId={machineId}
+								machineName={machineName}
+								repoKey={repo.repoKey}
+								targetRef={report.target_ref}
+								onCompleted={onReload}
+							/>
+						)}
 				</>
 			)}
 

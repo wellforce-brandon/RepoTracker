@@ -120,8 +120,15 @@ pub async fn run_machines_cmd(args: MachinesArgs) -> u8 {
                 for m in &res.machines {
                     let status = if m.stale { "stale" } else { "online" };
                     let auth = m.auth_source.as_deref().unwrap_or("unknown");
+                    let agent = if !m.agent_online {
+                        "offline"
+                    } else if m.allow_remote_actions {
+                        "ready"
+                    } else {
+                        "read-only"
+                    };
                     println!(
-                        "{} ({}) [{}] os={} app={} git={} repos={} dirty={} auth={} tokens={}",
+                        "{} ({}) [{}] os={} app={} git={} repos={} dirty={} auth={} tokens={} agent={}",
                         m.machine_id,
                         m.display_name,
                         status,
@@ -132,6 +139,7 @@ pub async fn run_machines_cmd(args: MachinesArgs) -> u8 {
                         m.dirty_count,
                         auth,
                         m.active_token_count,
+                        agent,
                     );
                 }
                 0

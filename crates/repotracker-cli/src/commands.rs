@@ -303,6 +303,9 @@ pub fn run_config_cmd(args: ConfigArgs) -> u8 {
             if let Some(redact) = set.redact_subjects {
                 cfg.redact_subjects = redact;
             }
+            if let Some(allow) = set.allow_remote_actions {
+                cfg.allow_remote_actions = allow;
+            }
             save_and_report(&cfg)
         }
         ConfigAction::AddRoot { path } => {

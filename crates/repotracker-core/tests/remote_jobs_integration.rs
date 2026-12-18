@@ -1,0 +1,207 @@
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+
+use repotracker_core::config::AppScannerConfig;
+use repotracker_core::job_executor::execute_claimed_job_with_outbox;
+use repotracker_core::worker_jobs::{RemoteJob, RemoteJobPayload};
+use tempfile::TempDir;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
+
+fn git(cwd: &Path, args: &[&str]) -> String {
+    let out = Command::new("git")
+        .current_dir(cwd)
+        .args(args)
+        .output()
+        .expect("git command should run");
+    assert!(
+        out.status.success(),
+        "git {:?} failed in {}: {}",
+        args,
+        cwd.display(),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
+fn configure_git_user(repo: &Path) {
+    git(repo, &["config", "user.email", "test@example.com"]);
+    git(repo, &["config", "user.name", "Test User"]);
+    git(repo, &["config", "commit.gpgsign", "false"]);
+}
+
+async fn spawn_ok_ingest_server(completed_count: Arc<AtomicUsize>) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                break;
+            };
+            let count = completed_count.clone();
+            tokio::spawn(async move {
+                let mut buf = Vec::new();
+                let mut tmp = [0u8; 4096];
+                let header_end;
+                loop {
+                    let n = sock.read(&mut tmp).await.unwrap_or(0);
+                    if n == 0 {
+                        return;
+                    }
+                    buf.extend_from_slice(&tmp[..n]);
+                    if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                        header_end = pos + 4;
+                        break;
+                    }
+                }
+                let header_str = String::from_utf8_lossy(&buf[..header_end]);
+                let first_line = header_str.lines().next().unwrap_or("");
+                let path = first_line.split_whitespace().nth(1).unwrap_or("").to_string();
+                let content_len: usize = header_str
+                    .lines()
+                    .find_map(|l| {
+                        let (k, v) = l.split_once(':')?;
+                        if k.eq_ignore_ascii_case("content-length") {
+                            v.trim().parse().ok()
+                        } else {
+                            None
+                        }
+                    })
+                    .unwrap_or(0);
+                while buf.len() < header_end + content_len {
+                    let n = sock.read(&mut tmp).await.unwrap_or(0);
+                    if n == 0 {
+                        break;
+                    }
+                    buf.extend_from_slice(&tmp[..n]);
+                }
+                if path.ends_with("/complete") {
+                    count.fetch_add(1, Ordering::SeqCst);
+                }
+                let body = "{\"ok\":true}";
+                let reply = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = sock.write_all(reply.as_bytes()).await;
+            });
+        }
+    });
+
+    format!("http://127.0.0.1:{}", addr.port())
+}
+
+fn sample_job(action: &str, payload: RemoteJobPayload) -> RemoteJob {
+    RemoteJob {
+        job_id: "job-test-1".to_string(),
+        machine_id: "test-host".to_string(),
+        action: action.to_string(),
+        payload,
+        status: "running".to_string(),
+        requested_by: "mcp".to_string(),
+        created_at: 100,
+        expires_at: 1000,
+        started_at: Some(101),
+        completed_at: None,
+        result: None,
+        error_message: None,
+    }
+}
+
+#[tokio::test]
+async fn executor_refuses_when_disabled_and_fast_forwards_only_safe_repos() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path().join("repos");
+    let outbox = tmp.path().join("outbox");
+    fs::create_dir_all(&root).unwrap();
+
+    // Set up a bare remote + seed commit
+    let remote = tmp.path().join("origin.git");
+    git(tmp.path(), &["init", "--bare", "-b", "main", remote.to_str().unwrap()]);
+
+    let seed = tmp.path().join("seed");
+    git(tmp.path(), &["clone", remote.to_str().unwrap(), seed.to_str().unwrap()]);
+    configure_git_user(&seed);
+    fs::write(seed.join("app.txt"), "v1\n").unwrap();
+    git(&seed, &["add", "app.txt"]);
+    git(&seed, &["commit", "-m", "initial"]);
+    git(&seed, &["push", "-u", "origin", "main"]);
+
+    // Clone 1: clean behind clone
+    let clean_repo = root.join("clean-repo");
+    git(tmp.path(), &["clone", remote.to_str().unwrap(), clean_repo.to_str().unwrap()]);
+    configure_git_user(&clean_repo);
+
+    // Clone 2: dirty colliding clone
+    let dirty_repo = root.join("dirty-repo");
+    git(tmp.path(), &["clone", remote.to_str().unwrap(), dirty_repo.to_str().unwrap()]);
+    configure_git_user(&dirty_repo);
+
+    // Advance remote by 1 commit touching app.txt
+    fs::write(seed.join("app.txt"), "v2\n").unwrap();
+    git(&seed, &["add", "app.txt"]);
+    git(&seed, &["commit", "-m", "upstream v2"]);
+    git(&seed, &["push", "origin", "main"]);
+    let upstream_head = git(&seed, &["rev-parse", "HEAD"]);
+
+    // Fetch both clones so they know origin/main is ahead
+    git(&clean_repo, &["fetch", "origin"]);
+    git(&dirty_repo, &["fetch", "origin"]);
+
+    // Dirty app.txt in dirty-repo so pull would collide
+    fs::write(dirty_repo.join("app.txt"), "local-unsaved\n").unwrap();
+
+    let completed = Arc::new(AtomicUsize::new(0));
+    let url = spawn_ok_ingest_server(completed.clone()).await;
+
+    // 1. Refuses when allow_remote_actions is false
+    let mut cfg = AppScannerConfig {
+        machine_id: "test-host".to_string(),
+        display_name: "Test Host".to_string(),
+        scan_roots: vec![root.clone()],
+        excluded_paths: vec![],
+        server_url: Some(url),
+        max_depth: 3,
+        redact_subjects: false,
+        redacted_repos: vec![],
+        handoff_dir: "tasks/handoffs".to_string(),
+        allow_remote_actions: false,
+    };
+
+    let refused = execute_claimed_job_with_outbox(
+        &cfg,
+        "tok",
+        &sample_job("pull_safe", RemoteJobPayload::default()),
+        Some(&outbox),
+    )
+    .await;
+    assert_eq!(refused.status, "failed");
+    assert!(refused.error_message.unwrap_or_default().contains("disabled"));
+
+    // 2. When enabled, fast-forwards clean-repo and leaves dirty-repo untouched
+    cfg.allow_remote_actions = true;
+    let res = execute_claimed_job_with_outbox(
+        &cfg,
+        "tok",
+        &sample_job("pull_safe", RemoteJobPayload::default()),
+        Some(&outbox),
+    )
+    .await;
+    assert_eq!(res.status, "succeeded");
+    let body = res.result.unwrap();
+    assert_eq!(body["summary"]["pulled_count"].as_u64(), Some(1));
+    assert_eq!(body["summary"]["error_count"].as_u64(), Some(0));
+    assert_eq!(body["snapshot_pushed"].as_bool(), Some(true));
+    assert_eq!(git(&clean_repo, &["rev-parse", "HEAD"]), upstream_head);
+    assert_eq!(
+        fs::read_to_string(dirty_repo.join("app.txt"))
+            .unwrap()
+            .replace("\r\n", "\n"),
+        "local-unsaved\n"
+    );
+    assert!(completed.load(Ordering::SeqCst) >= 1);
+}

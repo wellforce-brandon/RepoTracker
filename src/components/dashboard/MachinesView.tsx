@@ -1,5 +1,6 @@
-import { IconClock, IconPlus, IconRefresh, IconServer, IconX } from "@tabler/icons-react";
+import { IconPlus, IconRefresh, IconServer } from "@tabler/icons-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRemoteJobs } from "@/hooks/useRemoteJobs";
 import {
 	workerListPairingCodes,
 	workerRemoveMachine,
@@ -11,6 +12,8 @@ import type { WorkerMachineSummary } from "@/types/worker";
 import type { PairingCodeSummary } from "@/types/worker-admin";
 import { AddMachineModal } from "./AddMachineModal";
 import { MachineCard } from "./MachineCard";
+import { PairingCodesSection } from "./PairingCodesSection";
+import { RemotePullJobsBanner } from "./RemotePullJobsBanner";
 
 interface MachinesViewProps {
 	machines: WorkerMachineSummary[];
@@ -21,14 +24,6 @@ interface MachinesViewProps {
 	onOpenSettings: () => void;
 	onWorkerChanged: () => Promise<void>;
 	onBusyChange: (busy: boolean) => void;
-}
-
-function formatExpiresIn(expiresAtSecs: number, serverTimeSecs: number): string {
-	const remaining = Math.max(0, expiresAtSecs - serverTimeSecs);
-	if (remaining < 60) return `${remaining}s left`;
-	const mins = Math.round(remaining / 60);
-	if (mins < 60) return `${mins}m left`;
-	return `${Math.round(mins / 60)}h left`;
 }
 
 export function MachinesView({
@@ -48,13 +43,17 @@ export function MachinesView({
 	const [statusMsg, setStatusMsg] = useState<string | null>(null);
 	const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+	const remoteJobs = useRemoteJobs({
+		enabled: workerConfigured,
+		onJobCompleted: onWorkerChanged,
+	});
+
 	const loadCodes = useCallback(async () => {
 		if (!workerConfigured) {
 			setCodes([]);
 			return;
 		}
 		setBusy(true);
-		onBusyChange(true);
 		try {
 			const res = await workerListPairingCodes();
 			setCodes(res.pairing_codes);
@@ -64,13 +63,17 @@ export function MachinesView({
 			setErrorMsg(err instanceof Error ? err.message : String(err));
 		} finally {
 			setBusy(false);
-			onBusyChange(false);
 		}
-	}, [workerConfigured, onBusyChange]);
+	}, [workerConfigured]);
 
 	useEffect(() => {
 		void loadCodes();
 	}, [loadCodes]);
+
+	useEffect(() => {
+		onBusyChange(busy || remoteJobs.busyLabel !== null);
+		return () => onBusyChange(false);
+	}, [busy, remoteJobs.busyLabel, onBusyChange]);
 
 	const sortedMachines = useMemo(() => {
 		return [...machines].sort((a, b) => {
@@ -85,19 +88,27 @@ export function MachinesView({
 
 	async function handleRefreshAll() {
 		setBusy(true);
-		onBusyChange(true);
 		try {
 			await onWorkerChanged();
 			await loadCodes();
+			await remoteJobs.refreshJobs();
 		} finally {
 			setBusy(false);
-			onBusyChange(false);
+		}
+	}
+
+	async function handleRescanMachine(machineId: string) {
+		setErrorMsg(null);
+		setStatusMsg(null);
+		try {
+			await remoteJobs.queueRescan(machineId, true);
+		} catch {
+			// Error banner is displayed by RemotePullJobsBanner
 		}
 	}
 
 	async function handleRename(machineId: string, displayName: string) {
 		setBusy(true);
-		onBusyChange(true);
 		setErrorMsg(null);
 		setStatusMsg(null);
 		try {
@@ -108,13 +119,11 @@ export function MachinesView({
 			setErrorMsg(err instanceof Error ? err.message : String(err));
 		} finally {
 			setBusy(false);
-			onBusyChange(false);
 		}
 	}
 
 	async function handleRevokeTokens(machineId: string) {
 		setBusy(true);
-		onBusyChange(true);
 		setErrorMsg(null);
 		setStatusMsg(null);
 		try {
@@ -126,13 +135,11 @@ export function MachinesView({
 			setErrorMsg(err instanceof Error ? err.message : String(err));
 		} finally {
 			setBusy(false);
-			onBusyChange(false);
 		}
 	}
 
 	async function handleRemove(machineId: string) {
 		setBusy(true);
-		onBusyChange(true);
 		setErrorMsg(null);
 		setStatusMsg(null);
 		try {
@@ -143,13 +150,11 @@ export function MachinesView({
 			setErrorMsg(err instanceof Error ? err.message : String(err));
 		} finally {
 			setBusy(false);
-			onBusyChange(false);
 		}
 	}
 
 	async function handleCancelCode(codeId: string) {
 		setBusy(true);
-		onBusyChange(true);
 		setErrorMsg(null);
 		try {
 			await workerRevokePairingCode(codeId);
@@ -158,7 +163,6 @@ export function MachinesView({
 			setErrorMsg(err instanceof Error ? err.message : String(err));
 		} finally {
 			setBusy(false);
-			onBusyChange(false);
 		}
 	}
 
@@ -209,6 +213,15 @@ export function MachinesView({
 				</div>
 			</div>
 
+			<RemotePullJobsBanner
+				activeJobs={remoteJobs.activeJobs}
+				recentDoneJobs={remoteJobs.recentDoneJobs}
+				warning={remoteJobs.warning}
+				error={remoteJobs.error}
+				onCancelJob={(id) => void remoteJobs.cancelJob(id)}
+				onDismissJob={remoteJobs.dismissJob}
+			/>
+
 			{statusMsg && (
 				<div className="rounded-lg border border-success/30 bg-success/10 px-3 py-2 text-xs text-success">
 					{statusMsg}
@@ -228,6 +241,7 @@ export function MachinesView({
 						isLocal={machine.machine_id === localMachineId}
 						busy={busy}
 						onViewRepos={onViewRepos}
+						onRescanMachine={(id) => void handleRescanMachine(id)}
 						onRename={handleRename}
 						onRevokeTokens={handleRevokeTokens}
 						onRemove={handleRemove}
@@ -235,58 +249,13 @@ export function MachinesView({
 				))}
 			</div>
 
-			<section className="rounded-lg border border-border bg-card p-4">
-				<div className="mb-3 flex items-center justify-between">
-					<div className="flex items-center gap-2">
-						<IconClock size={16} className="text-muted-foreground" />
-						<h3 className="text-sm font-semibold">Pending Pairing Codes</h3>
-					</div>
-					{inactiveCount > 0 && (
-						<span className="text-xs text-muted-foreground">{inactiveCount} used or expired</span>
-					)}
-				</div>
-
-				{activeCodes.length === 0 ? (
-					<p className="text-xs text-muted-foreground">
-						No active pairing codes. Click <strong>Add Machine</strong> or ask Claude via MCP to
-						generate one.
-					</p>
-				) : (
-					<div className="space-y-2">
-						{activeCodes.map((c) => (
-							<div
-								key={c.code_id}
-								className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-background px-3 py-2 text-xs"
-							>
-								<div className="flex flex-wrap items-center gap-2">
-									<code className="font-mono font-semibold text-primary">{c.code_hint}</code>
-									<code className="text-[11px] text-muted-foreground">{c.code_id}</code>
-									{c.suggested_machine_id && (
-										<span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]">
-											for {c.suggested_machine_id}
-										</span>
-									)}
-									<span className="text-muted-foreground">by {c.created_by}</span>
-								</div>
-								<div className="flex items-center gap-3">
-									<span className="text-muted-foreground">
-										{formatExpiresIn(c.expires_at, serverTime)}
-									</span>
-									<button
-										type="button"
-										onClick={() => void handleCancelCode(c.code_id)}
-										disabled={busy}
-										className="inline-flex items-center gap-1 rounded border border-border px-2 py-0.5 text-xs text-muted-foreground hover:bg-muted hover:text-destructive disabled:opacity-50"
-									>
-										<IconX size={12} />
-										Cancel
-									</button>
-								</div>
-							</div>
-						))}
-					</div>
-				)}
-			</section>
+			<PairingCodesSection
+				activeCodes={activeCodes}
+				inactiveCount={inactiveCount}
+				serverTime={serverTime}
+				busy={busy}
+				onCancelCode={(id) => void handleCancelCode(id)}
+			/>
 
 			<AddMachineModal
 				open={modalOpen}

@@ -6,12 +6,12 @@ const PAIRING_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const MACHINE_ID_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 
 export class DomainError extends Error {
-	readonly status: 400 | 401 | 403 | 404 | 409 | 500;
+	readonly status: 400 | 401 | 403 | 404 | 409 | 429 | 500;
 	readonly code: string;
 	readonly hint?: string;
 
 	constructor(
-		status: 400 | 401 | 403 | 404 | 409 | 500,
+		status: 400 | 401 | 403 | 404 | 409 | 429 | 500,
 		code: string,
 		message: string,
 		hint?: string,
@@ -238,7 +238,7 @@ export async function redeemPairingCode(
 	const appVersion =
 		input.app_version && input.app_version.trim().length > 0
 			? input.app_version.trim().slice(0, 32)
-			: "1.12.1";
+			: "1.13.0";
 
 	const nowSecs = Math.floor(Date.now() / 1000);
 	const defaultInterval = Math.max(60, toInt(env.DEFAULT_SCAN_INTERVAL_SECS, 1800));
@@ -418,6 +418,7 @@ export async function removeMachine(
 		env.DB.prepare("DELETE FROM repo_snapshots WHERE machine_id = ?1").bind(machineId),
 		env.DB.prepare("DELETE FROM snapshots WHERE machine_id = ?1").bind(machineId),
 		env.DB.prepare("DELETE FROM attention_items WHERE machine_id = ?1").bind(machineId),
+		env.DB.prepare("DELETE FROM remote_jobs WHERE machine_id = ?1").bind(machineId),
 		env.DB.prepare("DELETE FROM machines WHERE machine_id = ?1").bind(machineId),
 	]);
 

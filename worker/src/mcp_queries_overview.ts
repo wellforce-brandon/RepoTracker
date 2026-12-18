@@ -8,6 +8,7 @@ import {
 	toInt,
 	toNullableInt,
 } from "./db";
+import { AGENT_ONLINE_WINDOW_SECS } from "./jobs";
 import type { Env } from "./types";
 
 export class ToolRefusalError extends Error {
@@ -44,6 +45,9 @@ export async function queryMachines(env: Env, limitRaw: unknown, cursorRaw: unkn
 		const interval = Math.max(60, toInt(m.scan_interval_secs, defaultInterval));
 		const ageSecs = Math.max(0, nowSecs - lastSeen);
 		const authInfo = authSummaryMap.get(machineId);
+		const agentLastSeen = toNullableInt(m.agent_last_seen_at);
+		const agentOnline =
+			agentLastSeen !== null && Math.max(0, nowSecs - agentLastSeen) <= AGENT_ONLINE_WINDOW_SECS;
 		return {
 			machine_id: machineId,
 			display_name: String(m.display_name ?? ""),
@@ -55,6 +59,9 @@ export async function queryMachines(env: Env, limitRaw: unknown, cursorRaw: unkn
 			stale: ageSecs > interval * thresholds.stale_machine_intervals,
 			auth_source: authInfo?.auth_source ?? "none",
 			active_token_count: authInfo?.active_token_count ?? 0,
+			agent_last_seen_at: agentLastSeen,
+			agent_online: agentOnline,
+			allow_remote_actions: toInt(m.allow_remote_actions) === 1,
 		};
 	});
 

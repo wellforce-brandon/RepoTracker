@@ -7,9 +7,17 @@ import {
 } from "@tabler/icons-react";
 import type { BatchPullProgressPayload, BatchSafePullSummary } from "@/types/pull-safety";
 
+interface RemoteMachineCount {
+	machineId: string;
+	displayName: string;
+	count: number;
+}
+
 interface PullReviewBatchBarProps {
-	localSafeCount: number;
-	selectedCount: number;
+	totalSafeCount: number;
+	localSelectedCount: number;
+	remoteSelectedCount: number;
+	remoteMachineBreakdown: RemoteMachineCount[];
 	selectedNames: string[];
 	confirmOpen: boolean;
 	batchRunning: boolean;
@@ -25,8 +33,10 @@ interface PullReviewBatchBarProps {
 }
 
 export function PullReviewBatchBar({
-	localSafeCount,
-	selectedCount,
+	totalSafeCount,
+	localSelectedCount,
+	remoteSelectedCount,
+	remoteMachineBreakdown,
 	selectedNames,
 	confirmOpen,
 	batchRunning,
@@ -40,6 +50,10 @@ export function PullReviewBatchBar({
 	onConfirmBatch,
 	onDismissSummary,
 }: PullReviewBatchBarProps) {
+	const selectedTotal = localSelectedCount + remoteSelectedCount;
+	const remoteSummaryText = remoteMachineBreakdown
+		.map((m) => `${m.displayName} (${m.count})`)
+		.join(", ");
 	const pct = progress
 		? Math.min(
 				100,
@@ -52,12 +66,17 @@ export function PullReviewBatchBar({
 
 	return (
 		<>
-			{localSafeCount > 0 && (
+			{totalSafeCount > 0 && (
 				<div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-success/30 bg-success/10 px-3.5 py-2.5 text-xs">
 					<div className="flex flex-wrap items-center gap-2 text-foreground">
 						<IconShieldCheck size={15} className="text-success" />
 						<span>
-							{selectedCount} of {localSafeCount} local safe repo(s) selected
+							{selectedTotal} of {totalSafeCount} safe repo(s) selected
+							{localSelectedCount > 0 && remoteSelectedCount > 0
+								? ` (${localSelectedCount} local, ${remoteSelectedCount} remote)`
+								: remoteSelectedCount > 0
+									? ` (remote: ${remoteSummaryText})`
+									: ""}
 						</span>
 						<button type="button" onClick={onSelectAll} className="text-primary hover:underline">
 							Select all
@@ -72,7 +91,7 @@ export function PullReviewBatchBar({
 					</div>
 					<button
 						type="button"
-						disabled={selectedCount === 0 || batchRunning}
+						disabled={selectedTotal === 0 || batchRunning}
 						onClick={onOpenConfirm}
 						className="inline-flex items-center gap-1.5 rounded-lg bg-success px-3 py-1.5 text-xs font-medium text-white hover:bg-success/90 disabled:opacity-50"
 					>
@@ -81,7 +100,7 @@ export function PullReviewBatchBar({
 						) : (
 							<IconGitPullRequest size={14} />
 						)}
-						Fast-Forward Safe Repos ({selectedCount})
+						Fast-Forward Safe Repos ({selectedTotal})
 					</button>
 				</div>
 			)}
@@ -89,8 +108,12 @@ export function PullReviewBatchBar({
 			{confirmOpen && (
 				<div className="space-y-2 rounded-lg border border-success/40 bg-card p-3 text-xs">
 					<div className="font-medium text-foreground">
-						Run strict <code className="font-mono">--ff-only</code> on {selectedCount} clean local
-						repo(s)? Dirty, colliding, and remote repos will not be touched.
+						{localSelectedCount > 0 && remoteSelectedCount > 0
+							? `Run strict --ff-only on ${localSelectedCount} local repo(s) and queue remote safe fast-forward for ${remoteSummaryText}?`
+							: remoteSelectedCount > 0
+								? `Queue remote safe fast-forward (--ff-only) for ${remoteSummaryText}?`
+								: `Run strict --ff-only on ${localSelectedCount} clean local repo(s)?`}{" "}
+						Dirty, colliding, and diverged repos will not be touched.
 					</div>
 					<div className="font-mono text-[11px] text-muted-foreground">
 						{selectedNames.slice(0, 8).join(", ")}

@@ -3,6 +3,7 @@ import {
 	IconCheck,
 	IconEdit,
 	IconKeyOff,
+	IconRefresh,
 	IconServer,
 	IconTrash,
 	IconX,
@@ -15,6 +16,7 @@ interface MachineCardProps {
 	isLocal: boolean;
 	busy: boolean;
 	onViewRepos: (machineId: string) => void;
+	onRescanMachine: (machineId: string) => void;
 	onRename: (machineId: string, displayName: string) => Promise<void>;
 	onRevokeTokens: (machineId: string) => Promise<void>;
 	onRemove: (machineId: string) => Promise<void>;
@@ -39,10 +41,16 @@ export function MachineCard({
 	isLocal,
 	busy,
 	onViewRepos,
+	onRescanMachine,
 	onRename,
 	onRevokeTokens,
 	onRemove,
 }: MachineCardProps) {
+	const agentBadge = !machine.agent_online
+		? { label: "Agent offline", cls: "bg-muted text-muted-foreground" }
+		: machine.allow_remote_actions
+			? { label: "Agent ready", cls: "bg-success/15 text-success" }
+			: { label: "Agent read-only", cls: "bg-muted text-muted-foreground" };
 	const [editing, setEditing] = useState(false);
 	const [draftName, setDraftName] = useState(machine.display_name);
 	const [confirmAction, setConfirmAction] = useState<"revoke" | "remove" | null>(null);
@@ -123,15 +131,20 @@ export function MachineCard({
 				</div>
 
 				<div className="flex flex-col items-end gap-1 text-xs">
-					<span
-						className={
-							machine.stale
-								? "rounded-full bg-warning/20 px-2 py-0.5 font-medium text-warning"
-								: "rounded-full bg-success/15 px-2 py-0.5 font-medium text-success"
-						}
-					>
-						{machine.stale ? "Stale" : "Online"}
-					</span>
+					<div className="flex items-center gap-1.5">
+						<span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${agentBadge.cls}`}>
+							{agentBadge.label}
+						</span>
+						<span
+							className={
+								machine.stale
+									? "rounded-full bg-warning/20 px-2 py-0.5 font-medium text-warning"
+									: "rounded-full bg-success/15 px-2 py-0.5 font-medium text-success"
+							}
+						>
+							{machine.stale ? "Stale" : "Online"}
+						</span>
+					</div>
 					<span className="text-muted-foreground">Seen {formatCacheAge(machine.last_seen_at)}</span>
 				</div>
 			</div>
@@ -182,6 +195,17 @@ export function MachineCard({
 							View Repos
 							<IconArrowRight size={12} />
 						</button>
+						{!isLocal && (
+							<button
+								type="button"
+								onClick={() => onRescanMachine(machine.machine_id)}
+								disabled={busy}
+								className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1 text-xs hover:bg-muted disabled:opacity-50"
+							>
+								<IconRefresh size={12} />
+								Rescan Now
+							</button>
+						)}
 						<button
 							type="button"
 							onClick={() => {

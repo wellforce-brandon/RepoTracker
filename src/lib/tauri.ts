@@ -163,6 +163,7 @@ export async function workerSaveConfig(args: {
 	displayName: string;
 	redactSubjects: boolean;
 	redactedRepos?: string[];
+	allowRemoteActions?: boolean;
 }): Promise<WorkerConfig> {
 	const raw: unknown = await invoke("worker_save_config", {
 		serverUrl: args.serverUrl,
@@ -170,6 +171,7 @@ export async function workerSaveConfig(args: {
 		displayName: args.displayName,
 		redactSubjects: args.redactSubjects,
 		redactedRepos: args.redactedRepos ?? null,
+		allowRemoteActions: args.allowRemoteActions ?? null,
 	});
 	if (!isWorkerConfig(raw)) {
 		throw new Error("Invalid worker config returned by worker_save_config");

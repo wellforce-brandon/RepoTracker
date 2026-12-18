@@ -1,6 +1,6 @@
-import { IconRefresh, IconSearch } from "@tabler/icons-react";
 import { listen } from "@tauri-apps/api/event";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRemoteJobs } from "@/hooks/useRemoteJobs";
 import type { RepoRow } from "@/hooks/useRepos";
 import { cn } from "@/lib/cn";
 import { batchSafeFastForwardRepos } from "@/lib/tauri";
@@ -13,7 +13,9 @@ import {
 } from "@/types/pull-review";
 import type { BatchPullProgressPayload, BatchSafePullSummary } from "@/types/pull-safety";
 import { PullReviewBatchBar } from "./PullReviewBatchBar";
-import { PullReviewRow } from "./PullReviewRow";
+import { PullReviewFilters } from "./PullReviewFilters";
+import { PullReviewRow, pullReviewSelectionKey } from "./PullReviewRow";
+import { RemotePullJobsBanner } from "./RemotePullJobsBanner";
 
 interface PullReviewViewProps {
 	machines: MachineReposInput[];
@@ -52,19 +54,22 @@ export function PullReviewView({
 	const [summary, setSummary] = useState<BatchSafePullSummary | null>(null);
 	const [batchError, setBatchError] = useState<string | null>(null);
 
+	const canQueueRemote = workerConfigured && hasRemoteMachines;
+	const handleRemoteDone = useCallback(async () => {
+		await onLoadAllMachines();
+		await onReload();
+	}, [onLoadAllMachines, onReload]);
+	const remoteJobs = useRemoteJobs({ enabled: canQueueRemote, onJobCompleted: handleRemoteDone });
+
 	useEffect(() => {
-		if (!workerConfigured || !hasRemoteMachines || remoteLoading) return;
+		if (!canQueueRemote || remoteLoading) return;
 		const loadedRemote = machines.some((m) => m.machineId !== localMachineId && m.repos.length > 0);
 		if (!loadedRemote) void onLoadAllMachines();
-	}, [
-		workerConfigured,
-		hasRemoteMachines,
-		remoteLoading,
-		machines,
-		localMachineId,
-		onLoadAllMachines,
-	]);
+	}, [canQueueRemote, remoteLoading, machines, localMachineId, onLoadAllMachines]);
 
+	useEffect(() => {
+		if (!batchRunning) onBusyChange(remoteJobs.busyLabel);
+	}, [batchRunning, remoteJobs.busyLabel, onBusyChange]);
 	useEffect(() => () => onBusyChange(null), [onBusyChange]);
 
 	useEffect(() => {
@@ -83,7 +88,7 @@ export function PullReviewView({
 		});
 		return () => {
 			active = false;
-			if (unlisten) unlisten();
+			unlisten?.();
 		};
 	}, [batchRunning, onBusyChange]);
 
@@ -91,20 +96,44 @@ export function PullReviewView({
 		() => buildPullReviewItems(machines, localMachineId),
 		[machines, localMachineId],
 	);
-	const localSafeItems = useMemo(
+	const selectableSafe = useMemo(
 		() =>
 			items.filter(
-				(i) => i.isLocal && i.bucket === "safe_fast_forward" && Boolean(i.repo.localPath),
+				(i) =>
+					i.bucket === "safe_fast_forward" &&
+					(i.isLocal ? Boolean(i.repo.localPath) : canQueueRemote && Boolean(i.repo.repoKey)),
 			),
-		[items],
+		[items, canQueueRemote],
 	);
-	const selectedLocalSafe = useMemo(
-		() => localSafeItems.filter((i) => i.repo.localPath && !deselected.has(i.repo.localPath)),
-		[localSafeItems, deselected],
+	const selectedSafe = useMemo(
+		() => selectableSafe.filter((i) => !deselected.has(pullReviewSelectionKey(i))),
+		[selectableSafe, deselected],
 	);
-	const selectedPaths = useMemo(
-		() => selectedLocalSafe.map((i) => i.repo.localPath).filter((p): p is string => Boolean(p)),
-		[selectedLocalSafe],
+	const localPaths = useMemo(
+		() =>
+			selectedSafe
+				.filter((i) => i.isLocal)
+				.map((i) => i.repo.localPath)
+				.filter((p): p is string => Boolean(p)),
+		[selectedSafe],
+	);
+	const remoteGroups = useMemo(() => {
+		const map = new Map<string, { machineId: string; displayName: string; repoKeys: string[] }>();
+		for (const item of selectedSafe) {
+			if (item.isLocal || !item.repo.repoKey) continue;
+			const cur = map.get(item.machineId) ?? {
+				machineId: item.machineId,
+				displayName: item.machineName,
+				repoKeys: [],
+			};
+			cur.repoKeys.push(item.repo.repoKey);
+			map.set(item.machineId, cur);
+		}
+		return Array.from(map.values());
+	}, [selectedSafe]);
+	const remoteSelectedCount = useMemo(
+		() => remoteGroups.reduce((s, g) => s + g.repoKeys.length, 0),
+		[remoteGroups],
 	);
 
 	const filtered = useMemo(() => {
@@ -117,7 +146,6 @@ export function PullReviewView({
 			return true;
 		});
 	}, [items, machineFilter, bucketFilter, query]);
-
 	const grouped = useMemo(
 		() =>
 			PULL_REVIEW_BUCKET_ORDER.map((bucket) => ({
@@ -127,32 +155,36 @@ export function PullReviewView({
 		[filtered],
 	);
 
-	function togglePath(path: string) {
+	function toggleKey(key: string) {
 		setDeselected((prev) => {
 			const next = new Set(prev);
-			if (next.has(path)) next.delete(path);
-			else next.add(path);
+			if (next.has(key)) next.delete(key);
+			else next.add(key);
 			return next;
 		});
 	}
 
 	async function handleRunBatch() {
-		if (selectedPaths.length === 0 || batchRunning) return;
+		if ((localPaths.length === 0 && remoteGroups.length === 0) || batchRunning) return;
 		setBatchRunning(true);
 		setConfirmOpen(false);
 		setBatchError(null);
 		setSummary(null);
-		onBusyChange(`Fast-forwarding ${selectedPaths.length} safe repo(s)...`);
 		try {
-			const res = await batchSafeFastForwardRepos(selectedPaths);
-			setSummary(res);
-			await onReload();
+			if (localPaths.length > 0) {
+				onBusyChange(`Fast-forwarding ${localPaths.length} local safe repo(s)...`);
+				setSummary(await batchSafeFastForwardRepos(localPaths));
+				await onReload();
+			}
+			for (const grp of remoteGroups) {
+				await remoteJobs.queuePullSafe(grp.machineId, grp.repoKeys, false);
+			}
 		} catch (err) {
 			setBatchError(err instanceof Error ? err.message : String(err));
 		} finally {
 			setBatchRunning(false);
 			setProgress(null);
-			onBusyChange(null);
+			onBusyChange(remoteJobs.busyLabel);
 		}
 	}
 
@@ -166,90 +198,49 @@ export function PullReviewView({
 
 	return (
 		<div className="flex h-full flex-col gap-4 overflow-hidden">
-			<div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-				{PULL_REVIEW_BUCKET_ORDER.map((bucket) => {
-					const meta = PULL_REVIEW_BUCKET_META[bucket];
-					const active = bucketFilter === bucket;
-					return (
-						<button
-							key={bucket}
-							type="button"
-							onClick={() => setBucketFilter(active ? "all" : bucket)}
-							className={cn(
-								"rounded-lg border border-border bg-card px-3.5 py-2.5 text-left transition-colors hover:bg-muted/40",
-								active && meta.activeCls,
-							)}
-						>
-							<div className="text-[11px] font-medium text-muted-foreground">{meta.short}</div>
-							<div className={cn("mt-0.5 font-mono text-xl font-bold", meta.toneCls)}>
-								{kpiValues[bucket]}
-							</div>
-						</button>
-					);
-				})}
-			</div>
-
-			<div className="flex flex-wrap items-center justify-between gap-2">
-				<div className="flex flex-wrap items-center gap-2">
-					<select
-						aria-label="Filter by machine"
-						value={machineFilter}
-						onChange={(e) => setMachineFilter(e.target.value)}
-						className="rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs text-foreground outline-none focus:border-primary"
-					>
-						<option value="all">All machines ({machines.length})</option>
-						{machines.map((m) => (
-							<option key={m.machineId} value={m.machineId}>
-								{m.displayName}
-							</option>
-						))}
-					</select>
-					<div className="relative">
-						<IconSearch
-							size={14}
-							className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
-						/>
-						<input
-							type="text"
-							value={query}
-							onChange={(e) => setQuery(e.target.value)}
-							placeholder="Filter repos..."
-							className="w-48 rounded-lg border border-border bg-card py-1.5 pl-8 pr-2.5 text-xs text-foreground outline-none placeholder:text-muted-foreground focus:border-primary"
-						/>
-					</div>
-				</div>
-				<button
-					type="button"
-					disabled={isRefreshing || batchRunning}
-					onClick={() => void onFetchRecheckAll()}
-					className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
-				>
-					<IconRefresh size={14} className={isRefreshing ? "animate-spin" : ""} />
-					{isRefreshing ? "Refreshing..." : "Fetch & Recheck All"}
-				</button>
-			</div>
+			<PullReviewFilters
+				kpiValues={kpiValues}
+				bucketFilter={bucketFilter}
+				onBucketFilterChange={setBucketFilter}
+				machines={machines}
+				machineFilter={machineFilter}
+				onMachineFilterChange={setMachineFilter}
+				query={query}
+				onQueryChange={setQuery}
+				isRefreshing={isRefreshing}
+				disabled={isRefreshing || batchRunning}
+				onFetchRecheckAll={() => void onFetchRecheckAll()}
+			/>
 
 			<PullReviewBatchBar
-				localSafeCount={localSafeItems.length}
-				selectedCount={selectedPaths.length}
-				selectedNames={selectedLocalSafe.map((i) => i.repo.name)}
+				totalSafeCount={selectableSafe.length}
+				localSelectedCount={localPaths.length}
+				remoteSelectedCount={remoteSelectedCount}
+				remoteMachineBreakdown={remoteGroups.map((g) => ({
+					machineId: g.machineId,
+					displayName: g.displayName,
+					count: g.repoKeys.length,
+				}))}
+				selectedNames={selectedSafe.map((i) => i.repo.name)}
 				confirmOpen={confirmOpen}
 				batchRunning={batchRunning}
 				progress={progress}
 				summary={summary}
 				batchError={batchError}
 				onSelectAll={() => setDeselected(new Set())}
-				onClearSelection={() =>
-					setDeselected(
-						new Set(
-							localSafeItems.map((i) => i.repo.localPath).filter((p): p is string => Boolean(p)),
-						),
-					)
-				}
+				onClearSelection={() => setDeselected(new Set(selectableSafe.map(pullReviewSelectionKey)))}
 				onOpenConfirm={() => setConfirmOpen(true)}
 				onCancelConfirm={() => setConfirmOpen(false)}
 				onConfirmBatch={() => void handleRunBatch()}
 				onDismissSummary={() => setSummary(null)}
+			/>
+			<RemotePullJobsBanner
+				activeJobs={remoteJobs.activeJobs}
+				recentDoneJobs={remoteJobs.recentDoneJobs}
+				warning={remoteJobs.warning}
+				error={remoteJobs.error}
+				onCancelJob={(id) => void remoteJobs.cancelJob(id)}
+				onDismissJob={remoteJobs.dismissJob}
 			/>
 
 			{grouped.length === 0 ? (
@@ -274,17 +265,21 @@ export function PullReviewView({
 								<span className="text-xs text-muted-foreground">{rows.length}</span>
 							</div>
 							<div className="divide-y divide-border rounded-lg border border-border bg-card">
-								{rows.map((item) => (
-									<PullReviewRow
-										key={`${item.machineId}:${item.repo.repoKey ?? item.repo.localPath ?? item.repo.id}`}
-										item={item}
-										showMachine={machineFilter === "all" && machines.length > 1}
-										selected={Boolean(item.repo.localPath && !deselected.has(item.repo.localPath))}
-										disabled={batchRunning}
-										onToggleSelect={togglePath}
-										onInspect={onSelectRepo}
-									/>
-								))}
+								{rows.map((item) => {
+									const rowKey = `${item.machineId}:${item.repo.repoKey ?? item.repo.localPath ?? item.repo.id}`;
+									return (
+										<PullReviewRow
+											key={rowKey}
+											item={item}
+											showMachine={machineFilter === "all" && machines.length > 1}
+											canQueueRemote={canQueueRemote}
+											selected={!deselected.has(pullReviewSelectionKey(item))}
+											disabled={batchRunning}
+											onToggleSelect={toggleKey}
+											onInspect={onSelectRepo}
+										/>
+									);
+								})}
 							</div>
 						</section>
 					))}

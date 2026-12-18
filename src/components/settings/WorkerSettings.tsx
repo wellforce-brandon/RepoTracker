@@ -1,4 +1,4 @@
-import { IconCheck, IconKey, IconTrash } from "@tabler/icons-react";
+import { IconCheck, IconKey } from "@tabler/icons-react";
 import { useEffect, useId, useState } from "react";
 import { getConfig, setConfig } from "@/hooks/useConfig";
 import {
@@ -9,6 +9,7 @@ import {
 	workerToggleRepoRedaction,
 } from "@/lib/tauri";
 import type { WorkerConfig } from "@/types/worker";
+import { MachineTokenSection } from "./MachineTokenSection";
 import { PairMachineForm } from "./PairMachineForm";
 import { RedactedReposList } from "./RedactedReposList";
 
@@ -23,6 +24,7 @@ export function WorkerSettings({ onWorkerChanged }: WorkerSettingsProps) {
 	const [displayName, setDisplayName] = useState("");
 	const [scanInterval, setScanInterval] = useState("30");
 	const [redactSubjects, setRedactSubjects] = useState(false);
+	const [allowRemoteActions, setAllowRemoteActions] = useState(false);
 	const [tokenInput, setTokenInput] = useState("");
 	const [statusMsg, setStatusMsg] = useState<string | null>(null);
 	const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -32,8 +34,8 @@ export function WorkerSettings({ onWorkerChanged }: WorkerSettingsProps) {
 	const machineIdInputId = useId();
 	const displayNameId = useId();
 	const intervalId = useId();
-	const tokenId = useId();
 	const redactId = useId();
+	const remoteActionsId = useId();
 
 	useEffect(() => {
 		workerGetConfig()
@@ -43,6 +45,7 @@ export function WorkerSettings({ onWorkerChanged }: WorkerSettingsProps) {
 				setMachineId(loaded.machine_id);
 				setDisplayName(loaded.display_name);
 				setRedactSubjects(loaded.redact_subjects);
+				setAllowRemoteActions(loaded.allow_remote_actions === true);
 			})
 			.catch((err) => setErrorMsg(err instanceof Error ? err.message : String(err)));
 
@@ -60,6 +63,7 @@ export function WorkerSettings({ onWorkerChanged }: WorkerSettingsProps) {
 				machineId: machineId.trim(),
 				displayName: displayName.trim(),
 				redactSubjects,
+				allowRemoteActions,
 			});
 			setCfg(saved);
 			const mins = Number.parseInt(scanInterval, 10);
@@ -204,7 +208,7 @@ export function WorkerSettings({ onWorkerChanged }: WorkerSettingsProps) {
 					</div>
 				</div>
 
-				<div className="flex items-center justify-between gap-4">
+				<div className="flex flex-wrap items-center justify-between gap-4">
 					<div>
 						<label htmlFor={intervalId} className="mb-1 block text-sm font-medium">
 							Scan Interval (minutes)
@@ -232,6 +236,28 @@ export function WorkerSettings({ onWorkerChanged }: WorkerSettingsProps) {
 					</label>
 				</div>
 
+				<label
+					htmlFor={remoteActionsId}
+					className="flex items-start gap-2 rounded-lg border border-border bg-card/50 p-3 text-sm"
+				>
+					<input
+						id={remoteActionsId}
+						type="checkbox"
+						checked={allowRemoteActions}
+						onChange={(e) => setAllowRemoteActions(e.target.checked)}
+						className="mt-0.5 h-4 w-4 rounded border-border"
+					/>
+					<span>
+						<span className="font-medium text-foreground">
+							Allow remote safe fast-forward & rescan jobs on this machine
+						</span>
+						<span className="mt-0.5 block text-xs text-muted-foreground">
+							Polls your personal Worker every 30s while RepoTracker is open. Only strict{" "}
+							<code className="font-mono">--ff-only</code> on clean repos and rescans are allowed.
+						</span>
+					</span>
+				</label>
+
 				<button
 					type="button"
 					onClick={handleSaveConfig}
@@ -241,44 +267,13 @@ export function WorkerSettings({ onWorkerChanged }: WorkerSettingsProps) {
 					Save Worker Config
 				</button>
 
-				<div className="border-t border-border pt-4">
-					<div className="mb-1 flex items-center justify-between">
-						<label htmlFor={tokenId} className="text-sm font-medium">
-							Machine Bearer Token
-						</label>
-						<span className="inline-flex items-center gap-1 rounded bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-							<IconKey size={12} />
-							{tokenBadge}
-						</span>
-					</div>
-					<div className="flex items-center gap-2">
-						<input
-							id={tokenId}
-							type="password"
-							value={tokenInput}
-							onChange={(e) => setTokenInput(e.target.value)}
-							placeholder="Paste bearer token to store in keychain..."
-							className="flex-1 rounded-lg border border-border bg-card px-3 py-2 font-mono text-sm text-foreground outline-none focus:border-primary"
-						/>
-						<button
-							type="button"
-							onClick={handleSaveToken}
-							disabled={!tokenInput.trim()}
-							className="rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-						>
-							Save Token
-						</button>
-						<button
-							type="button"
-							onClick={handleClearToken}
-							className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
-							title="Clear token from keychain"
-						>
-							<IconTrash size={14} />
-							Clear
-						</button>
-					</div>
-				</div>
+				<MachineTokenSection
+					tokenBadge={tokenBadge}
+					tokenInput={tokenInput}
+					onTokenInputChange={setTokenInput}
+					onSaveToken={() => void handleSaveToken()}
+					onClearToken={() => void handleClearToken()}
+				/>
 
 				<RedactedReposList repos={cfg?.redacted_repos ?? []} onToggle={handleToggleRedactedRepo} />
 

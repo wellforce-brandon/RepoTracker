@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.13.0.0] - 2026-12-18
+
+### Added
+- **Cross-Machine Remote Actions (`remote_jobs` Queue & 30s Agent Poll)**: Added D1 migration `0003_remote_jobs.sql`, Worker domain/routes (`jobs_types.ts`, `jobs.ts`, `jobs_routes.ts`), and strict allowlist execution (`pull_safe` with live safety re-check and `--ff-only`, plus `rescan`) with per-machine opt-in (`allow_remote_actions`, default `false`), atomic claiming, 5-minute throttled heartbeats, 15-minute TTL expiry, and 14-day cron pruning
+- **4 New MCP Tools (24 Total)**: Added `request_remote_pull_safe`, `request_remote_rescan`, `list_remote_jobs`, and `cancel_remote_job` in `worker/src/mcp_job_tools.ts`
+- **Rust Core, CLI Agent, & Tauri Background Poller**: Added `worker_jobs.rs`, `job_executor.rs`, CLI `repotracker agent run [--interval-secs 30] [--once]`, `repotracker jobs list|trigger|cancel`, `repotracker config set --allow-remote-actions true|false`, Tauri commands (`worker_jobs.rs`), and an in-app 30s local agent loop emitting `remote_agent:job_started` / `remote_agent:job_finished`
+- **Desktop UI Controls**: Enabled remote `Safe to fast-forward` checkboxes and batch queueing in **Pull Review** with live animated progress banners (`RemotePullJobsBanner`), **`Queue Safe Fast-Forward on <Machine>`** in remote Repo Drawers (`RemotePullQueueAction`), **Agent ready / read-only / offline** pills plus **Rescan Now** in **Machines**, and an **Allow remote actions** opt-in toggle in **Worker Settings**
+
+### Changed
+- Extracted `PairingCodesSection.tsx` and `MachineTokenSection.tsx` to keep every React component strictly under 300 lines
+- Bumped workspace crates, Tauri app (`1.13.0` / `1.13.0.0`), Worker metadata (`1.13.0`), and MCP server version (`1.13.0`)
+
 ## [1.12.1.0] - 2026-12-18
 
 ### Added

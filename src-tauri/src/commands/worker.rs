@@ -9,6 +9,7 @@ use repotracker_core::worker_client::{
     fetch_attention, fetch_history, fetch_machines, fetch_repos, normalize_server_url,
     WorkerAttentionResponse, WorkerHistoryResponse, WorkerMachinesResponse, WorkerReposResponse,
 };
+use repotracker_core::worker_jobs::claim_next_remote_job;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct WorkerConfigDto {
@@ -19,6 +20,7 @@ pub struct WorkerConfigDto {
     pub token_source: String,
     pub redact_subjects: bool,
     pub redacted_repos: Vec<String>,
+    pub allow_remote_actions: bool,
 }
 
 pub(crate) fn to_dto(cfg: &repotracker_core::config::AppScannerConfig) -> WorkerConfigDto {
@@ -30,6 +32,7 @@ pub(crate) fn to_dto(cfg: &repotracker_core::config::AppScannerConfig) -> Worker
         token_source: token_source().to_string(),
         redact_subjects: cfg.redact_subjects,
         redacted_repos: cfg.redacted_repos.clone(),
+        allow_remote_actions: cfg.allow_remote_actions,
     }
 }
 
@@ -46,6 +49,7 @@ pub fn worker_save_config(
     display_name: String,
     redact_subjects: bool,
     redacted_repos: Option<Vec<String>>,
+    allow_remote_actions: Option<bool>,
 ) -> Result<WorkerConfigDto, String> {
     let mut cfg = load_config().map_err(|e| e.to_string())?;
     cfg.server_url = match server_url {
@@ -68,7 +72,18 @@ pub fn worker_save_config(
             set_repo_redaction(&mut cfg.redacted_repos, &entry, true);
         }
     }
+    if let Some(allow) = allow_remote_actions {
+        cfg.allow_remote_actions = allow;
+    }
     save_config(&cfg).map_err(|e| e.to_string())?;
+    if allow_remote_actions.is_some() {
+        if let (Some(url), Some(token)) = (cfg.server_url.clone(), resolve_worker_token()) {
+            let allow_flag = cfg.allow_remote_actions;
+            tauri::async_runtime::spawn(async move {
+                let _ = claim_next_remote_job(&url, &token, allow_flag).await;
+            });
+        }
+    }
     Ok(to_dto(&cfg))
 }
 

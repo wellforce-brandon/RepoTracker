@@ -9,6 +9,7 @@ export interface WorkerConfig {
 	token_source: string;
 	redact_subjects: boolean;
 	redacted_repos: string[];
+	allow_remote_actions?: boolean;
 }
 
 export interface WorkerMachineSummary {
@@ -27,6 +28,9 @@ export interface WorkerMachineSummary {
 	dirty_count: number;
 	auth_source?: string;
 	active_token_count?: number;
+	agent_last_seen_at?: number | null;
+	agent_online?: boolean;
+	allow_remote_actions?: boolean;
 }
 
 export interface WorkerMachinesResponse {
@@ -128,7 +132,8 @@ export function isWorkerConfig(value: unknown): value is WorkerConfig {
 		isString(value.token_source) &&
 		isBoolean(value.redact_subjects) &&
 		Array.isArray(value.redacted_repos) &&
-		value.redacted_repos.every(isString)
+		value.redacted_repos.every(isString) &&
+		(value.allow_remote_actions === undefined || isBoolean(value.allow_remote_actions))
 	);
 }
 
@@ -149,7 +154,10 @@ export function isWorkerMachineSummary(value: unknown): value is WorkerMachineSu
 		isFiniteNumber(value.error_count) &&
 		isFiniteNumber(value.dirty_count) &&
 		(value.auth_source === undefined || isString(value.auth_source)) &&
-		(value.active_token_count === undefined || isFiniteNumber(value.active_token_count))
+		(value.active_token_count === undefined || isFiniteNumber(value.active_token_count)) &&
+		(value.agent_last_seen_at === undefined || isNullableNumber(value.agent_last_seen_at)) &&
+		(value.agent_online === undefined || isBoolean(value.agent_online)) &&
+		(value.allow_remote_actions === undefined || isBoolean(value.allow_remote_actions))
 	);
 }
 

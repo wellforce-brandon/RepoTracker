@@ -259,6 +259,7 @@ export function RepoDetailDrawer({
 						machineId={machineId}
 						machineName={machineName}
 						machineOs={machineOs}
+						workerConfigured={workerConfigured}
 						onReload={onReload}
 						onBusyChange={onPullBusyChange}
 					/>

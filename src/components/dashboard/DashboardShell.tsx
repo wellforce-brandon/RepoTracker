@@ -287,7 +287,7 @@ export function DashboardShell({
 					setSelectedRepoId(null);
 					setSelectedOverrideRepo(null);
 				}}
-				onReload={onReload}
+				onReload={drawerRepo?.isRemote ? onLoadAllMachines : onReload}
 				onPullBusyChange={setPullBusyLabel}
 			/>
 		</div>

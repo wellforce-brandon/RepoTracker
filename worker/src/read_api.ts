@@ -1,7 +1,15 @@
 import type { Context } from "hono";
 import { loadThresholds } from "./attention";
 import { authenticateRead, listMachineAuthSummary } from "./auth";
-import { clampLimit, decodeOffsetCursor, encodeOffsetCursor, parseRepoStateJson, toInt, toNullableInt } from "./db";
+import {
+	clampLimit,
+	decodeOffsetCursor,
+	encodeOffsetCursor,
+	parseRepoStateJson,
+	toInt,
+	toNullableInt,
+} from "./db";
+import { AGENT_ONLINE_WINDOW_SECS } from "./jobs";
 import type { Env } from "./types";
 
 interface MachineRow {
@@ -13,6 +21,8 @@ interface MachineRow {
 	last_seen_at: unknown;
 	last_snapshot_id: string | null;
 	scan_interval_secs: unknown;
+	agent_last_seen_at?: unknown;
+	allow_remote_actions?: unknown;
 }
 
 interface LatestRepoRow {
@@ -85,6 +95,9 @@ export async function handleListMachines(c: Context<{ Bindings: Env }>): Promise
 				dirty_count: 0,
 			};
 			const authInfo = authSummaryMap.get(m.machine_id);
+			const agentLastSeen = toNullableInt(m.agent_last_seen_at);
+			const agentOnline =
+				agentLastSeen !== null && Math.max(0, nowSecs - agentLastSeen) <= AGENT_ONLINE_WINDOW_SECS;
 			return {
 				machine_id: m.machine_id,
 				display_name: m.display_name,
@@ -98,6 +111,9 @@ export async function handleListMachines(c: Context<{ Bindings: Env }>): Promise
 				stale,
 				auth_source: authInfo?.auth_source ?? "none",
 				active_token_count: authInfo?.active_token_count ?? 0,
+				agent_last_seen_at: agentLastSeen,
+				agent_online: agentOnline,
+				allow_remote_actions: toInt(m.allow_remote_actions) === 1,
 				...stats,
 			};
 		});

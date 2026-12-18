@@ -237,7 +237,7 @@ describe("MCP remote endpoint", () => {
 		expect(initRes.status).toBe(200);
 		expect(initRes.headers.get("content-type")).toContain("application/json");
 		const initBody = (await initRes.json()) as { result: { serverInfo: { version: string } } };
-		expect(initBody.result.serverInfo.version).toBe("1.12.1");
+		expect(initBody.result.serverInfo.version).toBe("1.13.0");
 
 		const listRes = await mcpPost(
 			app,
@@ -265,14 +265,15 @@ describe("MCP remote endpoint", () => {
 			"list_machines",
 			"list_pairing_codes",
 			"list_prs",
+			"list_remote_jobs",
 			"list_repos",
 			"list_stashes",
 			"list_worktrees",
 			"review_pull_safety",
 		]);
 		const destructiveTools = new Set([
+			"cancel_remote_job",
 			"remove_machine",
-			"review_pull_safety",
 			"revoke_machine_tokens",
 			"revoke_pairing_code",
 		]);
@@ -289,6 +290,7 @@ describe("MCP remote endpoint", () => {
 			}
 		}
 		expect(listBody.result.tools.map((t) => t.name).sort()).toEqual([
+			"cancel_remote_job",
 			"compare_machines",
 			"create_pairing_code",
 			"generate_repo_handoff",
@@ -300,10 +302,13 @@ describe("MCP remote endpoint", () => {
 			"list_machines",
 			"list_pairing_codes",
 			"list_prs",
+			"list_remote_jobs",
 			"list_repos",
 			"list_stashes",
 			"list_worktrees",
 			"remove_machine",
+			"request_remote_pull_safe",
+			"request_remote_rescan",
 			"review_pull_safety",
 			"revoke_machine_tokens",
 			"revoke_pairing_code",
@@ -840,5 +845,64 @@ describe("MCP remote endpoint", () => {
 			env,
 		);
 		expect(handoff400.status).toBe(400);
+	});
+
+	it("supports remote job MCP tools with null coercion", async () => {
+		const app = createApp();
+		const { env } = await seedMcpEnv();
+
+		const callRaw = async (name: string, args: Record<string, unknown>) => {
+			const res = await mcpPost(
+				app,
+				env,
+				{ jsonrpc: "2.0", id: 60, method: "tools/call", params: { name, arguments: args } },
+				{ "MCP-Protocol-Version": "2025-06-18" },
+			);
+			expect(res.status).toBe(200);
+			const body = (await res.json()) as {
+				result: { isError?: boolean; content: Array<{ text: string }> };
+			};
+			return {
+				isError: Boolean(body.result.isError),
+				data: JSON.parse(body.result.content[0]?.text ?? "{}"),
+			};
+		};
+
+		const rescan = await callRaw("request_remote_rescan", {
+			machine_id: "pendragon",
+			fetch: "true",
+			ttl_minutes: "null",
+		});
+		expect(rescan.isError).toBe(false);
+		expect(rescan.data.job.action).toBe("rescan");
+		expect(rescan.data.job.payload.fetch).toBe(true);
+
+		const pullSafe = await callRaw("request_remote_pull_safe", {
+			machine_id: "pendragon",
+			repo_keys: "github.com/boardpandas/tcg, github.com/support-forge/mcp",
+			fetch: null,
+			ttl_minutes: 20,
+		});
+		expect(pullSafe.isError).toBe(false);
+		expect(pullSafe.data.job.action).toBe("pull_safe");
+		expect(pullSafe.data.job.payload.repo_keys).toEqual([
+			"github.com/boardpandas/tcg",
+			"github.com/support-forge/mcp",
+		]);
+
+		const listed = await callRaw("list_remote_jobs", {
+			machine: "pendragon",
+			status: "null",
+			limit: "10",
+			cursor: null,
+		});
+		expect(listed.isError).toBe(false);
+		expect(listed.data.jobs).toHaveLength(2);
+
+		const cancelled = await callRaw("cancel_remote_job", {
+			job_id: rescan.data.job.job_id,
+		});
+		expect(cancelled.isError).toBe(false);
+		expect(cancelled.data.cancelled).toBe(true);
 	});
 });

@@ -24,6 +24,12 @@ pub struct WorkerMachineSummary {
     pub auth_source: Option<String>,
     #[serde(default)]
     pub active_token_count: i64,
+    #[serde(default)]
+    pub agent_last_seen_at: Option<i64>,
+    #[serde(default)]
+    pub agent_online: bool,
+    #[serde(default)]
+    pub allow_remote_actions: bool,
     pub repo_count: i64,
     pub error_count: i64,
     pub dirty_count: i64,

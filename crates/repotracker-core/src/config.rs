@@ -39,6 +39,8 @@ pub struct AppScannerConfig {
     pub redacted_repos: Vec<String>,
     #[serde(default = "default_handoff_dir")]
     pub handoff_dir: String,
+    #[serde(default)]
+    pub allow_remote_actions: bool,
 }
 
 impl Default for AppScannerConfig {
@@ -62,6 +64,7 @@ impl Default for AppScannerConfig {
             redact_subjects: false,
             redacted_repos: Vec::new(),
             handoff_dir: default_handoff_dir(),
+            allow_remote_actions: false,
         }
     }
 }

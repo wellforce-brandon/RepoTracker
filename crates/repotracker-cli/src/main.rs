@@ -1,4 +1,5 @@
 mod admin_commands;
+mod agent_commands;
 mod commands;
 mod pull_commands;
 
@@ -29,6 +30,10 @@ enum Commands {
     Pair(PairArgs),
     /// Manage connected machines and pairing codes on the Worker
     Machines(MachinesArgs),
+    /// Poll the Worker for allowlisted remote safe actions (pull_safe, rescan)
+    Agent(AgentArgs),
+    /// List, trigger, or cancel remote jobs across paired machines
+    Jobs(JobsArgs),
     /// Review out-of-sync repositories read-only to check whether pulling is safe
     ReviewPull(ReviewPullArgs),
     /// Fast-forward cleanly eligible behind repositories (dry-run unless --apply is set)
@@ -130,6 +135,8 @@ pub struct ConfigSetArgs {
     pub max_depth: Option<usize>,
     #[arg(long)]
     pub redact_subjects: Option<bool>,
+    #[arg(long)]
+    pub allow_remote_actions: Option<bool>,
 }
 
 #[derive(Args)]
@@ -187,6 +194,67 @@ pub enum MachinesAction {
     Revoke { machine_id: String },
     /// Remove a connected machine and purge its Worker data
     Remove { machine_id: String },
+}
+
+#[derive(Args)]
+pub struct AgentArgs {
+    #[command(subcommand)]
+    pub action: AgentAction,
+}
+
+#[derive(Subcommand)]
+pub enum AgentAction {
+    /// Run the background poll loop (or poll once with --once)
+    Run {
+        /// Poll interval in seconds (clamped 10..3600)
+        #[arg(long, default_value_t = 30)]
+        interval_secs: u64,
+        /// Perform a single poll cycle and exit
+        #[arg(long)]
+        once: bool,
+    },
+}
+
+#[derive(Args)]
+pub struct JobsArgs {
+    #[command(subcommand)]
+    pub action: JobsAction,
+}
+
+#[derive(Subcommand)]
+pub enum JobsAction {
+    /// List remote jobs newest first
+    List {
+        #[arg(long)]
+        machine: Option<String>,
+        #[arg(long)]
+        status: Option<String>,
+        #[arg(long, default_value_t = 25)]
+        limit: u32,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Queue a pull_safe or rescan job for a target machine
+    Trigger {
+        #[arg(long)]
+        machine: String,
+        #[arg(long)]
+        action: String,
+        #[arg(long = "repo-key")]
+        repo_keys: Vec<String>,
+        #[arg(long)]
+        fetch: bool,
+        #[arg(long)]
+        ttl_minutes: Option<u32>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Cancel a pending remote job before it is claimed
+    Cancel {
+        job_id: String,
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Args)]
@@ -268,6 +336,8 @@ async fn main() -> ExitCode {
         Commands::Token(args) => commands::run_token_cmd(args),
         Commands::Pair(args) => admin_commands::run_pair_cmd(args).await,
         Commands::Machines(args) => admin_commands::run_machines_cmd(args).await,
+        Commands::Agent(args) => agent_commands::run_agent_cmd(args).await,
+        Commands::Jobs(args) => agent_commands::run_jobs_cmd(args).await,
         Commands::ReviewPull(args) => admin_commands::run_review_pull_cmd(args).await,
         Commands::PullSafe(args) => pull_commands::run_pull_safe_cmd(args).await,
         Commands::Handoff(args) => pull_commands::run_handoff_cmd(args).await,

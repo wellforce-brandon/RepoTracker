@@ -12,6 +12,14 @@ import {
 } from "./enrollment_routes";
 import { handleGetHandoff } from "./handoff";
 import { handleCompleteSnapshot, handleIngestRepos } from "./ingest";
+import {
+	handleCancelRemoteJob,
+	handleClaimRemoteJob,
+	handleCompleteRemoteJob,
+	handleCreateRemoteJob,
+	handleGetRemoteJob,
+	handleListRemoteJobs,
+} from "./jobs_routes";
 import { handleMcpRequest } from "./mcp";
 import { handleGetPullSafety } from "./mcp_pull_safety";
 import {
@@ -35,6 +43,13 @@ export function createApp(): Hono<{ Bindings: Env }> {
 	app.patch("/v1/machines/:machine_id", handleUpdateMachine);
 	app.post("/v1/machines/:machine_id/revoke", handleRevokeMachineTokens);
 	app.delete("/v1/machines/:machine_id", handleRemoveMachine);
+	app.post("/v1/machines/me/jobs/claim", handleClaimRemoteJob);
+	app.post("/v1/machines/:machine_id/jobs", handleCreateRemoteJob);
+
+	app.get("/v1/jobs", handleListRemoteJobs);
+	app.get("/v1/jobs/:job_id", handleGetRemoteJob);
+	app.post("/v1/jobs/:job_id/cancel", handleCancelRemoteJob);
+	app.post("/v1/jobs/:job_id/complete", handleCompleteRemoteJob);
 
 	app.post("/v1/pairing-codes", handleCreatePairingCode);
 	app.get("/v1/pairing-codes", handleListPairingCodes);

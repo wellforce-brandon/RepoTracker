@@ -13,6 +13,7 @@ import {
 	READ_ONLY_ANNOTATIONS,
 	wrapTool,
 } from "./mcp_helpers";
+import { registerJobMcpTools } from "./mcp_job_tools";
 import { queryPullSafety } from "./mcp_pull_safety";
 import {
 	queryCompareMachines,
@@ -34,7 +35,7 @@ import type { Env } from "./types";
 export function createRepoTrackerMcpServer(env: Env): McpServer {
 	const server = new McpServer({
 		name: "repotracker",
-		version: "1.12.1",
+		version: "1.13.0",
 	});
 
 	server.registerTool(
@@ -336,6 +337,7 @@ export function createRepoTrackerMcpServer(env: Env): McpServer {
 	);
 
 	registerAdminMcpTools(server, env);
+	registerJobMcpTools(server, env);
 
 	return server;
 }
