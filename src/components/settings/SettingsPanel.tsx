@@ -1,4 +1,5 @@
 import type { UseUpdaterResult } from "@/hooks/useUpdater";
+import { AutoFetchSettingsSection } from "./AutoFetchSettingsSection";
 import { DirectorySettings } from "./DirectorySettings";
 import { GeneralSettings } from "./GeneralSettings";
 import { GitHubSettings } from "./GitHubSettings";
@@ -19,6 +20,7 @@ export function SettingsPanel({ updater, onReload, onWorkerChanged }: SettingsPa
 				<UpdateSettings updater={updater} />
 				<DirectorySettings onReload={onReload} />
 				<WorkerSettings onWorkerChanged={onWorkerChanged} />
+				<AutoFetchSettingsSection onWorkerChanged={onWorkerChanged} />
 				<McpTokensSection />
 				<GitHubSettings />
 				<GeneralSettings />

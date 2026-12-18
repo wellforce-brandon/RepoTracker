@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.16.0.0] - 2026-12-18
+
+### Added
+- **Plans View & `list_plans` MCP Tool**: Added `probe_plans.rs` scanning tracked and untracked Markdown files in `tasks/` and `plans/` for title, open `- [ ]` count, done `- [x]` count, committed status, modified time, and handoff tagging; added `GET /v1/plans`, read-only MCP tool `list_plans`, CLI `repotracker plans`, and the top-level **Plans** view in the desktop app
+- **Attention Snooze / Acknowledge & Radar Change Feed (`0008_snooze_and_plans.sql`)**: Added `attention_snoozes` table, `GET /v1/attention/snoozes`, `POST /v1/attention/snooze`, `DELETE /v1/attention/snooze`, MCP tools `list_snoozes` (`read`), `snooze_attention` (`write`), and `unsnooze_attention` (`write`), inline Radar snooze/unsnooze controls, and a collapsible 24h/7d Recent Radar Changes banner backed by `GET /v1/attention/changes`
+- **Stash Previews & SHA-Guarded Drop**: Extended `StashEntry` with commit SHA, file/line numstat counts, and capped touched-file previews (redacted on redacted repos); added `inspect_stash` and SHA-verified `drop_stash` in `cleanup_actions.rs`, CLI `repotracker cleanup inspect-stash` / `drop-stash`, and inline Preview + confirmed Drop in `RepoStashesSection`
+- **Agent Worktree Triage & Guarded Local Cleanup**: Added `ahead_of_default` and `agent_kind` (`claude`, `codex`, `agent`) to `WorktreeState`, bucket filters (`safe_to_remove`, `unique_commits`, `dirty`) on `list_worktrees` and `RepoWorktreesSection`, copyable cleanup commands for remote repos, confirmed single/batch removal of clean merged or prunable worktrees (`git worktree remove` / `prune` + optional `git branch -d`), confirmed local merged branch deletion in `RepoBranchesSection`, and CLI `repotracker cleanup worktrees` / `delete-branch`
+- **Opt-In Per-Repo Scheduled Light Fetch**: Added `auto_fetch_repos` and `auto_fetch_interval_hours` (default 24h) to `AppScannerConfig` using `.git/FETCH_HEAD` mtime checks, CLI `repotracker config add-auto-fetch` / `remove-auto-fetch` / `set`, `AutoFetchSettingsSection` in Settings, and a per-repo **Auto-fetch** badge in `RepoDetailDrawer`
+
+### Changed
+- Bumped workspace crates, Tauri app (`1.16.0` / `1.16.0.0`), Worker metadata (`1.16.0`), and MCP server version (`1.16.0`, 32 tools total: 19 read-only, 13 write/admin)
+- Extracted `DashboardMainContent.tsx`, `RadarItemRow.tsx`, `WorktreeItemRow.tsx`, and `RepoDrawerMetaBadges.tsx` so every React component stays under 300 lines
+
 ## [1.15.0.0] - 2026-12-18
 
 ### Added

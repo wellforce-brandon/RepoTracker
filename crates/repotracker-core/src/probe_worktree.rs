@@ -64,6 +64,12 @@ fn build_initial_wt_state(
         .map(|b| b.last_commit_at)
         .or_else(|| raw.head.as_ref().and_then(|h| detached_times.get(h).copied()));
     let merged_into_default = branch_info.map(|b| b.merged);
+    let ahead_of_default = branch_info.map(|b| b.ahead_default);
+    let agent_kind = if is_main {
+        None
+    } else {
+        detect_agent_kind(raw.branch.as_deref(), &raw.path)
+    };
 
     if is_main {
         WorktreeState {
@@ -80,6 +86,8 @@ fn build_initial_wt_state(
             status_skipped: false,
             last_commit_at,
             merged_into_default,
+            ahead_of_default,
+            agent_kind,
         }
     } else {
         WorktreeState {
@@ -96,8 +104,53 @@ fn build_initial_wt_state(
             status_skipped: raw.prunable || raw.bare,
             last_commit_at,
             merged_into_default,
+            ahead_of_default,
+            agent_kind,
         }
     }
+}
+
+pub fn detect_agent_kind(branch: Option<&str>, path: &str) -> Option<String> {
+    if let Some(b) = branch {
+        let lower = b.trim().to_ascii_lowercase();
+        if lower.starts_with("claude/") || lower.starts_with("claude-") {
+            return Some("claude".to_string());
+        }
+        if lower.starts_with("codex/") || lower.starts_with("codex-") {
+            return Some("codex".to_string());
+        }
+        if lower.starts_with("agent/") || lower.starts_with("agent-") {
+            return Some("agent".to_string());
+        }
+    }
+    let norm = path.replace('\\', "/").to_ascii_lowercase();
+    if norm.contains("/.claude/worktrees/") || norm.contains("/claude-") {
+        return Some("claude".to_string());
+    }
+    if norm.contains("/.codex/") || norm.contains("/codex-") {
+        return Some("codex".to_string());
+    }
+    if norm.contains("/agent-") {
+        return Some("agent".to_string());
+    }
+    None
+}
+
+pub fn classify_worktree_bucket(wt: &WorktreeState) -> &'static str {
+    if wt.is_main {
+        return "main";
+    }
+    let dirty = wt.staged + wt.unstaged + wt.untracked + wt.conflicted;
+    if dirty > 0 {
+        return "dirty";
+    }
+    if wt.prunable || (wt.merged_into_default == Some(true) && !wt.locked && !wt.status_skipped) {
+        return "safe_to_remove";
+    }
+    if wt.ahead_of_default.unwrap_or(0) > 0 || wt.merged_into_default == Some(false) {
+        return "unique_commits";
+    }
+    "other"
 }
 
 async fn batch_commit_timestamps(

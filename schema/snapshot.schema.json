@@ -156,6 +156,48 @@
         }
       }
     },
+    "PlanEntry": {
+      "type": "object",
+      "required": [
+        "committed",
+        "done_tasks",
+        "is_handoff",
+        "modified_at",
+        "open_tasks",
+        "path"
+      ],
+      "properties": {
+        "committed": {
+          "type": "boolean"
+        },
+        "done_tasks": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "is_handoff": {
+          "type": "boolean"
+        },
+        "modified_at": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "open_tasks": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "path": {
+          "type": "string"
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
     "PullSafetyReport": {
       "type": "object",
       "required": [
@@ -359,6 +401,12 @@
         "path": {
           "type": "string"
         },
+        "plans": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/PlanEntry"
+          }
+        },
         "pull_safety": {
           "anyOf": [
             {
@@ -419,13 +467,49 @@
           "type": "integer",
           "format": "int64"
         },
+        "deletions": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "files_changed": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0.0
+        },
         "index": {
           "type": "integer",
           "format": "uint32",
           "minimum": 0.0
         },
+        "insertions": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0.0
+        },
         "ref_name": {
           "type": "string"
+        },
+        "sha": {
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "subject": {
           "type": [
@@ -494,6 +578,20 @@
         "untracked"
       ],
       "properties": {
+        "agent_kind": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ahead_of_default": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0.0
+        },
         "branch": {
           "type": [
             "string",

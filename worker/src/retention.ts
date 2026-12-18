@@ -81,5 +81,15 @@ export async function applyRetention(
 		// Ignore if migration 0005 has not run yet
 	}
 
+	try {
+		const snoozeCutoff = nowSecs - 7 * DAY_SECS;
+		await db
+			.prepare("DELETE FROM attention_snoozes WHERE snoozed_until < CAST(?1 AS INTEGER)")
+			.bind(snoozeCutoff)
+			.run();
+	} catch {
+		// Ignore if migration 0008 has not run yet
+	}
+
 	return { deletedSnapshots: ids.length, deletedResolvedAttention };
 }

@@ -10,7 +10,13 @@ import {
 	scanDirectoriesSequential,
 } from "@/lib/tauri";
 import type { PullSafetyReport } from "@/types/pull-safety";
-import type { BranchState, StashEntry, WorkingTree, WorktreeState } from "@/types/snapshot";
+import type {
+	BranchState,
+	PlanEntry,
+	StashEntry,
+	WorkingTree,
+	WorktreeState,
+} from "@/types/snapshot";
 import { getConfig } from "./useConfig";
 import { useSync } from "./useSync";
 
@@ -52,6 +58,7 @@ export interface RepoRow {
 	worktrees?: WorktreeState[];
 	stashes?: StashEntry[];
 	branches?: BranchState[];
+	plans?: PlanEntry[];
 	pullSafety?: PullSafetyReport | null;
 	probeError?: string | null;
 	isRemote?: boolean;

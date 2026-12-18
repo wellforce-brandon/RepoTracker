@@ -45,6 +45,8 @@ pub struct RepoState {
     pub worktrees: Vec<WorktreeState>,
     pub stashes: Vec<StashEntry>,
     pub branches: Vec<BranchState>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub plans: Vec<PlanEntry>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pull_safety: Option<PullSafetyReport>,
     pub error: Option<String>,
@@ -116,6 +118,10 @@ pub struct WorktreeState {
     pub status_skipped: bool,
     pub last_commit_at: Option<i64>,
     pub merged_into_default: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ahead_of_default: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_kind: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
@@ -125,6 +131,27 @@ pub struct StashEntry {
     pub created_at: i64,
     pub subject: Option<String>,
     pub branch: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files_changed: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub insertions: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deletions: Option<u32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+pub struct PlanEntry {
+    pub path: String,
+    pub title: Option<String>,
+    pub open_tasks: u32,
+    pub done_tasks: u32,
+    pub modified_at: i64,
+    pub committed: bool,
+    pub is_handoff: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]

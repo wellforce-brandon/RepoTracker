@@ -1,0 +1,199 @@
+use serde::{Deserialize, Serialize};
+
+use crate::worker_client::{build_http_client, normalize_server_url, percent_encode};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkerAttentionChangeItem {
+    pub item_key: String,
+    pub kind: String,
+    pub machine_id: String,
+    pub repo_key: String,
+    pub ref_name: Option<String>,
+    pub severity: i64,
+    pub age_secs: i64,
+    pub reason: String,
+    pub computed_at: i64,
+    pub first_seen_at: i64,
+    pub resolved_at: Option<i64>,
+    #[serde(default)]
+    pub pinned: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkerAttentionChangesResponse {
+    pub since: i64,
+    pub appeared: Vec<WorkerAttentionChangeItem>,
+    pub resolved: Vec<WorkerAttentionChangeItem>,
+    pub appeared_count: usize,
+    pub resolved_count: usize,
+    pub server_time: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkerAttentionSnooze {
+    pub item_key: String,
+    pub snoozed_until: i64,
+    pub reason: String,
+    pub snoozed_by: String,
+    pub snoozed_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkerPlanItem {
+    pub machine_id: String,
+    pub repo_key: String,
+    pub repo_name: String,
+    #[serde(default)]
+    pub pinned: bool,
+    pub path: String,
+    pub title: Option<String>,
+    pub open_tasks: u32,
+    pub done_tasks: u32,
+    pub modified_at: i64,
+    pub committed: bool,
+    pub is_handoff: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkerPlansSummary {
+    pub total: usize,
+    pub with_open_tasks: usize,
+    pub uncommitted: usize,
+    pub committed: usize,
+    pub handoffs_excluded: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkerPlansResponse {
+    pub plans: Vec<WorkerPlanItem>,
+    pub summary: WorkerPlansSummary,
+    pub next_cursor: Option<String>,
+}
+
+pub async fn fetch_attention_changes(
+    server_url: &str,
+    token: &str,
+    since: i64,
+    machine_id: Option<&str>,
+    limit: Option<u32>,
+) -> Result<WorkerAttentionChangesResponse, String> {
+    let base = normalize_server_url(server_url)?;
+    let client = build_http_client()?;
+    let mut url = format!(
+        "{base}/v1/attention/changes?since={}&limit={}",
+        since.max(0),
+        limit.unwrap_or(50).clamp(1, 200)
+    );
+    if let Some(m) = machine_id.map(str::trim).filter(|s| !s.is_empty()) {
+        url.push_str("&machine=");
+        url.push_str(&percent_encode(m));
+    }
+    let res = client
+        .get(&url)
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|e| format!("failed to fetch attention changes: {e}"))?;
+    if !res.status().is_success() {
+        return Err(format!("GET /v1/attention/changes failed ({})", res.status()));
+    }
+    res.json::<WorkerAttentionChangesResponse>()
+        .await
+        .map_err(|e| format!("invalid attention changes response: {e}"))
+}
+
+pub async fn snooze_attention(
+    server_url: &str,
+    token: &str,
+    item_key: &str,
+    days: u32,
+    reason: &str,
+) -> Result<WorkerAttentionSnooze, String> {
+    let base = normalize_server_url(server_url)?;
+    let client = build_http_client()?;
+    let res = client
+        .post(format!("{base}/v1/attention/snooze"))
+        .bearer_auth(token)
+        .json(&serde_json::json!({
+            "item_key": item_key,
+            "days": days.clamp(1, 365),
+            "reason": reason,
+        }))
+        .send()
+        .await
+        .map_err(|e| format!("failed to snooze attention item: {e}"))?;
+    if !res.status().is_success() {
+        let status = res.status();
+        let body = res.text().await.unwrap_or_default();
+        return Err(format!("POST /v1/attention/snooze failed ({status}): {body}"));
+    }
+    #[derive(Deserialize)]
+    struct Envelope {
+        snooze: WorkerAttentionSnooze,
+    }
+    res.json::<Envelope>()
+        .await
+        .map(|e| e.snooze)
+        .map_err(|e| format!("invalid snooze response: {e}"))
+}
+
+pub async fn unsnooze_attention(
+    server_url: &str,
+    token: &str,
+    item_key: &str,
+) -> Result<bool, String> {
+    let base = normalize_server_url(server_url)?;
+    let client = build_http_client()?;
+    let res = client
+        .delete(format!(
+            "{base}/v1/attention/snooze?item_key={}",
+            percent_encode(item_key)
+        ))
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|e| format!("failed to unsnooze attention item: {e}"))?;
+    if !res.status().is_success() {
+        let status = res.status();
+        let body = res.text().await.unwrap_or_default();
+        return Err(format!("DELETE /v1/attention/snooze failed ({status}): {body}"));
+    }
+    #[derive(Deserialize)]
+    struct ResBody {
+        removed: bool,
+    }
+    res.json::<ResBody>()
+        .await
+        .map(|r| r.removed)
+        .map_err(|e| format!("invalid unsnooze response: {e}"))
+}
+
+pub async fn fetch_plans(
+    server_url: &str,
+    token: &str,
+    machine_id: Option<&str>,
+    include_handoffs: bool,
+) -> Result<WorkerPlansResponse, String> {
+    let base = normalize_server_url(server_url)?;
+    let client = build_http_client()?;
+    let mut url = format!("{base}/v1/plans?limit=200");
+    if include_handoffs {
+        url.push_str("&include_handoffs=true");
+    }
+    if let Some(m) = machine_id.map(str::trim).filter(|s| !s.is_empty()) {
+        url.push_str("&machine=");
+        url.push_str(&percent_encode(m));
+    }
+    let res = client
+        .get(&url)
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|e| format!("failed to fetch plans: {e}"))?;
+    if !res.status().is_success() {
+        return Err(format!("GET /v1/plans failed ({})", res.status()));
+    }
+    res.json::<WorkerPlansResponse>()
+        .await
+        .map_err(|e| format!("invalid plans response: {e}"))
+}

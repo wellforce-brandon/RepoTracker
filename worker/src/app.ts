@@ -1,5 +1,10 @@
 import { Hono } from "hono";
 import {
+	handleListAttentionSnoozes,
+	handleSnoozeAttention,
+	handleUnsnoozeAttention,
+} from "./attention_snooze";
+import {
 	handleCreateMcpToken,
 	handleCreatePairingCode,
 	handleExchangeStaticToken,
@@ -11,6 +16,7 @@ import {
 	handleRevokeMachineTokens,
 	handleRevokeMcpToken,
 	handleRevokePairingCode,
+	handleSyncGitHubPrs,
 	handleUpdateAttentionConfig,
 	handleUpdateMachine,
 } from "./enrollment_routes";
@@ -28,6 +34,7 @@ import {
 import { handleMcpRequest } from "./mcp";
 import { handleGetPullSafety } from "./mcp_pull_safety";
 import { handleListPins, handlePinRepos, handleUnpinRepos } from "./pins_routes";
+import { handleListPlans } from "./plans";
 import {
 	handleGetAttentionChanges,
 	handleGetHistory,
@@ -69,13 +76,18 @@ export function createApp(): Hono<{ Bindings: Env }> {
 	app.get("/v1/mcp-tokens", handleListMcpTokens);
 	app.post("/v1/mcp-tokens", handleCreateMcpToken);
 	app.delete("/v1/mcp-tokens/:token_id", handleRevokeMcpToken);
+	app.post("/v1/github/sync", handleSyncGitHubPrs);
 
 	app.get("/v1/repos", handleListRepos);
 	app.get("/v1/repos/*", handleGetRepo);
 	app.get("/v1/attention", handleListAttention);
 	app.get("/v1/attention/changes", handleGetAttentionChanges);
+	app.get("/v1/attention/snoozes", handleListAttentionSnoozes);
+	app.post("/v1/attention/snooze", handleSnoozeAttention);
+	app.delete("/v1/attention/snooze", handleUnsnoozeAttention);
 	app.get("/v1/attention/config", handleGetAttentionConfig);
 	app.patch("/v1/attention/config", handleUpdateAttentionConfig);
+	app.get("/v1/plans", handleListPlans);
 	app.get("/v1/pull-safety", handleGetPullSafety);
 	app.get("/v1/handoff", handleGetHandoff);
 	app.get("/v1/history", handleGetHistory);

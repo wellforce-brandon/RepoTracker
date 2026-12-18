@@ -10,6 +10,8 @@ export interface WorkerConfig {
 	redact_subjects: boolean;
 	redacted_repos: string[];
 	allow_remote_actions?: boolean;
+	auto_fetch_repos?: string[];
+	auto_fetch_interval_hours?: number;
 }
 
 export interface WorkerMachineSummary {
@@ -75,10 +77,14 @@ export interface WorkerAttentionItem {
 	age_secs: number;
 	reason: string;
 	computed_at: number;
+	first_seen_at?: number | null;
+	snoozed_until?: number | null;
+	snooze_reason?: string | null;
 }
 
 export interface WorkerAttentionResponse {
 	items: WorkerAttentionItem[];
+	snoozed_count?: number;
 	next_cursor: string | null;
 }
 
@@ -138,7 +144,11 @@ export function isWorkerConfig(value: unknown): value is WorkerConfig {
 		isBoolean(value.redact_subjects) &&
 		Array.isArray(value.redacted_repos) &&
 		value.redacted_repos.every(isString) &&
-		(value.allow_remote_actions === undefined || isBoolean(value.allow_remote_actions))
+		(value.allow_remote_actions === undefined || isBoolean(value.allow_remote_actions)) &&
+		(value.auto_fetch_repos === undefined ||
+			(Array.isArray(value.auto_fetch_repos) && value.auto_fetch_repos.every(isString))) &&
+		(value.auto_fetch_interval_hours === undefined ||
+			isFiniteNumber(value.auto_fetch_interval_hours))
 	);
 }
 

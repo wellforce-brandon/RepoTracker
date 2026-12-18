@@ -86,11 +86,19 @@ pub struct WorkerAttentionItem {
     pub age_secs: i64,
     pub reason: String,
     pub computed_at: i64,
+    #[serde(default)]
+    pub first_seen_at: Option<i64>,
+    #[serde(default)]
+    pub snoozed_until: Option<i64>,
+    #[serde(default)]
+    pub snooze_reason: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorkerAttentionResponse {
     pub items: Vec<WorkerAttentionItem>,
+    #[serde(default)]
+    pub snoozed_count: usize,
     pub next_cursor: Option<String>,
 }
 
@@ -358,14 +366,19 @@ pub async fn fetch_attention(
     server_url: &str,
     token: &str,
     machine_id: Option<&str>,
+    include_snoozed: bool,
 ) -> Result<WorkerAttentionResponse, String> {
     let base = normalize_server_url(server_url)?;
     let client = build_http_client()?;
     let mut all_items = Vec::new();
+    let mut snoozed_count = 0usize;
     let mut cursor: Option<String> = None;
 
     for _ in 0..10 {
         let mut url = format!("{base}/v1/attention?limit=200");
+        if include_snoozed {
+            url.push_str("&include_snoozed=true");
+        }
         if let Some(m) = machine_id {
             url.push_str("&machine=");
             url.push_str(&percent_encode(m));
@@ -388,6 +401,7 @@ pub async fn fetch_attention(
             .json::<WorkerAttentionResponse>()
             .await
             .map_err(|e| format!("invalid attention response: {e}"))?;
+        snoozed_count = snoozed_count.max(page.snoozed_count);
         all_items.extend(page.items);
         match page.next_cursor {
             Some(next) if !next.is_empty() => cursor = Some(next),
@@ -397,6 +411,7 @@ pub async fn fetch_attention(
 
     Ok(WorkerAttentionResponse {
         items: all_items,
+        snoozed_count,
         next_cursor: None,
     })
 }

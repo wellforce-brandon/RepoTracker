@@ -13,6 +13,7 @@ import {
 	workerGetConfig,
 	workerToggleRepoRedaction,
 } from "@/lib/tauri";
+import { workerToggleRepoAutoFetch } from "@/lib/tauri-cleanup";
 import { repoStateToRepoRow, type Snapshot } from "@/types/snapshot";
 import {
 	isWorkerAttentionResponse,
@@ -56,48 +57,57 @@ export function useMachineSnapshots() {
 	const [sshHost, setSshHost] = useState("pendragon");
 
 	const [attentionItems, setAttentionItems] = useState<WorkerAttentionItem[]>(EMPTY_ATTENTION);
+	const [attentionSnoozedCount, setAttentionSnoozedCount] = useState(0);
+	const [showSnoozedAttention, setShowSnoozedAttention] = useState(false);
 	const [attentionLoading, setAttentionLoading] = useState(false);
 	const [attentionError, setAttentionError] = useState<string | null>(null);
 	const [attentionCacheFetchedAt, setAttentionCacheFetchedAt] = useState<number | null>(null);
 
 	const workerConfigured = Boolean(workerConfig?.server_url && workerConfig.has_token);
 
-	const refreshAttention = useCallback(async () => {
-		if (!workerConfigured) {
-			setAttentionItems(EMPTY_ATTENTION);
+	const refreshAttention = useCallback(
+		async (includeSnoozedOverride?: boolean) => {
+			if (!workerConfigured) {
+				setAttentionItems(EMPTY_ATTENTION);
+				setAttentionSnoozedCount(0);
+				setAttentionError(null);
+				setAttentionCacheFetchedAt(null);
+				return;
+			}
+			const includeSnoozed = includeSnoozedOverride ?? showSnoozedAttention;
+			setAttentionLoading(true);
 			setAttentionError(null);
 			setAttentionCacheFetchedAt(null);
-			return;
-		}
-		setAttentionLoading(true);
-		setAttentionError(null);
-		setAttentionCacheFetchedAt(null);
-		try {
-			const [machinesRes, attRes] = await Promise.all([
-				workerFetchMachines(),
-				workerFetchAttention(),
-			]);
-			setWorkerMachines(machinesRes.machines);
-			setAttentionItems(attRes.items.length > 0 ? attRes.items : EMPTY_ATTENTION);
-			await Promise.all([
-				saveRemoteCache("machines", machinesRes),
-				saveRemoteCache("attention", attRes),
-			]);
-		} catch (err) {
-			const message = err instanceof Error ? err.message : String(err);
-			const cached = await readRemoteCache("attention", isWorkerAttentionResponse);
-			if (cached) {
-				setAttentionItems(cached.data.items.length > 0 ? cached.data.items : EMPTY_ATTENTION);
-				setAttentionCacheFetchedAt(cached.fetchedAt);
-				setAttentionError(`Offline (showing cached radar): ${message}`);
-			} else {
-				setAttentionItems(EMPTY_ATTENTION);
-				setAttentionError(message);
+			try {
+				const [machinesRes, attRes] = await Promise.all([
+					workerFetchMachines(),
+					workerFetchAttention(undefined, includeSnoozed),
+				]);
+				setWorkerMachines(machinesRes.machines);
+				setAttentionItems(attRes.items.length > 0 ? attRes.items : EMPTY_ATTENTION);
+				setAttentionSnoozedCount(attRes.snoozed_count ?? 0);
+				await Promise.all([
+					saveRemoteCache("machines", machinesRes),
+					saveRemoteCache("attention", attRes),
+				]);
+			} catch (err) {
+				const message = err instanceof Error ? err.message : String(err);
+				const cached = await readRemoteCache("attention", isWorkerAttentionResponse);
+				if (cached) {
+					setAttentionItems(cached.data.items.length > 0 ? cached.data.items : EMPTY_ATTENTION);
+					setAttentionSnoozedCount(cached.data.snoozed_count ?? 0);
+					setAttentionCacheFetchedAt(cached.fetchedAt);
+					setAttentionError(`Offline (showing cached radar): ${message}`);
+				} else {
+					setAttentionItems(EMPTY_ATTENTION);
+					setAttentionError(message);
+				}
+			} finally {
+				setAttentionLoading(false);
 			}
-		} finally {
-			setAttentionLoading(false);
-		}
-	}, [workerConfigured]);
+		},
+		[workerConfigured, showSnoozedAttention],
+	);
 
 	const refreshWorkerMeta = useCallback(async () => {
 		try {
@@ -111,6 +121,7 @@ export function useMachineSnapshots() {
 					]);
 					setWorkerMachines(machinesRes.machines);
 					setAttentionItems(attRes.items.length > 0 ? attRes.items : EMPTY_ATTENTION);
+					setAttentionSnoozedCount(attRes.snoozed_count ?? 0);
 					setAttentionCacheFetchedAt(null);
 					setAttentionError(null);
 					await Promise.all([
@@ -318,6 +329,19 @@ export function useMachineSnapshots() {
 		[refreshLocalSnapshot],
 	);
 
+	const toggleRepoAutoFetch = useCallback(async (repoKey: string, enabled: boolean) => {
+		const updated = await workerToggleRepoAutoFetch(repoKey, enabled);
+		setWorkerConfig(updated);
+	}, []);
+
+	const handleToggleShowSnoozed = useCallback(
+		(next: boolean) => {
+			setShowSnoozedAttention(next);
+			void refreshAttention(next);
+		},
+		[refreshAttention],
+	);
+
 	const remoteRepos = workerConfigured
 		? workerRemoteRepos
 		: remoteSnapshot && remoteSnapshot.repos.length > 0
@@ -349,10 +373,14 @@ export function useMachineSnapshots() {
 		pullRemote,
 		loadRemoteForMachine,
 		attentionItems,
+		attentionSnoozedCount,
+		showSnoozedAttention,
+		onToggleShowSnoozed: handleToggleShowSnoozed,
 		attentionLoading,
 		attentionError,
 		attentionCacheFetchedAt,
 		refreshAttention,
 		toggleRepoRedaction,
+		toggleRepoAutoFetch,
 	};
 }

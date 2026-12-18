@@ -33,12 +33,13 @@ import {
 	queryRepos,
 	ToolRefusalError,
 } from "./mcp_queries_overview";
+import { registerSnoozeAndPlanMcpTools } from "./mcp_snooze_tools";
 import type { Env } from "./types";
 
 export function createRepoTrackerMcpServer(env: Env, scope: McpScope = "write"): McpServer {
 	const server = new McpServer({
 		name: "repotracker",
-		version: "1.15.0",
+		version: "1.16.0",
 	});
 
 	server.registerTool(
@@ -82,6 +83,7 @@ export function createRepoTrackerMcpServer(env: Env, scope: McpScope = "write"):
 				kind: optString(),
 				severity: optInt(),
 				pinned_only: optBool(),
+				include_snoozed: optBool(),
 				limit: optInt(),
 				cursor: optString(),
 			}),
@@ -94,6 +96,7 @@ export function createRepoTrackerMcpServer(env: Env, scope: McpScope = "write"):
 					kind: normStr(args.kind),
 					severity: normOptionalInt(args.severity),
 					pinned_only: normBool(args.pinned_only),
+					include_snoozed: normBool(args.include_snoozed),
 					limit: normInt(args.limit, 25, 1, 100),
 					cursor: normStr(args.cursor),
 				}),
@@ -165,6 +168,8 @@ export function createRepoTrackerMcpServer(env: Env, scope: McpScope = "write"):
 				idle: optBool(),
 				prunable: optBool(),
 				merged: optBool(),
+				bucket: optString(),
+				agent_only: optBool(),
 				pinned_only: optBool(),
 				limit: optInt(),
 				cursor: optString(),
@@ -179,6 +184,8 @@ export function createRepoTrackerMcpServer(env: Env, scope: McpScope = "write"):
 					idle: normBool(args.idle),
 					prunable: normBool(args.prunable),
 					merged: normBool(args.merged),
+					bucket: normStr(args.bucket),
+					agent_only: normBool(args.agent_only),
 					pinned_only: normBool(args.pinned_only),
 					limit: normInt(args.limit, 25, 1, 100),
 					cursor: normStr(args.cursor),
@@ -389,6 +396,7 @@ export function createRepoTrackerMcpServer(env: Env, scope: McpScope = "write"):
 	registerAdminMcpTools(server, env, scope);
 	registerJobMcpTools(server, env, scope);
 	registerPinMcpTools(server, env, scope);
+	registerSnoozeAndPlanMcpTools(server, env, scope);
 
 	return server;
 }

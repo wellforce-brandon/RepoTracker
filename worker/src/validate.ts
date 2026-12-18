@@ -43,6 +43,8 @@ export const worktreeStateSchema = z.object({
 	status_skipped: z.boolean(),
 	last_commit_at: z.number().int().nullable(),
 	merged_into_default: z.boolean().nullable(),
+	ahead_of_default: z.number().int().min(0).nullable().optional(),
+	agent_kind: z.string().max(32).nullable().optional(),
 });
 
 export const stashEntrySchema = z.object({
@@ -51,6 +53,21 @@ export const stashEntrySchema = z.object({
 	created_at: z.number().int(),
 	subject: z.string().max(1024).nullable(),
 	branch: z.string().max(256).nullable(),
+	sha: z.string().max(64).nullable().optional(),
+	files_changed: z.number().int().min(0).nullable().optional(),
+	insertions: z.number().int().min(0).nullable().optional(),
+	deletions: z.number().int().min(0).nullable().optional(),
+	files: z.array(z.string().max(512)).max(50).optional(),
+});
+
+export const planEntrySchema = z.object({
+	path: z.string().min(1).max(512),
+	title: z.string().max(256).nullable(),
+	open_tasks: z.number().int().min(0),
+	done_tasks: z.number().int().min(0),
+	modified_at: z.number().int(),
+	committed: z.boolean(),
+	is_handoff: z.boolean(),
 });
 
 export const branchStateSchema = z.object({
@@ -115,6 +132,7 @@ export const repoStateSchema = z.object({
 	worktrees: z.array(worktreeStateSchema).max(1000),
 	stashes: z.array(stashEntrySchema).max(500),
 	branches: z.array(branchStateSchema).max(2000),
+	plans: z.array(planEntrySchema).max(200).optional(),
 	pull_safety: pullSafetyReportSchema.nullable().optional(),
 	error: z.string().max(2048).nullable(),
 });

@@ -48,6 +48,8 @@ export interface WorktreeState {
 	status_skipped: boolean;
 	last_commit_at: number | null;
 	merged_into_default: boolean | null;
+	ahead_of_default?: number | null;
+	agent_kind?: string | null;
 }
 
 export interface StashEntry {
@@ -56,6 +58,21 @@ export interface StashEntry {
 	created_at: number;
 	subject: string | null;
 	branch: string | null;
+	sha?: string | null;
+	files_changed?: number | null;
+	insertions?: number | null;
+	deletions?: number | null;
+	files?: string[];
+}
+
+export interface PlanEntry {
+	path: string;
+	title: string | null;
+	open_tasks: number;
+	done_tasks: number;
+	modified_at: number;
+	committed: boolean;
+	is_handoff: boolean;
 }
 
 export interface BranchState {
@@ -119,6 +136,7 @@ export interface RepoState {
 	worktrees: WorktreeState[];
 	stashes: StashEntry[];
 	branches: BranchState[];
+	plans?: PlanEntry[];
 	pull_safety?: PullSafetyReport | null;
 	error: string | null;
 }

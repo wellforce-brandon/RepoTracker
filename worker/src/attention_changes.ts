@@ -1,3 +1,4 @@
+import { loadActiveSnoozeMap } from "./attention_snooze";
 import { clampLimit, toInt, toNullableInt } from "./db";
 import { isPinnedRepoKey, loadPinnedSet } from "./pins";
 import type { Env } from "./types";
@@ -37,6 +38,7 @@ export async function queryAttentionChanges(
 	const since = Math.max(0, Math.trunc(filters.since));
 	const limit = clampLimit(filters.limit, 50, 200);
 	const pinnedSet = await loadPinnedSet(env.DB);
+	const snoozeMap = await loadActiveSnoozeMap(env.DB, nowSecs);
 	const machine = filters.machine?.trim() || null;
 
 	const appearedWhere = [
@@ -94,6 +96,7 @@ export async function queryAttentionChanges(
 
 	const appearedAll = appearedRes.results
 		.map(mapRow)
+		.filter((item) => !snoozeMap.has(item.item_key))
 		.filter((item) => (filters.pinned_only === true ? item.pinned : true));
 	const resolvedAll = resolvedRes.results
 		.map(mapRow)

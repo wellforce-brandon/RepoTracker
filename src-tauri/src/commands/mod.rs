@@ -1,3 +1,4 @@
+pub mod cleanup;
 pub mod config;
 pub mod github;
 pub mod process;
@@ -8,3 +9,4 @@ pub mod worker;
 pub mod worker_admin;
 pub mod worker_jobs;
 pub mod worker_pins;
+pub mod worker_snooze;

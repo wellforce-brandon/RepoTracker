@@ -237,7 +237,7 @@ describe("MCP remote endpoint", () => {
 		expect(initRes.status).toBe(200);
 		expect(initRes.headers.get("content-type")).toContain("application/json");
 		const initBody = (await initRes.json()) as { result: { serverInfo: { version: string } } };
-		expect(initBody.result.serverInfo.version).toBe("1.15.0");
+		expect(initBody.result.serverInfo.version).toBe("1.16.0");
 
 		const listRes = await mcpPost(
 			app,
@@ -266,9 +266,11 @@ describe("MCP remote endpoint", () => {
 			"list_machines",
 			"list_pairing_codes",
 			"list_pinned_repos",
+			"list_plans",
 			"list_prs",
 			"list_remote_jobs",
 			"list_repos",
+			"list_snoozes",
 			"list_stashes",
 			"list_worktrees",
 			"review_pull_safety",
@@ -305,9 +307,11 @@ describe("MCP remote endpoint", () => {
 			"list_machines",
 			"list_pairing_codes",
 			"list_pinned_repos",
+			"list_plans",
 			"list_prs",
 			"list_remote_jobs",
 			"list_repos",
+			"list_snoozes",
 			"list_stashes",
 			"list_worktrees",
 			"pin_repo",
@@ -317,7 +321,9 @@ describe("MCP remote endpoint", () => {
 			"review_pull_safety",
 			"revoke_machine_tokens",
 			"revoke_pairing_code",
+			"snooze_attention",
 			"unpin_repo",
+			"unsnooze_attention",
 			"update_attention_config",
 			"update_machine",
 		]);
@@ -1031,7 +1037,7 @@ describe("MCP remote endpoint", () => {
 		const listBody = (await listRes.json()) as {
 			result: { tools: Array<{ name: string; annotations?: { readOnlyHint?: boolean } }> };
 		};
-		expect(listBody.result.tools.length).toBe(17);
+		expect(listBody.result.tools.length).toBe(19);
 		expect(listBody.result.tools.every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
 		expect(listBody.result.tools.some((t) => t.name === "list_changes")).toBe(true);
 		expect(listBody.result.tools.some((t) => t.name === "pin_repo")).toBe(false);

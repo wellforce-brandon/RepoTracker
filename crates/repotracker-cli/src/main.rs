@@ -1,5 +1,6 @@
 mod admin_commands;
 mod agent_commands;
+mod cleanup_commands;
 mod commands;
 mod pins_commands;
 mod pull_commands;
@@ -43,6 +44,10 @@ enum Commands {
     PullSafe(PullSafeArgs),
     /// Print a deterministic AI resolution handoff brief for a repository
     Handoff(HandoffArgs),
+    /// List Markdown plan files in tasks/ and plans/ with open checkbox counts
+    Plans(PlansArgs),
+    /// Inspect stashes or safely clean up merged worktrees, branches, and stashes (dry-run by default)
+    Cleanup(CleanupArgs),
     /// Print the snapshot JSON Schema to stdout
     Schema,
 }
@@ -122,6 +127,10 @@ pub enum ConfigAction {
     AddRedactRepo { repo: String },
     /// Stop redacting commit and stash subjects for a repo
     RemoveRedactRepo { repo: String },
+    /// Opt a repo into periodic light git fetch during scans (repo_key or name)
+    AddAutoFetch { repo: String },
+    /// Remove a repo from periodic light git fetch during scans
+    RemoveAutoFetch { repo: String },
 }
 
 #[derive(Args)]
@@ -140,6 +149,8 @@ pub struct ConfigSetArgs {
     pub redact_subjects: Option<bool>,
     #[arg(long)]
     pub allow_remote_actions: Option<bool>,
+    #[arg(long)]
+    pub auto_fetch_interval_hours: Option<u32>,
 }
 
 #[derive(Args)]
@@ -358,6 +369,95 @@ pub struct HandoffArgs {
     pub safe_directory: bool,
 }
 
+#[derive(Args)]
+pub struct PlansArgs {
+    /// Scan a single repository path instead of configured scan roots
+    #[arg(long, value_name = "PATH")]
+    pub repo: Option<PathBuf>,
+    /// Override scan roots for this run
+    #[arg(long = "root", value_name = "PATH")]
+    pub roots: Vec<PathBuf>,
+    /// Show only plans with open `- [ ]` tasks
+    #[arg(long)]
+    pub open_only: bool,
+    /// Show only uncommitted plans
+    #[arg(long)]
+    pub uncommitted_only: bool,
+    /// Include tasks/handoffs/ resolution records
+    #[arg(long)]
+    pub include_handoffs: bool,
+    /// Output JSON instead of a human-readable table
+    #[arg(long)]
+    pub json: bool,
+    /// Pass -c safe.directory=* to git (off by default)
+    #[arg(long)]
+    pub safe_directory: bool,
+}
+
+#[derive(Args)]
+pub struct CleanupArgs {
+    #[command(subcommand)]
+    pub action: CleanupAction,
+}
+
+#[derive(Subcommand)]
+pub enum CleanupAction {
+    /// Preview a git stash stat and diff read-only
+    InspectStash {
+        #[arg(long, value_name = "PATH")]
+        repo: PathBuf,
+        #[arg(value_name = "STASH_REF")]
+        stash_ref: String,
+        #[arg(long)]
+        json: bool,
+        #[arg(long)]
+        safe_directory: bool,
+    },
+    /// Drop a git stash after verifying its live commit SHA (dry-run unless --apply)
+    DropStash {
+        #[arg(long, value_name = "PATH")]
+        repo: PathBuf,
+        #[arg(value_name = "STASH_REF")]
+        stash_ref: String,
+        #[arg(long, value_name = "SHA")]
+        sha: String,
+        #[arg(long)]
+        apply: bool,
+        #[arg(long)]
+        json: bool,
+        #[arg(long)]
+        safe_directory: bool,
+    },
+    /// Remove clean merged or prunable secondary worktrees (dry-run unless --apply)
+    Worktrees {
+        #[arg(long, value_name = "PATH")]
+        repo: PathBuf,
+        #[arg(long)]
+        agent_only: bool,
+        #[arg(long)]
+        delete_branches: bool,
+        #[arg(long)]
+        apply: bool,
+        #[arg(long)]
+        json: bool,
+        #[arg(long)]
+        safe_directory: bool,
+    },
+    /// Delete a verified merged local branch using git branch -d (dry-run unless --apply)
+    DeleteBranch {
+        #[arg(long, value_name = "PATH")]
+        repo: PathBuf,
+        #[arg(value_name = "BRANCH")]
+        branch: String,
+        #[arg(long)]
+        apply: bool,
+        #[arg(long)]
+        json: bool,
+        #[arg(long)]
+        safe_directory: bool,
+    },
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
     let cli = Cli::parse();
@@ -374,6 +474,8 @@ async fn main() -> ExitCode {
         Commands::ReviewPull(args) => admin_commands::run_review_pull_cmd(args).await,
         Commands::PullSafe(args) => pull_commands::run_pull_safe_cmd(args).await,
         Commands::Handoff(args) => pull_commands::run_handoff_cmd(args).await,
+        Commands::Plans(args) => cleanup_commands::run_plans_cmd(args).await,
+        Commands::Cleanup(args) => cleanup_commands::run_cleanup_cmd(args).await,
         Commands::Schema => match serde_json::to_string_pretty(&snapshot_json_schema()) {
             Ok(json) => {
                 println!("{json}");

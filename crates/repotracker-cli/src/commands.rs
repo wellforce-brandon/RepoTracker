@@ -64,6 +64,8 @@ pub async fn run_scan_cmd(args: ScanArgs) -> u8 {
 
     let probe = ProbeOptions {
         fetch: args.fetch,
+        auto_fetch_repos: cfg.auto_fetch_repos.clone(),
+        auto_fetch_interval_secs: u64::from(cfg.auto_fetch_interval_hours.max(1)) * 3600,
         redact_subjects: args.redact_subjects || cfg.redact_subjects,
         redacted_repos: cfg.redacted_repos.clone(),
         allow_safe_directory: args.safe_directory,
@@ -316,6 +318,9 @@ pub fn run_config_cmd(args: ConfigArgs) -> u8 {
             if let Some(allow) = set.allow_remote_actions {
                 cfg.allow_remote_actions = allow;
             }
+            if let Some(hours) = set.auto_fetch_interval_hours {
+                cfg.auto_fetch_interval_hours = hours.clamp(1, 168);
+            }
             save_and_report(&cfg)
         }
         ConfigAction::AddRoot { path } => {
@@ -344,6 +349,14 @@ pub fn run_config_cmd(args: ConfigArgs) -> u8 {
         }
         ConfigAction::RemoveRedactRepo { repo } => {
             set_repo_redaction(&mut cfg.redacted_repos, &repo, false);
+            save_and_report(&cfg)
+        }
+        ConfigAction::AddAutoFetch { repo } => {
+            set_repo_redaction(&mut cfg.auto_fetch_repos, &repo, true);
+            save_and_report(&cfg)
+        }
+        ConfigAction::RemoveAutoFetch { repo } => {
+            set_repo_redaction(&mut cfg.auto_fetch_repos, &repo, false);
             save_and_report(&cfg)
         }
     }

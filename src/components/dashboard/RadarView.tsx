@@ -1,22 +1,21 @@
-import {
-	IconAlertCircle,
-	IconAlertTriangle,
-	IconCloudOff,
-	IconInfoCircle,
-	IconRadar,
-	IconServer,
-} from "@tabler/icons-react";
+import { IconBellOff, IconCloudOff, IconRadar, IconServer } from "@tabler/icons-react";
 import { useMemo, useState } from "react";
 import { cn } from "@/lib/cn";
+import { workerSnoozeAttention, workerUnsnoozeAttention } from "@/lib/tauri-cleanup";
 import {
-	formatAgeDuration,
 	formatCacheAge,
 	type WorkerAttentionItem,
 	type WorkerMachineSummary,
 } from "@/types/worker";
+import { RadarChangesBanner } from "./RadarChangesBanner";
+import { RADAR_KIND_LABELS, RadarItemRow } from "./RadarItemRow";
 
 interface RadarViewProps {
 	items: WorkerAttentionItem[];
+	snoozedCount: number;
+	showSnoozed: boolean;
+	onToggleShowSnoozed: (next: boolean) => void;
+	onRefreshAttention: () => void;
 	machines: WorkerMachineSummary[];
 	workerConfigured: boolean;
 	loading: boolean;
@@ -26,41 +25,12 @@ interface RadarViewProps {
 	onOpenSettings: () => void;
 }
 
-const KIND_LABELS: Record<string, string> = {
-	unpushed_work: "Unpushed",
-	dirty_default_branch: "Dirty default",
-	old_stash: "Old stash",
-	idle_worktree: "Idle worktree",
-	far_behind: "Far behind",
-	loose_plan_files: "Plan files",
-	pr_waiting: "PR waiting",
-	stale_machine: "Stale machine",
-};
-
-function severityBadge(severity: number) {
-	if (severity >= 3) {
-		return {
-			label: "High",
-			cls: "bg-destructive/20 text-destructive",
-			Icon: IconAlertCircle,
-		};
-	}
-	if (severity === 2) {
-		return {
-			label: "Medium",
-			cls: "bg-warning/20 text-warning",
-			Icon: IconAlertTriangle,
-		};
-	}
-	return {
-		label: "Low",
-		cls: "bg-muted text-muted-foreground",
-		Icon: IconInfoCircle,
-	};
-}
-
 export function RadarView({
 	items,
+	snoozedCount,
+	showSnoozed,
+	onToggleShowSnoozed,
+	onRefreshAttention,
 	machines,
 	workerConfigured,
 	loading,
@@ -72,9 +42,11 @@ export function RadarView({
 	const [machineFilter, setMachineFilter] = useState<string>("all");
 	const [kindFilter, setKindFilter] = useState<string>("all");
 	const [minSeverity, setMinSeverity] = useState<number>(1);
+	const [actionBusy, setActionBusy] = useState<string | null>(null);
+	const [actionError, setActionError] = useState<string | null>(null);
+	const [changesTick, setChangesTick] = useState(0);
 
 	const machineMap = useMemo(() => new Map(machines.map((m) => [m.machine_id, m])), [machines]);
-
 	const availableKinds = useMemo(
 		() => Array.from(new Set(items.map((i) => i.kind))).sort(),
 		[items],
@@ -100,6 +72,34 @@ export function RadarView({
 		return Array.from(groups.entries());
 	}, [filtered]);
 
+	async function handleSnooze(itemKey: string, days: number, reason: string) {
+		setActionBusy(itemKey);
+		setActionError(null);
+		try {
+			await workerSnoozeAttention(itemKey, days, reason);
+			setChangesTick((t) => t + 1);
+			onRefreshAttention();
+		} catch (err) {
+			setActionError(err instanceof Error ? err.message : String(err));
+		} finally {
+			setActionBusy(null);
+		}
+	}
+
+	async function handleUnsnooze(itemKey: string) {
+		setActionBusy(itemKey);
+		setActionError(null);
+		try {
+			await workerUnsnoozeAttention(itemKey);
+			setChangesTick((t) => t + 1);
+			onRefreshAttention();
+		} catch (err) {
+			setActionError(err instanceof Error ? err.message : String(err));
+		} finally {
+			setActionBusy(null);
+		}
+	}
+
 	if (!workerConfigured) {
 		return (
 			<div className="flex h-full flex-col items-center justify-center gap-3 text-center">
@@ -120,7 +120,7 @@ export function RadarView({
 	}
 
 	return (
-		<div className="flex h-full flex-col gap-4 overflow-hidden">
+		<div className="flex h-full flex-col gap-3 overflow-hidden">
 			<div className="flex flex-wrap items-center justify-between gap-3">
 				<div className="flex flex-wrap items-center gap-2">
 					<select
@@ -146,7 +146,7 @@ export function RadarView({
 						<option value="all">All kinds</option>
 						{availableKinds.map((k) => (
 							<option key={k} value={k}>
-								{KIND_LABELS[k] ?? k}
+								{RADAR_KIND_LABELS[k] ?? k}
 							</option>
 						))}
 					</select>
@@ -161,6 +161,20 @@ export function RadarView({
 						<option value={2}>Medium & High</option>
 						<option value={3}>High only</option>
 					</select>
+
+					<button
+						type="button"
+						onClick={() => onToggleShowSnoozed(!showSnoozed)}
+						className={cn(
+							"inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors",
+							showSnoozed
+								? "border-primary bg-primary/15 text-primary"
+								: "border-border bg-card text-muted-foreground hover:text-foreground",
+						)}
+					>
+						<IconBellOff size={13} />
+						{showSnoozed ? "Hide snoozed" : `Snoozed (${snoozedCount})`}
+					</button>
 				</div>
 
 				<div className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -176,9 +190,15 @@ export function RadarView({
 				</div>
 			</div>
 
-			{error && cacheFetchedAt === null && (
+			<RadarChangesBanner
+				workerConfigured={workerConfigured}
+				machineFilter={machineFilter}
+				refreshKey={changesTick}
+			/>
+
+			{((error && cacheFetchedAt === null) || actionError) && (
 				<div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
-					{error}
+					{actionError ?? error}
 				</div>
 			)}
 
@@ -212,42 +232,16 @@ export function RadarView({
 								</div>
 
 								<div className="divide-y divide-border rounded-lg border border-border bg-card">
-									{machineItems.map((item) => {
-										const badge = severityBadge(item.severity);
-										const Icon = badge.Icon;
-										return (
-											<button
-												key={item.item_key}
-												type="button"
-												onClick={() => onSelectAttentionItem(item)}
-												className="flex w-full items-start justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
-											>
-												<div className="min-w-0 flex-1 space-y-0.5">
-													<div className="flex flex-wrap items-center gap-2">
-														<span
-															className={cn(
-																"inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium",
-																badge.cls,
-															)}
-														>
-															<Icon size={12} />
-															{badge.label}
-														</span>
-														<span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
-															{KIND_LABELS[item.kind] ?? item.kind}
-														</span>
-														<span className="truncate font-mono text-xs font-medium text-foreground">
-															{item.repo_key}
-														</span>
-													</div>
-													<p className="text-xs text-muted-foreground">{item.reason}</p>
-												</div>
-												<span className="shrink-0 font-mono text-xs text-muted-foreground">
-													{formatAgeDuration(item.age_secs)}
-												</span>
-											</button>
-										);
-									})}
+									{machineItems.map((item) => (
+										<RadarItemRow
+											key={item.item_key}
+											item={item}
+											busy={actionBusy === item.item_key}
+											onSelect={onSelectAttentionItem}
+											onSnooze={handleSnooze}
+											onUnsnooze={handleUnsnooze}
+										/>
+									))}
 								</div>
 							</section>
 						);

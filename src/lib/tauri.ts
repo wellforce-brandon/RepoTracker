@@ -170,6 +170,8 @@ export async function workerSaveConfig(args: {
 	redactSubjects: boolean;
 	redactedRepos?: string[];
 	allowRemoteActions?: boolean;
+	autoFetchRepos?: string[];
+	autoFetchIntervalHours?: number;
 }): Promise<WorkerConfig> {
 	const raw: unknown = await invoke("worker_save_config", {
 		serverUrl: args.serverUrl,
@@ -178,6 +180,8 @@ export async function workerSaveConfig(args: {
 		redactSubjects: args.redactSubjects,
 		redactedRepos: args.redactedRepos ?? null,
 		allowRemoteActions: args.allowRemoteActions ?? null,
+		autoFetchRepos: args.autoFetchRepos ?? null,
+		autoFetchIntervalHours: args.autoFetchIntervalHours ?? null,
 	});
 	if (!isWorkerConfig(raw)) {
 		throw new Error("Invalid worker config returned by worker_save_config");
@@ -233,9 +237,13 @@ export async function workerFetchRepos(machineId?: string): Promise<WorkerReposR
 	return raw;
 }
 
-export async function workerFetchAttention(machineId?: string): Promise<WorkerAttentionResponse> {
+export async function workerFetchAttention(
+	machineId?: string,
+	includeSnoozed = false,
+): Promise<WorkerAttentionResponse> {
 	const raw: unknown = await invoke("worker_fetch_attention", {
 		machineId: machineId ?? null,
+		includeSnoozed,
 	});
 	if (!isWorkerAttentionResponse(raw)) {
 		throw new Error("Invalid response returned by worker_fetch_attention");

@@ -1,4 +1,5 @@
 import { loadThresholds } from "./attention";
+import { loadActiveSnoozeMap } from "./attention_snooze";
 import { listMachineAuthSummary } from "./auth";
 import {
 	clampLimit,
@@ -83,6 +84,7 @@ export async function queryOverview(env: Env, machine?: string, pinnedOnly?: boo
 	const defaultInterval = toInt(env.DEFAULT_SCAN_INTERVAL_SECS, 1800);
 	const thresholds = await loadThresholds(env.DB, defaultInterval);
 	const pinnedSet = await loadPinnedSet(env.DB);
+	const snoozeMap = await loadActiveSnoozeMap(env.DB, nowSecs);
 	const filterPinned = pinnedOnly === true;
 
 	const machinesRes = machine
@@ -124,9 +126,10 @@ export async function queryOverview(env: Env, machine?: string, pinnedOnly?: boo
 			repoMap.set(id, cur);
 		}
 		const attRows = await env.DB.prepare(
-			"SELECT machine_id, repo_key FROM attention_items WHERE resolved_at IS NULL",
+			"SELECT item_key, machine_id, repo_key FROM attention_items WHERE resolved_at IS NULL",
 		).all<Record<string, unknown>>();
 		for (const a of attRows.results) {
+			if (snoozeMap.has(String(a.item_key ?? ""))) continue;
 			if (!isPinnedRepoKey(pinnedSet, String(a.repo_key ?? ""))) continue;
 			const id = String(a.machine_id ?? "");
 			attMap.set(id, (attMap.get(id) ?? 0) + 1);
@@ -153,11 +156,13 @@ export async function queryOverview(env: Env, machine?: string, pinnedOnly?: boo
 		for (const r of repoStats.results) {
 			repoMap.set(String(r.machine_id ?? ""), r);
 		}
-		const attStats = await env.DB.prepare(
-			"SELECT machine_id, COUNT(*) AS attention_items FROM attention_items WHERE resolved_at IS NULL GROUP BY machine_id",
+		const attRows = await env.DB.prepare(
+			"SELECT item_key, machine_id FROM attention_items WHERE resolved_at IS NULL",
 		).all<Record<string, unknown>>();
-		for (const r of attStats.results) {
-			attMap.set(String(r.machine_id ?? ""), toInt(r.attention_items));
+		for (const r of attRows.results) {
+			if (snoozeMap.has(String(r.item_key ?? ""))) continue;
+			const id = String(r.machine_id ?? "");
+			attMap.set(id, (attMap.get(id) ?? 0) + 1);
 		}
 		const prCountRow = await env.DB.prepare(
 			"SELECT COUNT(*) AS open_prs FROM pull_requests",
@@ -204,6 +209,7 @@ export async function queryAttention(
 		kind?: string;
 		severity?: number;
 		pinned_only?: boolean;
+		include_snoozed?: boolean;
 		limit?: number;
 		cursor?: string;
 	},
@@ -211,6 +217,8 @@ export async function queryAttention(
 	const limit = clampLimit(filters.limit, 25, 100);
 	const offset = decodeOffsetCursor(filters.cursor);
 	const pinnedSet = await loadPinnedSet(env.DB);
+	const snoozeMap = await loadActiveSnoozeMap(env.DB);
+	const includeSnoozed = filters.include_snoozed === true;
 	const where: string[] = ["resolved_at IS NULL"];
 	const binds: unknown[] = [];
 
@@ -235,12 +243,15 @@ export async function queryAttention(
 		.bind(...binds)
 		.all<Record<string, unknown>>();
 
+	let snoozedCount = 0;
 	const mapped = rows.results
 		.map((r) => {
+			const itemKey = String(r.item_key ?? "");
 			const repoKey = String(r.repo_key ?? "");
 			const computedAt = toInt(r.computed_at);
+			const snooze = snoozeMap.get(itemKey);
 			return {
-				item_key: String(r.item_key ?? ""),
+				item_key: itemKey,
 				kind: String(r.kind ?? ""),
 				machine_id: String(r.machine_id ?? ""),
 				repo_key: repoKey,
@@ -251,14 +262,24 @@ export async function queryAttention(
 				computed_at: computedAt,
 				first_seen_at: toInt(r.first_seen_at, computedAt),
 				pinned: isPinnedRepoKey(pinnedSet, repoKey),
+				snoozed_until: snooze ? snooze.snoozed_until : null,
+				snooze_reason: snooze ? snooze.reason : null,
 			};
 		})
-		.filter((item) => (filters.pinned_only === true ? item.pinned : true));
+		.filter((item) => {
+			if (filters.pinned_only === true && !item.pinned) return false;
+			if (item.snoozed_until !== null) {
+				snoozedCount += 1;
+				return includeSnoozed;
+			}
+			return true;
+		});
 
 	const slice = mapped.slice(offset, offset + limit);
 	const hasMore = offset + limit < mapped.length;
 	return {
 		items: slice,
+		snoozed_count: snoozedCount,
 		next_cursor: hasMore ? encodeOffsetCursor(offset + limit) : null,
 	};
 }

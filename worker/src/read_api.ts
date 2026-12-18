@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { loadThresholds } from "./attention";
 import { queryAttentionChanges } from "./attention_changes";
+import { loadActiveSnoozeMap } from "./attention_snooze";
 import { authenticateRead, listMachineAuthSummary } from "./auth";
 import {
 	clampLimit,
@@ -284,6 +285,8 @@ export async function handleListAttention(c: Context<{ Bindings: Env }>): Promis
 	const kind = c.req.query("kind")?.trim() || null;
 	const minSeverity = toNullableInt(c.req.query("severity"));
 	const pinnedOnly = c.req.query("pinned_only") === "true" || c.req.query("pinned_only") === "1";
+	const includeSnoozed =
+		c.req.query("include_snoozed") === "true" || c.req.query("include_snoozed") === "1";
 	const limit = clampLimit(c.req.query("limit"), 50, 200);
 	const offset = decodeOffsetCursor(c.req.query("cursor"));
 
@@ -306,6 +309,7 @@ export async function handleListAttention(c: Context<{ Bindings: Env }>): Promis
 
 	try {
 		const pinnedSet = await loadPinnedSet(c.env.DB);
+		const snoozeMap = await loadActiveSnoozeMap(c.env.DB);
 		const rows = await c.env.DB.prepare(
 			`SELECT * FROM attention_items ${whereSql}
        ORDER BY severity DESC, age_secs DESC, item_key ASC`,
@@ -324,13 +328,20 @@ export async function handleListAttention(c: Context<{ Bindings: Env }>): Promis
 				first_seen_at?: unknown;
 			}>();
 
-		const filtered = pinnedOnly
-			? rows.results.filter((r) => isPinnedRepoKey(pinnedSet, r.repo_key))
-			: rows.results;
+		let snoozedCount = 0;
+		const filtered = rows.results.filter((r) => {
+			if (pinnedOnly && !isPinnedRepoKey(pinnedSet, r.repo_key)) return false;
+			if (snoozeMap.has(r.item_key)) {
+				snoozedCount += 1;
+				return includeSnoozed;
+			}
+			return true;
+		});
 		const hasMore = filtered.length > offset + limit;
 		return c.json({
 			items: filtered.slice(offset, offset + limit).map((r) => {
 				const computedAt = toInt(r.computed_at);
+				const snooze = snoozeMap.get(r.item_key);
 				return {
 					item_key: r.item_key,
 					kind: r.kind,
@@ -342,8 +353,11 @@ export async function handleListAttention(c: Context<{ Bindings: Env }>): Promis
 					reason: r.reason,
 					computed_at: computedAt,
 					first_seen_at: toInt(r.first_seen_at, computedAt),
+					snoozed_until: snooze ? snooze.snoozed_until : null,
+					snooze_reason: snooze ? snooze.reason : null,
 				};
 			}),
+			snoozed_count: snoozedCount,
 			next_cursor: hasMore ? encodeOffsetCursor(offset + limit) : null,
 		});
 	} catch (err) {

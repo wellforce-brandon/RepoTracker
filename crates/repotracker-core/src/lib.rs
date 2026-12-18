@@ -1,3 +1,4 @@
+pub mod cleanup_actions;
 pub mod config;
 pub mod discovery;
 pub mod handoff;
@@ -6,6 +7,7 @@ pub mod job_executor;
 pub mod outbox;
 pub mod probe;
 pub mod probe_parse;
+pub mod probe_plans;
 pub mod probe_worktree;
 pub mod process;
 pub mod pull_actions;
@@ -19,3 +21,4 @@ pub mod worker_admin;
 pub mod worker_client;
 pub mod worker_jobs;
 pub mod worker_pins;
+pub mod worker_snooze;

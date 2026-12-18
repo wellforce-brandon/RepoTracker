@@ -23,6 +23,8 @@ pub struct WorkerConfigDto {
     pub redact_subjects: bool,
     pub redacted_repos: Vec<String>,
     pub allow_remote_actions: bool,
+    pub auto_fetch_repos: Vec<String>,
+    pub auto_fetch_interval_hours: u32,
 }
 
 pub(crate) fn to_dto(cfg: &repotracker_core::config::AppScannerConfig) -> WorkerConfigDto {
@@ -35,6 +37,8 @@ pub(crate) fn to_dto(cfg: &repotracker_core::config::AppScannerConfig) -> Worker
         redact_subjects: cfg.redact_subjects,
         redacted_repos: cfg.redacted_repos.clone(),
         allow_remote_actions: cfg.allow_remote_actions,
+        auto_fetch_repos: cfg.auto_fetch_repos.clone(),
+        auto_fetch_interval_hours: cfg.auto_fetch_interval_hours,
     }
 }
 
@@ -45,6 +49,7 @@ pub fn worker_get_config() -> Result<WorkerConfigDto, String> {
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub fn worker_save_config(
     server_url: Option<String>,
     machine_id: String,
@@ -52,6 +57,8 @@ pub fn worker_save_config(
     redact_subjects: bool,
     redacted_repos: Option<Vec<String>>,
     allow_remote_actions: Option<bool>,
+    auto_fetch_repos: Option<Vec<String>>,
+    auto_fetch_interval_hours: Option<u32>,
 ) -> Result<WorkerConfigDto, String> {
     let mut cfg = load_config().map_err(|e| e.to_string())?;
     cfg.server_url = match server_url {
@@ -77,6 +84,15 @@ pub fn worker_save_config(
     if let Some(allow) = allow_remote_actions {
         cfg.allow_remote_actions = allow;
     }
+    if let Some(entries) = auto_fetch_repos {
+        cfg.auto_fetch_repos.clear();
+        for entry in entries {
+            set_repo_redaction(&mut cfg.auto_fetch_repos, &entry, true);
+        }
+    }
+    if let Some(hours) = auto_fetch_interval_hours {
+        cfg.auto_fetch_interval_hours = hours.clamp(1, 168);
+    }
     save_config(&cfg).map_err(|e| e.to_string())?;
     if allow_remote_actions.is_some() {
         if let (Some(url), Some(token)) = (cfg.server_url.clone(), resolve_worker_token()) {
@@ -99,6 +115,20 @@ pub fn worker_toggle_repo_redaction(
     }
     let mut cfg = load_config().map_err(|e| e.to_string())?;
     set_repo_redaction(&mut cfg.redacted_repos, &repo_key, redacted);
+    save_config(&cfg).map_err(|e| e.to_string())?;
+    Ok(to_dto(&cfg))
+}
+
+#[tauri::command]
+pub fn worker_toggle_repo_auto_fetch(
+    repo_key: String,
+    enabled: bool,
+) -> Result<WorkerConfigDto, String> {
+    if repo_key.trim().is_empty() {
+        return Err("repo_key must not be empty".to_string());
+    }
+    let mut cfg = load_config().map_err(|e| e.to_string())?;
+    set_repo_redaction(&mut cfg.auto_fetch_repos, &repo_key, enabled);
     save_config(&cfg).map_err(|e| e.to_string())?;
     Ok(to_dto(&cfg))
 }
@@ -155,9 +185,16 @@ pub async fn worker_fetch_repos(
 #[tauri::command]
 pub async fn worker_fetch_attention(
     machine_id: Option<String>,
+    include_snoozed: Option<bool>,
 ) -> Result<WorkerAttentionResponse, String> {
     let (url, token) = require_worker_creds()?;
-    fetch_attention(&url, &token, machine_id.as_deref()).await
+    fetch_attention(
+        &url,
+        &token,
+        machine_id.as_deref(),
+        include_snoozed.unwrap_or(false),
+    )
+    .await
 }
 
 #[tauri::command]

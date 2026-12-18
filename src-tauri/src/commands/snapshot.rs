@@ -21,6 +21,8 @@ pub async fn scan_local_snapshot(
     let roots: Vec<PathBuf> = directories.into_iter().map(PathBuf::from).collect();
     let probe = ProbeOptions {
         fetch: fetch.unwrap_or(false),
+        auto_fetch_repos: cfg.auto_fetch_repos,
+        auto_fetch_interval_secs: u64::from(cfg.auto_fetch_interval_hours.max(1)) * 3600,
         redact_subjects: cfg.redact_subjects,
         redacted_repos: cfg.redacted_repos,
         ..ProbeOptions::default()

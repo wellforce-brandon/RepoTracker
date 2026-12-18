@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { SettingsPanel } from "@/components/settings/SettingsPanel";
 import type { MachineTab } from "@/hooks/useMachineSnapshots";
 import type { RepoRow } from "@/hooks/useRepos";
 import type { UseUpdaterResult } from "@/hooks/useUpdater";
@@ -10,14 +9,11 @@ import type { WorkerAttentionItem, WorkerConfig, WorkerMachineSummary } from "@/
 import { ActivityBar, computeBackgroundActivityLabel } from "./ActivityBar";
 import { AuthRepairBanner } from "./AuthRepairBanner";
 import { DashboardHeader, type DashboardView } from "./DashboardHeader";
-import { DashboardRemoteBody } from "./DashboardRemoteBody";
+import { DashboardMainContent } from "./DashboardMainContent";
 import { DashboardSidebar } from "./DashboardSidebar";
-import { MachinesView } from "./MachinesView";
-import { PullReviewView } from "./PullReviewView";
-import { RadarView } from "./RadarView";
 import { RepoDetailDrawer } from "./RepoDetailDrawer";
 
-const EMPTY_REDACTED_REPOS: string[] = [];
+const EMPTY_STRING_LIST: string[] = [];
 
 interface DashboardShellProps {
 	localRepos: RepoRow[];
@@ -36,11 +32,15 @@ interface DashboardShellProps {
 	remoteError: string | null;
 	remoteCacheFetchedAt: number | null;
 	attentionItems: WorkerAttentionItem[];
+	attentionSnoozedCount: number;
+	showSnoozedAttention: boolean;
+	onToggleShowSnoozed: (next: boolean) => void;
 	attentionLoading: boolean;
 	attentionError: string | null;
 	attentionCacheFetchedAt: number | null;
 	onRefreshAttention: () => void;
 	onToggleRedaction: (repoKey: string, redacted: boolean) => Promise<void>;
+	onToggleAutoFetch: (repoKey: string, enabled: boolean) => Promise<void>;
 	sshHost: string;
 	updater: UseUpdaterResult;
 	onPullRemote: () => void;
@@ -51,37 +51,7 @@ interface DashboardShellProps {
 	onWorkerChanged: () => Promise<void>;
 }
 
-export function DashboardShell({
-	localRepos,
-	remoteRepos,
-	compareMachines,
-	activeMachine,
-	onSelectMachine,
-	localSnapshot,
-	localSnapshotLoading,
-	workerConfig,
-	workerConfigured,
-	workerMachines,
-	remoteMachines,
-	remoteSnapshot,
-	remoteLoading,
-	remoteError,
-	remoteCacheFetchedAt,
-	attentionItems,
-	attentionLoading,
-	attentionError,
-	attentionCacheFetchedAt,
-	onRefreshAttention,
-	onToggleRedaction,
-	sshHost,
-	updater,
-	onPullRemote,
-	onLoadAllMachines,
-	onFetchLocalSnapshot,
-	onRescan,
-	onReload,
-	onWorkerChanged,
-}: DashboardShellProps) {
+export function DashboardShell(props: DashboardShellProps) {
 	const [view, setView] = useState<DashboardView>("dashboard");
 	const [selectedRepoId, setSelectedRepoId] = useState<number | null>(null);
 	const [selectedOverrideRepo, setSelectedOverrideRepo] = useState<{
@@ -92,70 +62,89 @@ export function DashboardShell({
 	const [machinesBusy, setMachinesBusy] = useState(false);
 	const [pullBusyLabel, setPullBusyLabel] = useState<string | null>(null);
 
-	const activeRepos = activeMachine === "local" ? localRepos : remoteRepos;
+	const activeRepos = props.activeMachine === "local" ? props.localRepos : props.remoteRepos;
 	const selectedFromList = activeRepos.find((r) => r.id === selectedRepoId) ?? null;
 	const drawerRepo = selectedOverrideRepo?.repo ?? selectedFromList;
 	const localMachineId =
-		workerConfig?.machine_id ?? localSnapshot?.machine.machine_id ?? "colt-shine";
+		props.workerConfig?.machine_id ?? props.localSnapshot?.machine.machine_id ?? "colt-shine";
 	const drawerMachineId =
 		selectedOverrideRepo?.machineId ??
-		(activeMachine === "local"
+		(props.activeMachine === "local"
 			? localMachineId
-			: activeMachine === "all"
+			: props.activeMachine === "all"
 				? undefined
-				: activeMachine);
+				: props.activeMachine);
 
-	const activeRemoteSummary = remoteMachines.find((m) => m.machine_id === activeMachine) ?? null;
-	const canShowAllTab = workerConfigured || Boolean(remoteSnapshot);
+	const activeRemoteSummary =
+		props.remoteMachines.find((m) => m.machine_id === props.activeMachine) ?? null;
+	const canShowAllTab = props.workerConfigured || Boolean(props.remoteSnapshot);
 
 	useEffect(() => {
 		if (!pendingRepoKey) return;
-		if (activeMachine !== "local" && remoteLoading) return;
-		const list = activeMachine === "local" ? localRepos : remoteRepos;
+		if (props.activeMachine !== "local" && props.remoteLoading) return;
+		const list = props.activeMachine === "local" ? props.localRepos : props.remoteRepos;
 		const match = list.find((r) => r.repoKey === pendingRepoKey);
 		if (match) {
 			setSelectedRepoId(match.id);
 			setSelectedOverrideRepo(null);
 			setPendingRepoKey(null);
 		}
-	}, [pendingRepoKey, activeMachine, remoteLoading, localRepos, remoteRepos]);
+	}, [
+		pendingRepoKey,
+		props.activeMachine,
+		props.remoteLoading,
+		props.localRepos,
+		props.remoteRepos,
+	]);
 
 	function handleMachineSwitch(next: MachineTab) {
 		setSelectedRepoId(null);
 		setSelectedOverrideRepo(null);
 		setPendingRepoKey(null);
-		onSelectMachine(next);
+		props.onSelectMachine(next);
 	}
 
-	function handleSelectAttentionItem(item: WorkerAttentionItem) {
-		const targetTab: MachineTab = item.machine_id === localMachineId ? "local" : item.machine_id;
+	function jumpToRepo(machineId: string, repoKey: string) {
+		const targetTab: MachineTab = machineId === localMachineId ? "local" : machineId;
 		setView("dashboard");
 		setSelectedOverrideRepo(null);
 		setSelectedRepoId(null);
-		setPendingRepoKey(item.repo_key.startsWith("machine:") ? null : item.repo_key);
-		onSelectMachine(targetTab);
+		setPendingRepoKey(repoKey.startsWith("machine:") ? null : repoKey);
+		props.onSelectMachine(targetTab);
 	}
 
 	const localLabel =
-		localSnapshot?.machine.display_name || workerConfig?.display_name || "Colt-Shine";
-	const sshLabel = remoteSnapshot?.machine.display_name || sshHost || "Pendragon";
+		props.localSnapshot?.machine.display_name || props.workerConfig?.display_name || "Colt-Shine";
+	const sshLabel = props.remoteSnapshot?.machine.display_name || props.sshHost || "Pendragon";
 	const footerLabel =
-		activeMachine === "all" ? `${compareMachines.length} machines` : `${activeRepos.length} repos`;
+		props.activeMachine === "all"
+			? `${props.compareMachines.length} machines`
+			: `${activeRepos.length} repos`;
 
 	const backgroundActivityLabel = computeBackgroundActivityLabel({
-		updaterStatus: updater.status,
-		localSnapshotLoading,
-		remoteLoading,
-		attentionLoading,
+		updaterStatus: props.updater.status,
+		localSnapshotLoading: props.localSnapshotLoading,
+		remoteLoading: props.remoteLoading,
+		attentionLoading: props.attentionLoading,
 		machinesBusy,
 		pullBusyLabel,
 	});
-	const drawerMachineMeta = compareMachines.find((m) => m.machineId === drawerMachineId);
+	const drawerMachineMeta = props.compareMachines.find((m) => m.machineId === drawerMachineId);
 
 	const pullReviewCount = useMemo(
-		() => buildPullReviewItems(compareMachines, localMachineId).counts.total,
-		[compareMachines, localMachineId],
+		() => buildPullReviewItems(props.compareMachines, localMachineId).counts.total,
+		[props.compareMachines, localMachineId],
 	);
+
+	const openPlansCount = useMemo(() => {
+		let count = 0;
+		for (const repo of props.localRepos) {
+			for (const plan of repo.plans ?? []) {
+				if (!plan.is_handoff && plan.open_tasks > 0) count += 1;
+			}
+		}
+		return count;
+	}, [props.localRepos]);
 
 	return (
 		<div className="flex h-screen">
@@ -163,116 +152,93 @@ export function DashboardShell({
 				view={view}
 				onChangeView={setView}
 				pullReviewCount={pullReviewCount}
-				attentionCount={attentionItems.length}
-				machineCount={workerMachines.length}
-				updateAvailable={updater.status === "available"}
+				openPlansCount={openPlansCount}
+				attentionCount={props.attentionItems.filter((i) => !i.snoozed_until).length}
+				machineCount={props.workerMachines.length}
+				updateAvailable={props.updater.status === "available"}
 				footerLabel={footerLabel}
 			/>
 
 			<main className="flex flex-1 flex-col overflow-hidden">
 				<DashboardHeader
 					view={view}
-					activeMachine={activeMachine}
+					activeMachine={props.activeMachine}
 					onSelectMachine={handleMachineSwitch}
 					localLabel={localLabel}
 					sshLabel={sshLabel}
-					localSnapshot={localSnapshot}
-					localSnapshotLoading={localSnapshotLoading}
-					workerConfigured={workerConfigured}
+					localSnapshot={props.localSnapshot}
+					localSnapshotLoading={props.localSnapshotLoading}
+					workerConfigured={props.workerConfigured}
 					canShowAllTab={canShowAllTab}
 					activeRemoteSummary={activeRemoteSummary}
-					remoteMachines={remoteMachines}
-					remoteSnapshot={remoteSnapshot}
-					remoteLoading={remoteLoading}
-					remoteCacheFetchedAt={remoteCacheFetchedAt}
-					attentionLoading={attentionLoading}
-					onRefreshAttention={onRefreshAttention}
-					onPullRemote={onPullRemote}
-					onRescan={onRescan}
+					remoteMachines={props.remoteMachines}
+					remoteSnapshot={props.remoteSnapshot}
+					remoteLoading={props.remoteLoading}
+					remoteCacheFetchedAt={props.remoteCacheFetchedAt}
+					attentionLoading={props.attentionLoading}
+					onRefreshAttention={props.onRefreshAttention}
+					onPullRemote={props.onPullRemote}
+					onRescan={props.onRescan}
 				/>
 				<ActivityBar active={backgroundActivityLabel !== null} label={backgroundActivityLabel} />
 				<AuthRepairBanner
-					workerConfig={workerConfig}
-					remoteError={remoteError}
-					attentionError={attentionError}
-					onRepaired={onWorkerChanged}
+					workerConfig={props.workerConfig}
+					remoteError={props.remoteError}
+					attentionError={props.attentionError}
+					onRepaired={props.onWorkerChanged}
 				/>
 
 				<div className="flex-1 overflow-hidden p-6">
-					{view === "pull-review" ? (
-						<PullReviewView
-							machines={compareMachines}
-							localMachineId={localMachineId}
-							workerConfigured={workerConfigured}
-							hasRemoteMachines={remoteMachines.length > 0}
-							localSnapshotLoading={localSnapshotLoading}
-							remoteLoading={remoteLoading}
-							onSelectRepo={(repo, machineId) => {
-								setSelectedOverrideRepo({ repo, machineId });
-								setSelectedRepoId(null);
-							}}
-							onLoadAllMachines={onLoadAllMachines}
-							onFetchRecheckAll={async () => {
-								await onFetchLocalSnapshot();
-								if (workerConfigured) await onLoadAllMachines();
-							}}
-							onReload={onReload}
-							onBusyChange={setPullBusyLabel}
-						/>
-					) : view === "radar" ? (
-						<RadarView
-							items={attentionItems}
-							machines={workerMachines}
-							workerConfigured={workerConfigured}
-							loading={attentionLoading}
-							error={attentionError}
-							cacheFetchedAt={attentionCacheFetchedAt}
-							onSelectAttentionItem={handleSelectAttentionItem}
-							onOpenSettings={() => setView("settings")}
-						/>
-					) : view === "machines" ? (
-						<MachinesView
-							machines={workerMachines}
-							localMachineId={localMachineId}
-							workerServerUrl={workerConfig?.server_url ?? null}
-							workerConfigured={workerConfigured}
-							onViewRepos={(machineId) => {
-								const nextTab: MachineTab = machineId === localMachineId ? "local" : machineId;
-								setView("dashboard");
-								handleMachineSwitch(nextTab);
-							}}
-							onOpenSettings={() => setView("settings")}
-							onWorkerChanged={onWorkerChanged}
-							onBusyChange={setMachinesBusy}
-						/>
-					) : view === "dashboard" ? (
-						<DashboardRemoteBody
-							activeMachine={activeMachine}
-							activeRepos={activeRepos}
-							compareMachines={compareMachines}
-							workerConfigured={workerConfigured}
-							remoteSnapshot={remoteSnapshot}
-							remoteLoading={remoteLoading}
-							remoteError={remoteError}
-							remoteCacheFetchedAt={remoteCacheFetchedAt}
-							sshHost={sshHost}
-							onPullRemote={onPullRemote}
-							onSelectRepo={(repo) => {
-								setSelectedOverrideRepo(null);
-								setSelectedRepoId(repo.id);
-							}}
-							onSelectCompareRepo={(repo, machineId) => {
-								setSelectedOverrideRepo({ repo, machineId });
-								setSelectedRepoId(null);
-							}}
-						/>
-					) : (
-						<SettingsPanel
-							updater={updater}
-							onReload={onReload}
-							onWorkerChanged={onWorkerChanged}
-						/>
-					)}
+					<DashboardMainContent
+						view={view}
+						onChangeView={setView}
+						activeMachine={props.activeMachine}
+						activeRepos={activeRepos}
+						compareMachines={props.compareMachines}
+						localMachineId={localMachineId}
+						localSnapshot={props.localSnapshot}
+						localSnapshotLoading={props.localSnapshotLoading}
+						workerConfig={props.workerConfig}
+						workerConfigured={props.workerConfigured}
+						workerMachines={props.workerMachines}
+						remoteMachines={props.remoteMachines}
+						remoteSnapshot={props.remoteSnapshot}
+						remoteLoading={props.remoteLoading}
+						remoteError={props.remoteError}
+						remoteCacheFetchedAt={props.remoteCacheFetchedAt}
+						attentionItems={props.attentionItems}
+						attentionSnoozedCount={props.attentionSnoozedCount}
+						showSnoozedAttention={props.showSnoozedAttention}
+						onToggleShowSnoozed={props.onToggleShowSnoozed}
+						onRefreshAttention={props.onRefreshAttention}
+						attentionLoading={props.attentionLoading}
+						attentionError={props.attentionError}
+						attentionCacheFetchedAt={props.attentionCacheFetchedAt}
+						sshHost={props.sshHost}
+						updater={props.updater}
+						onPullRemote={props.onPullRemote}
+						onLoadAllMachines={props.onLoadAllMachines}
+						onFetchLocalSnapshot={props.onFetchLocalSnapshot}
+						onReload={props.onReload}
+						onWorkerChanged={props.onWorkerChanged}
+						onSelectLocalOrRemoteRepo={(repo) => {
+							setSelectedOverrideRepo(null);
+							setSelectedRepoId(repo.id);
+						}}
+						onSelectOverrideRepo={(repo, machineId) => {
+							setSelectedOverrideRepo({ repo, machineId });
+							setSelectedRepoId(null);
+						}}
+						onSelectAttentionItem={(item) => jumpToRepo(item.machine_id, item.repo_key)}
+						onSelectPlanRepo={jumpToRepo}
+						onSwitchMachineFromMachines={(machineId) => {
+							const nextTab: MachineTab = machineId === localMachineId ? "local" : machineId;
+							setView("dashboard");
+							handleMachineSwitch(nextTab);
+						}}
+						onMachinesBusyChange={setMachinesBusy}
+						onPullBusyChange={setPullBusyLabel}
+					/>
 				</div>
 			</main>
 
@@ -281,15 +247,17 @@ export function DashboardShell({
 				machineId={drawerMachineId}
 				machineName={drawerMachineMeta?.displayName}
 				machineOs={drawerMachineMeta?.os}
-				workerConfigured={workerConfigured}
-				globalRedactSubjects={workerConfig?.redact_subjects ?? false}
-				redactedRepos={workerConfig?.redacted_repos ?? EMPTY_REDACTED_REPOS}
-				onToggleRedaction={onToggleRedaction}
+				workerConfigured={props.workerConfigured}
+				globalRedactSubjects={props.workerConfig?.redact_subjects ?? false}
+				redactedRepos={props.workerConfig?.redacted_repos ?? EMPTY_STRING_LIST}
+				autoFetchRepos={props.workerConfig?.auto_fetch_repos ?? EMPTY_STRING_LIST}
+				onToggleRedaction={props.onToggleRedaction}
+				onToggleAutoFetch={props.onToggleAutoFetch}
 				onClose={() => {
 					setSelectedRepoId(null);
 					setSelectedOverrideRepo(null);
 				}}
-				onReload={drawerRepo?.isRemote ? onLoadAllMachines : onReload}
+				onReload={drawerRepo?.isRemote ? props.onLoadAllMachines : props.onReload}
 				onPullBusyChange={setPullBusyLabel}
 			/>
 		</div>

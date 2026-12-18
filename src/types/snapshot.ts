@@ -30,6 +30,8 @@ export interface WorktreeState {
 	status_skipped: boolean;
 	last_commit_at: number | null;
 	merged_into_default: boolean | null;
+	ahead_of_default?: number | null;
+	agent_kind?: string | null;
 }
 
 export interface StashEntry {
@@ -38,6 +40,21 @@ export interface StashEntry {
 	created_at: number;
 	subject: string | null;
 	branch: string | null;
+	sha?: string | null;
+	files_changed?: number | null;
+	insertions?: number | null;
+	deletions?: number | null;
+	files?: string[];
+}
+
+export interface PlanEntry {
+	path: string;
+	title: string | null;
+	open_tasks: number;
+	done_tasks: number;
+	modified_at: number;
+	committed: boolean;
+	is_handoff: boolean;
 }
 
 export interface BranchState {
@@ -71,6 +88,7 @@ export interface RepoState {
 	worktrees: WorktreeState[];
 	stashes: StashEntry[];
 	branches: BranchState[];
+	plans?: PlanEntry[];
 	pull_safety?: PullSafetyReport | null;
 	error: string | null;
 }
@@ -303,6 +321,7 @@ export function repoStateToRepoRow(repo: RepoState, index: number): RepoRow {
 		worktrees: repo.worktrees,
 		stashes: repo.stashes,
 		branches: repo.branches,
+		plans: repo.plans ?? [],
 		pullSafety: repo.pull_safety ?? null,
 		probeError: repo.error,
 		isRemote: true,
@@ -334,6 +353,7 @@ export function enrichLocalRepoRow(row: RepoRow, state: RepoState | undefined): 
 		worktrees: state.worktrees,
 		stashes: state.stashes,
 		branches: state.branches,
+		plans: state.plans ?? [],
 		pullSafety: state.pull_safety ?? null,
 		probeError: state.error,
 		isRemote: false,

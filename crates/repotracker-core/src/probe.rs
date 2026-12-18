@@ -6,8 +6,9 @@ use tokio::task::JoinSet;
 
 use crate::probe_parse::{
     parse_for_each_ref_basic, parse_for_each_ref_with_ab, parse_last_commit, parse_space_pair,
-    parse_stash_list, parse_status_v2_z,
+    parse_stash_list, parse_stash_numstat, parse_status_v2_z,
 };
+use crate::probe_plans::probe_plans;
 use crate::probe_worktree::probe_worktrees;
 use crate::process::{run_git, run_git_bytes, GitCommandOptions};
 use crate::pull_safety::analyze_pull_safety;
@@ -15,10 +16,14 @@ use crate::remote::build_repo_key;
 use crate::schema::{BranchState, CommitInfo, RepoState, StashEntry, WorkingTree};
 
 const MAX_DIRTY_MTIME_CHECKS: usize = 200;
+const MAX_STASH_STAT_PROBES: usize = 20;
+const MAX_STASH_FILES_PREVIEW: usize = 15;
 
 #[derive(Debug, Clone)]
 pub struct ProbeOptions {
     pub fetch: bool,
+    pub auto_fetch_repos: Vec<String>,
+    pub auto_fetch_interval_secs: u64,
     pub redact_subjects: bool,
     pub redacted_repos: Vec<String>,
     pub allow_safe_directory: bool,
@@ -33,6 +38,8 @@ impl Default for ProbeOptions {
     fn default() -> Self {
         Self {
             fetch: false,
+            auto_fetch_repos: Vec::new(),
+            auto_fetch_interval_secs: 24 * 3600,
             redact_subjects: false,
             redacted_repos: Vec::new(),
             allow_safe_directory: false,
@@ -70,7 +77,17 @@ pub async fn probe_repo(repo_path: &Path, machine_id: &str, opts: &ProbeOptions)
                 && (trimmed.eq_ignore_ascii_case(&repo_key) || trimmed.eq_ignore_ascii_case(&name))
         });
 
-    if opts.fetch {
+    let should_auto_fetch = !opts.fetch
+        && remote_url.is_some()
+        && opts.auto_fetch_interval_secs > 0
+        && opts.auto_fetch_repos.iter().any(|entry| {
+            let trimmed = entry.trim();
+            !trimmed.is_empty()
+                && (trimmed.eq_ignore_ascii_case(&repo_key) || trimmed.eq_ignore_ascii_case(&name))
+        })
+        && is_auto_fetch_due(repo_path, opts.auto_fetch_interval_secs).await;
+
+    if opts.fetch || should_auto_fetch {
         let fetch_opts = GitCommandOptions {
             timeout: Duration::from_secs(30),
             allow_safe_directory: opts.allow_safe_directory,
@@ -128,6 +145,7 @@ pub async fn probe_repo(repo_path: &Path, machine_id: &str, opts: &ProbeOptions)
 
     let worktrees =
         probe_worktrees(repo_path, &working_tree, &branches, opts, &git_opts).await;
+    let plans = probe_plans(repo_path, should_redact, &git_opts).await;
     let pull_safety = analyze_pull_safety(
         repo_path,
         &status,
@@ -160,6 +178,7 @@ pub async fn probe_repo(repo_path: &Path, machine_id: &str, opts: &ProbeOptions)
         worktrees,
         stashes,
         branches,
+        plans,
         pull_safety: Some(pull_safety),
         error: None,
     }
@@ -191,6 +210,7 @@ fn error_repo_state(
         worktrees: Vec::new(),
         stashes: Vec::new(),
         branches: Vec::new(),
+        plans: Vec::new(),
         pull_safety: None,
         error: Some(err),
     }
@@ -297,21 +317,65 @@ async fn read_fetch_head_mtime(repo_path: &Path) -> Option<i64> {
     Some(dur.as_secs() as i64)
 }
 
+async fn is_auto_fetch_due(repo_path: &Path, interval_secs: u64) -> bool {
+    let now_secs = std::time::SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    match read_fetch_head_mtime(repo_path).await {
+        Some(last_ts) if last_ts > 0 => now_secs.saturating_sub(last_ts) as u64 >= interval_secs,
+        _ => true,
+    }
+}
+
 pub(crate) async fn probe_stashes(
     repo_path: &Path,
     redact_subjects: bool,
     opts: &GitCommandOptions,
 ) -> Vec<StashEntry> {
-    match run_git_bytes(
+    let mut entries = match run_git_bytes(
         repo_path,
-        &["stash", "list", "--format=%gd%x00%ct%x00%s"],
+        &["stash", "list", "--format=%gd%x00%ct%x00%H%x00%s"],
         opts,
     )
     .await
     {
         Ok(bytes) => parse_stash_list(&bytes, redact_subjects),
-        Err(_) => Vec::new(),
+        Err(_) => return Vec::new(),
+    };
+
+    for entry in entries.iter_mut().take(MAX_STASH_STAT_PROBES) {
+        let numstat = match run_git(
+            repo_path,
+            &["stash", "show", "--numstat", "--include-untracked", &entry.ref_name],
+            opts,
+        )
+        .await
+        {
+            Ok(out) => Some(out),
+            Err(_) => run_git(repo_path, &["stash", "show", "--numstat", &entry.ref_name], opts)
+                .await
+                .ok(),
+        };
+        if let Some(raw) = numstat {
+            let (files_changed, insertions, deletions, files) =
+                parse_stash_numstat(&raw, MAX_STASH_FILES_PREVIEW);
+            entry.files_changed = Some(files_changed);
+            entry.insertions = Some(insertions);
+            entry.deletions = Some(deletions);
+            entry.files = if redact_subjects { Vec::new() } else { files };
+        }
     }
+
+    entries
+}
+
+pub(crate) async fn probe_branches_for_cleanup(
+    repo_path: &Path,
+    default_branch: &str,
+    opts: &GitCommandOptions,
+) -> Vec<BranchState> {
+    probe_branches(repo_path, default_branch, false, opts).await
 }
 
 async fn resolve_comparison_base(

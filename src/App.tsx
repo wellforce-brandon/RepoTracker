@@ -46,11 +46,15 @@ export function App() {
 		pullRemote,
 		loadRemoteForMachine,
 		attentionItems,
+		attentionSnoozedCount,
+		showSnoozedAttention,
+		onToggleShowSnoozed,
 		attentionLoading,
 		attentionError,
 		attentionCacheFetchedAt,
 		refreshAttention,
 		toggleRepoRedaction,
+		toggleRepoAutoFetch,
 	} = useMachineSnapshots();
 
 	const [initError, setInitError] = useState<string | null>(null);
@@ -256,6 +260,9 @@ export function App() {
 					remoteError={remoteError}
 					remoteCacheFetchedAt={remoteCacheFetchedAt}
 					attentionItems={attentionItems}
+					attentionSnoozedCount={attentionSnoozedCount}
+					showSnoozedAttention={showSnoozedAttention}
+					onToggleShowSnoozed={onToggleShowSnoozed}
 					attentionLoading={attentionLoading}
 					attentionError={attentionError}
 					attentionCacheFetchedAt={attentionCacheFetchedAt}
@@ -263,6 +270,7 @@ export function App() {
 						void refreshAttention();
 					}}
 					onToggleRedaction={toggleRepoRedaction}
+					onToggleAutoFetch={toggleRepoAutoFetch}
 					sshHost={sshHost}
 					updater={updater}
 					onPullRemote={() => {

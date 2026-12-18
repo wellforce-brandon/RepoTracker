@@ -251,6 +251,8 @@ fn config_never_serializes_token_and_outbox_orders_oldest_first() {
         redacted_repos: vec!["github.com/org/secret".to_string()],
         handoff_dir: "tasks/handoffs".to_string(),
         allow_remote_actions: false,
+        auto_fetch_repos: Vec::new(),
+        auto_fetch_interval_hours: 24,
     };
     save_config_to(&cfg_path, &cfg).unwrap();
     let raw = fs::read_to_string(&cfg_path).unwrap();

@@ -12,6 +12,12 @@ fn default_handoff_dir() -> String {
     DEFAULT_HANDOFF_DIR.to_string()
 }
 
+pub const DEFAULT_AUTO_FETCH_INTERVAL_HOURS: u32 = 24;
+
+fn default_auto_fetch_interval_hours() -> u32 {
+    DEFAULT_AUTO_FETCH_INTERVAL_HOURS
+}
+
 #[derive(Debug, Error)]
 pub enum ConfigError {
     #[error("could not determine platform config directory")]
@@ -41,6 +47,10 @@ pub struct AppScannerConfig {
     pub handoff_dir: String,
     #[serde(default)]
     pub allow_remote_actions: bool,
+    #[serde(default)]
+    pub auto_fetch_repos: Vec<String>,
+    #[serde(default = "default_auto_fetch_interval_hours")]
+    pub auto_fetch_interval_hours: u32,
 }
 
 impl Default for AppScannerConfig {
@@ -65,6 +75,8 @@ impl Default for AppScannerConfig {
             redacted_repos: Vec::new(),
             handoff_dir: default_handoff_dir(),
             allow_remote_actions: false,
+            auto_fetch_repos: Vec::new(),
+            auto_fetch_interval_hours: DEFAULT_AUTO_FETCH_INTERVAL_HOURS,
         }
     }
 }

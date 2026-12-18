@@ -243,7 +243,7 @@ export async function redeemPairingCode(
 	const appVersion =
 		input.app_version && input.app_version.trim().length > 0
 			? input.app_version.trim().slice(0, 32)
-			: "1.15.0";
+			: "1.16.0";
 
 	const nowSecs = Math.floor(Date.now() / 1000);
 	const defaultInterval = Math.max(60, toInt(env.DEFAULT_SCAN_INTERVAL_SECS, 1800));

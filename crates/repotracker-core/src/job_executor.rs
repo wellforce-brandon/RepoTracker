@@ -52,6 +52,8 @@ fn build_scan_request(cfg: &AppScannerConfig, fetch: bool) -> ScanRequest {
         display_name: cfg.display_name.clone(),
         probe: ProbeOptions {
             fetch,
+            auto_fetch_repos: cfg.auto_fetch_repos.clone(),
+            auto_fetch_interval_secs: u64::from(cfg.auto_fetch_interval_hours.max(1)) * 3600,
             redact_subjects: cfg.redact_subjects,
             redacted_repos: cfg.redacted_repos.clone(),
             allow_safe_directory: false,

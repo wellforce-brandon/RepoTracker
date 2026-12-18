@@ -170,6 +170,8 @@ async fn executor_refuses_when_disabled_and_fast_forwards_only_safe_repos() {
         redacted_repos: vec![],
         handoff_dir: "tasks/handoffs".to_string(),
         allow_remote_actions: false,
+        auto_fetch_repos: Vec::new(),
+        auto_fetch_interval_hours: 24,
     };
 
     let refused = execute_claimed_job_with_outbox(

@@ -270,10 +270,18 @@ pub fn parse_stash_list(bytes: &[u8], redact_subjects: bool) -> Vec<StashEntry> 
         if clean.is_empty() {
             continue;
         }
-        let mut parts = clean.splitn(3, '\0');
-        let ref_name = parts.next().unwrap_or("").trim();
-        let ts_raw = parts.next().unwrap_or("0").trim();
-        let subj_raw = parts.next().unwrap_or("").trim();
+        let parts: Vec<&str> = clean.splitn(4, '\0').collect();
+        let ref_name = parts.first().copied().unwrap_or("").trim();
+        let ts_raw = parts.get(1).copied().unwrap_or("0").trim();
+        let (sha, subj_raw) = if parts.len() >= 4 {
+            let s = parts[2].trim();
+            (
+                if s.is_empty() { None } else { Some(s.to_string()) },
+                parts[3].trim(),
+            )
+        } else {
+            (None, parts.get(2).copied().unwrap_or("").trim())
+        };
 
         let index = parse_stash_index(ref_name).unwrap_or(entries.len() as u32);
         let created_at = ts_raw.parse::<i64>().unwrap_or(0);
@@ -290,10 +298,55 @@ pub fn parse_stash_list(bytes: &[u8], redact_subjects: bool) -> Vec<StashEntry> 
             created_at,
             subject,
             branch,
+            sha,
+            files_changed: None,
+            insertions: None,
+            deletions: None,
+            files: Vec::new(),
         });
     }
 
     entries
+}
+
+pub fn parse_stash_numstat(output: &str, max_files: usize) -> (u32, u32, u32, Vec<String>) {
+    let mut files_changed = 0u32;
+    let mut insertions = 0u32;
+    let mut deletions = 0u32;
+    let mut files = Vec::new();
+
+    for raw in output.lines() {
+        let line = raw.trim_end_matches('\r');
+        if line.is_empty() {
+            continue;
+        }
+        let mut parts = line.splitn(3, '\t');
+        let Some(ins_raw) = parts.next() else {
+            continue;
+        };
+        let Some(del_raw) = parts.next() else {
+            continue;
+        };
+        let Some(path_raw) = parts.next() else {
+            continue;
+        };
+        let path = path_raw.trim();
+        if path.is_empty() {
+            continue;
+        }
+        files_changed = files_changed.saturating_add(1);
+        if let Ok(n) = ins_raw.trim().parse::<u32>() {
+            insertions = insertions.saturating_add(n);
+        }
+        if let Ok(n) = del_raw.trim().parse::<u32>() {
+            deletions = deletions.saturating_add(n);
+        }
+        if files.len() < max_files {
+            files.push(path.replace('\\', "/"));
+        }
+    }
+
+    (files_changed, insertions, deletions, files)
 }
 
 fn parse_stash_index(ref_name: &str) -> Option<u32> {

@@ -14,6 +14,41 @@ import type { Env, RepoState } from "./types";
 const MAX_INLINE_ITEMS = 25;
 const DAY_SECS = 86400;
 
+function detectWorktreeAgentKind(branch: string | null, wtPath: string): string | null {
+	if (branch) {
+		const lower = branch.trim().toLowerCase();
+		if (lower.startsWith("claude/") || lower.startsWith("claude-")) return "claude";
+		if (lower.startsWith("codex/") || lower.startsWith("codex-")) return "codex";
+		if (lower.startsWith("agent/") || lower.startsWith("agent-")) return "agent";
+	}
+	const norm = wtPath.replace(/\\/g, "/").toLowerCase();
+	if (norm.includes("/.claude/worktrees/") || norm.includes("/claude-")) return "claude";
+	if (norm.includes("/.codex/") || norm.includes("/codex-")) return "codex";
+	if (norm.includes("/agent-")) return "agent";
+	return null;
+}
+
+function classifyWorktreeBucket(wt: {
+	is_main: boolean;
+	locked: boolean;
+	prunable: boolean;
+	staged: number;
+	unstaged: number;
+	untracked: number;
+	conflicted: number;
+	status_skipped: boolean;
+	merged_into_default: boolean | null;
+	ahead_of_default?: number | null;
+}): "main" | "dirty" | "safe_to_remove" | "unique_commits" | "other" {
+	if (wt.is_main) return "main";
+	if (wt.staged + wt.unstaged + wt.untracked + wt.conflicted > 0) return "dirty";
+	if (wt.prunable || (wt.merged_into_default === true && !wt.locked && !wt.status_skipped)) {
+		return "safe_to_remove";
+	}
+	if ((wt.ahead_of_default ?? 0) > 0 || wt.merged_into_default === false) return "unique_commits";
+	return "other";
+}
+
 export async function queryRepoDetail(env: Env, repoKey: string, machine?: string) {
 	const rows = machine
 		? await env.DB.prepare(
@@ -92,6 +127,8 @@ export async function queryWorktrees(
 		idle?: boolean;
 		prunable?: boolean;
 		merged?: boolean;
+		bucket?: string;
+		agent_only?: boolean;
 		pinned_only?: boolean;
 		limit?: number;
 		cursor?: string;
@@ -123,6 +160,7 @@ export async function queryWorktrees(
 		.all<{ machine_id: string; repo_key: string; state_json: string }>();
 
 	const matched: Array<Record<string, unknown>> = [];
+	const summary = { main: 0, safe_to_remove: 0, unique_commits: 0, dirty: 0, other: 0 };
 	for (const row of rows.results) {
 		if (filters.pinned_only === true && !isPinnedRepoKey(pinnedSet, row.repo_key)) continue;
 		const state = parseRepoStateJson(row.state_json);
@@ -134,10 +172,16 @@ export async function queryWorktrees(
 				(wt.prunable ||
 					wt.merged_into_default === true ||
 					(wt.last_commit_at !== null && ageSecs >= idleCutoff));
+			const bucket = classifyWorktreeBucket(wt);
+			const agentKind =
+				wt.agent_kind ?? (wt.is_main ? null : detectWorktreeAgentKind(wt.branch, wt.path));
 			if (filters.idle === true && !isIdle) continue;
 			if (filters.prunable === true && !wt.prunable) continue;
 			if (filters.merged === true && wt.merged_into_default !== true) continue;
+			if (filters.bucket && bucket !== filters.bucket) continue;
+			if (filters.agent_only === true && !agentKind) continue;
 
+			summary[bucket] += 1;
 			matched.push({
 				machine_id: row.machine_id,
 				repo_key: row.repo_key,
@@ -147,6 +191,9 @@ export async function queryWorktrees(
 				locked: wt.locked,
 				prunable: wt.prunable,
 				merged_into_default: wt.merged_into_default,
+				ahead_of_default: wt.ahead_of_default ?? null,
+				agent_kind: agentKind,
+				bucket,
 				dirty: wt.staged + wt.unstaged + wt.untracked + wt.conflicted,
 				status_skipped: wt.status_skipped,
 				last_commit_at: wt.last_commit_at,
@@ -159,6 +206,7 @@ export async function queryWorktrees(
 	const hasMore = offset + limit < matched.length;
 	return {
 		worktrees: slice,
+		summary,
 		total: matched.length,
 		next_cursor: hasMore ? encodeOffsetCursor(offset + limit) : null,
 	};
@@ -212,6 +260,11 @@ export async function queryStashes(
 				ref_name: stash.ref_name,
 				branch: stash.branch,
 				subject: stash.subject,
+				sha: stash.sha ?? null,
+				files_changed: stash.files_changed ?? null,
+				insertions: stash.insertions ?? null,
+				deletions: stash.deletions ?? null,
+				files: stash.files ?? [],
 				created_at: stash.created_at,
 				age_secs: ageSecs,
 				age_days: Math.floor(ageSecs / DAY_SECS),

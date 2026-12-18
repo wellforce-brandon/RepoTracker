@@ -1,4 +1,5 @@
 import {
+	IconChecklist,
 	IconGitBranch,
 	IconRadar,
 	IconServer,
@@ -12,6 +13,7 @@ interface DashboardSidebarProps {
 	view: DashboardView;
 	onChangeView: (view: DashboardView) => void;
 	pullReviewCount: number;
+	openPlansCount: number;
 	attentionCount: number;
 	machineCount: number;
 	updateAvailable: boolean;
@@ -22,6 +24,7 @@ export function DashboardSidebar({
 	view,
 	onChangeView,
 	pullReviewCount,
+	openPlansCount,
 	attentionCount,
 	machineCount,
 	updateAvailable,
@@ -65,6 +68,26 @@ export function DashboardSidebar({
 					{pullReviewCount > 0 && (
 						<span className="rounded-full bg-warning/20 px-1.5 py-0.5 font-mono text-[10px] text-warning">
 							{pullReviewCount}
+						</span>
+					)}
+				</button>
+				<button
+					type="button"
+					onClick={() => onChangeView("plans")}
+					className={cn(
+						"flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm transition-colors",
+						view === "plans"
+							? "bg-primary/10 font-medium text-primary"
+							: "text-muted-foreground hover:bg-muted hover:text-foreground",
+					)}
+				>
+					<span className="flex items-center gap-2">
+						<IconChecklist size={16} />
+						Plans
+					</span>
+					{openPlansCount > 0 && (
+						<span className="rounded-full bg-primary/20 px-1.5 py-0.5 font-mono text-[10px] text-primary">
+							{openPlansCount}
 						</span>
 					)}
 				</button>
