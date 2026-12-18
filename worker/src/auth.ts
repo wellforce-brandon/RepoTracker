@@ -1,3 +1,4 @@
+import { toInt } from "./db";
 import type { Env } from "./types";
 
 export async function sha256Hex(input: string): Promise<string> {
@@ -76,7 +77,82 @@ export async function authenticateMachine(
 			}
 		}
 	}
-	return matchedMachineId ? { machineId: matchedMachineId } : null;
+	if (matchedMachineId) {
+		return { machineId: matchedMachineId };
+	}
+
+	try {
+		const row = await env.DB.prepare(
+			"SELECT machine_id FROM machine_tokens WHERE token_hash = ?1 AND revoked_at IS NULL LIMIT 1",
+		)
+			.bind(candidateHash)
+			.first<{ machine_id: unknown }>();
+		if (row && typeof row.machine_id === "string" && row.machine_id.trim().length > 0) {
+			const nowSecs = Math.floor(Date.now() / 1000);
+			try {
+				await env.DB.prepare(
+					"UPDATE machine_tokens SET last_used_at = CAST(?1 AS INTEGER) WHERE token_hash = ?2",
+				)
+					.bind(nowSecs, candidateHash)
+					.run();
+			} catch {
+				// Best-effort tracking; never fail authentication on last_used_at write error
+			}
+			return { machineId: row.machine_id.trim() };
+		}
+	} catch {
+		return null;
+	}
+
+	return null;
+}
+
+export type MachineAuthSource = "d1" | "env_secret" | "both" | "none";
+
+export interface MachineAuthSummary {
+	auth_source: MachineAuthSource;
+	active_token_count: number;
+}
+
+export async function listMachineAuthSummary(env: Env): Promise<Map<string, MachineAuthSummary>> {
+	const staticTokens = parseMachineTokens(env.MACHINE_TOKENS_JSON);
+	const d1Counts = new Map<string, number>();
+
+	try {
+		const rows = await env.DB.prepare(
+			`SELECT machine_id, COUNT(*) AS cnt
+       FROM machine_tokens
+       WHERE revoked_at IS NULL
+       GROUP BY machine_id`,
+		).all<{ machine_id: string; cnt: unknown }>();
+		for (const row of rows.results) {
+			if (typeof row.machine_id === "string" && row.machine_id.trim().length > 0) {
+				d1Counts.set(row.machine_id.trim(), toInt(row.cnt));
+			}
+		}
+	} catch {
+		// Migration 0002 may not be applied yet; fall back cleanly to static secret counts
+	}
+
+	const summary = new Map<string, MachineAuthSummary>();
+	const machineIds = new Set<string>([...staticTokens.keys(), ...d1Counts.keys()]);
+	for (const machineId of machineIds) {
+		const envCount = staticTokens.get(machineId)?.length ?? 0;
+		const d1Count = d1Counts.get(machineId) ?? 0;
+		const auth_source: MachineAuthSource =
+			envCount > 0 && d1Count > 0
+				? "both"
+				: d1Count > 0
+					? "d1"
+					: envCount > 0
+						? "env_secret"
+						: "none";
+		summary.set(machineId, {
+			auth_source,
+			active_token_count: envCount + d1Count,
+		});
+	}
+	return summary;
 }
 
 export async function authenticateMcp(req: Request, env: Env): Promise<boolean> {

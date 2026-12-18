@@ -1,4 +1,3 @@
-import { IconAlertTriangle, IconServer, IconTerminal2 } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 import { SettingsPanel } from "@/components/settings/SettingsPanel";
 import type { MachineTab } from "@/hooks/useMachineSnapshots";
@@ -8,12 +7,12 @@ import type { MachineReposInput } from "@/types/compare";
 import type { Snapshot } from "@/types/snapshot";
 import type { WorkerAttentionItem, WorkerConfig, WorkerMachineSummary } from "@/types/worker";
 import { ActivityBar } from "./ActivityBar";
-import { CompareView } from "./CompareView";
 import { DashboardHeader, type DashboardView } from "./DashboardHeader";
+import { DashboardRemoteBody } from "./DashboardRemoteBody";
 import { DashboardSidebar } from "./DashboardSidebar";
+import { MachinesView } from "./MachinesView";
 import { RadarView } from "./RadarView";
 import { RepoDetailDrawer } from "./RepoDetailDrawer";
-import { RepoTable } from "./RepoTable";
 
 const EMPTY_REDACTED_REPOS: string[] = [];
 
@@ -83,6 +82,7 @@ export function DashboardShell({
 		machineId?: string;
 	} | null>(null);
 	const [pendingRepoKey, setPendingRepoKey] = useState<string | null>(null);
+	const [machinesBusy, setMachinesBusy] = useState(false);
 
 	const activeRepos = activeMachine === "local" ? localRepos : remoteRepos;
 	const selectedFromList = activeRepos.find((r) => r.id === selectedRepoId) ?? null;
@@ -150,7 +150,9 @@ export function DashboardShell({
 						? "Syncing remote machine..."
 						: attentionLoading
 							? "Refreshing Radar..."
-							: null;
+							: machinesBusy
+								? "Updating connected machines..."
+								: null;
 
 	return (
 		<div className="flex h-screen">
@@ -158,6 +160,7 @@ export function DashboardShell({
 				view={view}
 				onChangeView={setView}
 				attentionCount={attentionItems.length}
+				machineCount={workerMachines.length}
 				updateAvailable={updater.status === "available"}
 				footerLabel={footerLabel}
 			/>
@@ -197,63 +200,42 @@ export function DashboardShell({
 							onSelectAttentionItem={handleSelectAttentionItem}
 							onOpenSettings={() => setView("settings")}
 						/>
+					) : view === "machines" ? (
+						<MachinesView
+							machines={workerMachines}
+							localMachineId={localMachineId}
+							workerServerUrl={workerConfig?.server_url ?? null}
+							workerConfigured={workerConfigured}
+							onViewRepos={(machineId) => {
+								const nextTab: MachineTab = machineId === localMachineId ? "local" : machineId;
+								setView("dashboard");
+								handleMachineSwitch(nextTab);
+							}}
+							onOpenSettings={() => setView("settings")}
+							onWorkerChanged={onWorkerChanged}
+							onBusyChange={setMachinesBusy}
+						/>
 					) : view === "dashboard" ? (
-						activeMachine === "all" ? (
-							<CompareView
-								machines={compareMachines}
-								loading={remoteLoading}
-								onSelectRepo={(repo, machineId) => {
-									setSelectedOverrideRepo({ repo, machineId });
-									setSelectedRepoId(null);
-								}}
-							/>
-						) : activeMachine !== "local" && remoteError && remoteCacheFetchedAt === null ? (
-							<div className="flex flex-col gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm">
-								<div className="flex items-center gap-2 font-medium text-destructive">
-									<IconAlertTriangle size={18} />
-									Failed to load remote data for {activeMachine}
-								</div>
-								<pre className="whitespace-pre-wrap font-mono text-xs text-muted-foreground">
-									{remoteError}
-								</pre>
-								<div>
-									<button
-										type="button"
-										onClick={onPullRemote}
-										className="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
-									>
-										Retry
-									</button>
-								</div>
-							</div>
-						) : !workerConfigured && activeMachine === "pendragon" && !remoteSnapshot ? (
-							<div className="flex h-full flex-col items-center justify-center gap-3 text-center">
-								<IconServer size={32} className="text-muted-foreground" />
-								<p className="text-sm text-muted-foreground">
-									{remoteLoading
-										? `Running repotracker scan on ${sshHost} via SSH...`
-										: `No snapshot loaded for ${sshHost} yet.`}
-								</p>
-								{!remoteLoading && (
-									<button
-										type="button"
-										onClick={onPullRemote}
-										className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-									>
-										<IconTerminal2 size={16} />
-										Pull via SSH
-									</button>
-								)}
-							</div>
-						) : (
-							<RepoTable
-								repos={activeRepos}
-								onRowClick={(repo) => {
-									setSelectedOverrideRepo(null);
-									setSelectedRepoId(repo.id);
-								}}
-							/>
-						)
+						<DashboardRemoteBody
+							activeMachine={activeMachine}
+							activeRepos={activeRepos}
+							compareMachines={compareMachines}
+							workerConfigured={workerConfigured}
+							remoteSnapshot={remoteSnapshot}
+							remoteLoading={remoteLoading}
+							remoteError={remoteError}
+							remoteCacheFetchedAt={remoteCacheFetchedAt}
+							sshHost={sshHost}
+							onPullRemote={onPullRemote}
+							onSelectRepo={(repo) => {
+								setSelectedOverrideRepo(null);
+								setSelectedRepoId(repo.id);
+							}}
+							onSelectCompareRepo={(repo, machineId) => {
+								setSelectedOverrideRepo({ repo, machineId });
+								setSelectedRepoId(null);
+							}}
+						/>
 					) : (
 						<SettingsPanel
 							updater={updater}

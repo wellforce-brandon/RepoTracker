@@ -33,6 +33,13 @@ pub fn run() {
             commands::worker::worker_fetch_repos,
             commands::worker::worker_fetch_attention,
             commands::worker::worker_fetch_history,
+            commands::worker_admin::worker_create_pairing_code,
+            commands::worker_admin::worker_list_pairing_codes,
+            commands::worker_admin::worker_revoke_pairing_code,
+            commands::worker_admin::worker_redeem_pairing_code,
+            commands::worker_admin::worker_update_machine,
+            commands::worker_admin::worker_revoke_machine_tokens,
+            commands::worker_admin::worker_remove_machine,
             commands::github::fetch_github_repos,
             commands::github::check_gh_status,
         ])

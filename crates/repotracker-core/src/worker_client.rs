@@ -20,6 +20,10 @@ pub struct WorkerMachineSummary {
     pub scan_interval_secs: i64,
     pub age_secs: i64,
     pub stale: bool,
+    #[serde(default)]
+    pub auth_source: Option<String>,
+    #[serde(default)]
+    pub active_token_count: i64,
     pub repo_count: i64,
     pub error_count: i64,
     pub dirty_count: i64,
@@ -319,7 +323,7 @@ pub async fn fetch_repos(
     })
 }
 
-fn percent_encode(input: &str) -> String {
+pub(crate) fn percent_encode(input: &str) -> String {
     const HEX: &[u8; 16] = b"0123456789ABCDEF";
     let mut out = String::with_capacity(input.len());
     for &b in input.as_bytes() {

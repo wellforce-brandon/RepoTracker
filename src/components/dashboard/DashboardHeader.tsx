@@ -12,7 +12,7 @@ import { cn } from "@/lib/cn";
 import type { Snapshot } from "@/types/snapshot";
 import { formatCacheAge, type WorkerMachineSummary } from "@/types/worker";
 
-export type DashboardView = "dashboard" | "radar" | "settings";
+export type DashboardView = "dashboard" | "radar" | "machines" | "settings";
 
 interface DashboardHeaderProps {
 	view: DashboardView;
@@ -63,7 +63,14 @@ export function DashboardHeader({
 	onPullRemote,
 	onRescan,
 }: DashboardHeaderProps) {
-	const title = view === "dashboard" ? "Repositories" : view === "radar" ? "Radar" : "Settings";
+	const title =
+		view === "dashboard"
+			? "Repositories"
+			: view === "radar"
+				? "Radar"
+				: view === "machines"
+					? "Machines"
+					: "Settings";
 
 	return (
 		<header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-6 py-4">

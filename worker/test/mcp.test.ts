@@ -237,7 +237,7 @@ describe("MCP remote endpoint", () => {
 		expect(initRes.status).toBe(200);
 		expect(initRes.headers.get("content-type")).toContain("application/json");
 		const initBody = (await initRes.json()) as { result: { serverInfo: { version: string } } };
-		expect(initBody.result.serverInfo.version).toBe("1.8.1");
+		expect(initBody.result.serverInfo.version).toBe("1.9.0");
 
 		const listRes = await mcpPost(
 			app,
@@ -249,21 +249,56 @@ describe("MCP remote endpoint", () => {
 		const listBody = (await listRes.json()) as {
 			result: { tools: Array<{ name: string; annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean } }> };
 		};
-		for (const t of listBody.result.tools) {
-			expect(t.annotations?.readOnlyHint).toBe(true);
-			expect(t.annotations?.destructiveHint).toBe(false);
-		}
-		expect(listBody.result.tools.map((t) => t.name).sort()).toEqual([
+		const readOnlyTools = new Set([
 			"compare_machines",
+			"get_attention_config",
 			"get_history",
 			"get_overview",
 			"get_repo",
 			"list_attention",
 			"list_machines",
+			"list_pairing_codes",
 			"list_prs",
 			"list_repos",
 			"list_stashes",
 			"list_worktrees",
+		]);
+		const destructiveTools = new Set([
+			"remove_machine",
+			"revoke_machine_tokens",
+			"revoke_pairing_code",
+		]);
+		for (const t of listBody.result.tools) {
+			if (readOnlyTools.has(t.name)) {
+				expect(t.annotations?.readOnlyHint).toBe(true);
+				expect(t.annotations?.destructiveHint).toBe(false);
+			} else if (destructiveTools.has(t.name)) {
+				expect(t.annotations?.readOnlyHint).toBe(false);
+				expect(t.annotations?.destructiveHint).toBe(true);
+			} else {
+				expect(t.annotations?.readOnlyHint).toBe(false);
+				expect(t.annotations?.destructiveHint).toBe(false);
+			}
+		}
+		expect(listBody.result.tools.map((t) => t.name).sort()).toEqual([
+			"compare_machines",
+			"create_pairing_code",
+			"get_attention_config",
+			"get_history",
+			"get_overview",
+			"get_repo",
+			"list_attention",
+			"list_machines",
+			"list_pairing_codes",
+			"list_prs",
+			"list_repos",
+			"list_stashes",
+			"list_worktrees",
+			"remove_machine",
+			"revoke_machine_tokens",
+			"revoke_pairing_code",
+			"update_attention_config",
+			"update_machine",
 		]);
 
 		const callTool = async (name: string, args: Record<string, unknown>) => {
@@ -549,5 +584,82 @@ describe("MCP remote endpoint", () => {
 		const cmp = await callTool("compare_machines", { repo_key: redactedRepo.repo_key });
 		expect(cmp.comparisons[0].repo_key).toBe(redactedRepo.repo_key);
 		expect(cmp.comparisons[0].machines[0].machine_id).toBe("colt-shine");
+	});
+
+	it("supports machine, pairing code, and attention config MCP tools end-to-end", async () => {
+		const app = createApp();
+		const { env } = await seedMcpEnv();
+
+		const callRaw = async (name: string, args: Record<string, unknown>) => {
+			const res = await mcpPost(
+				app,
+				env,
+				{ jsonrpc: "2.0", id: 30, method: "tools/call", params: { name, arguments: args } },
+				{ "MCP-Protocol-Version": "2025-06-18" },
+			);
+			expect(res.status).toBe(200);
+			const body = (await res.json()) as {
+				result: { isError?: boolean; content: Array<{ text: string }> };
+			};
+			return {
+				isError: Boolean(body.result.isError),
+				data: JSON.parse(body.result.content[0]?.text ?? "{}"),
+			};
+		};
+
+		// Pairing code lifecycle via MCP
+		const created = await callRaw("create_pairing_code", {
+			suggested_machine_id: "new-linux",
+			suggested_display_name: "New Linux",
+			expires_minutes: "30",
+		});
+		expect(created.isError).toBe(false);
+		expect(created.data.code).toMatch(/^RT-/);
+
+		const listed = await callRaw("list_pairing_codes", {});
+		expect(listed.isError).toBe(false);
+		expect(listed.data.pairing_codes).toHaveLength(1);
+		expect(JSON.stringify(listed.data)).not.toContain(created.data.code);
+
+		const revoked = await callRaw("revoke_pairing_code", { code_id: created.data.code_id });
+		expect(revoked.isError).toBe(false);
+		expect(revoked.data.revoked).toBe(true);
+
+		// Machine metadata update
+		const updatedMachine = await callRaw("update_machine", {
+			machine_id: "pendragon",
+			display_name: "Pendragon Lab",
+			scan_interval_secs: 900,
+		});
+		expect(updatedMachine.isError).toBe(false);
+		expect(updatedMachine.data.display_name).toBe("Pendragon Lab");
+
+		// Attention threshold read & update
+		const attBefore = await callRaw("get_attention_config", {});
+		expect(attBefore.isError).toBe(false);
+		expect(attBefore.data.thresholds.unpushed_days).toBe(7);
+
+		const attUpdated = await callRaw("update_attention_config", {
+			unpushed_days: 10,
+			stale_machine_intervals: "4",
+		});
+		expect(attUpdated.isError).toBe(false);
+		expect(attUpdated.data.thresholds.unpushed_days).toBe(10);
+		expect(attUpdated.data.thresholds.stale_machine_intervals).toBe(4);
+
+		// remove_machine requires confirm: true
+		const refusedRemove = await callRaw("remove_machine", {
+			machine_id: "pendragon",
+			confirm: false,
+		});
+		expect(refusedRemove.isError).toBe(true);
+		expect(refusedRemove.data.error).toBe("confirmation_required");
+
+		const confirmedRemove = await callRaw("remove_machine", {
+			machine_id: "pendragon",
+			confirm: true,
+		});
+		expect(confirmedRemove.isError).toBe(false);
+		expect(confirmedRemove.data.removed).toBe(true);
 	});
 });

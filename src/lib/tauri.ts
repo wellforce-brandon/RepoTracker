@@ -12,6 +12,20 @@ import {
 	type WorkerMachinesResponse,
 	type WorkerReposResponse,
 } from "@/types/worker";
+import {
+	isPairingCodeCreated,
+	isPairingCodesResponse,
+	isRemoveMachineResponse,
+	isRevokeMachineResponse,
+	isRevokePairingResponse,
+	isUpdateMachineResponse,
+	type PairingCodeCreated,
+	type PairingCodesResponse,
+	type RemoveMachineResponse,
+	type RevokeMachineResponse,
+	type RevokePairingResponse,
+	type UpdateMachineResponse,
+} from "@/types/worker-admin";
 
 export interface LocalRepoInfo {
 	path: string;
@@ -223,6 +237,88 @@ export async function workerFetchHistory(args: {
 	});
 	if (!isWorkerHistoryResponse(raw)) {
 		throw new Error("Invalid response returned by worker_fetch_history");
+	}
+	return raw;
+}
+
+export async function workerCreatePairingCode(args?: {
+	suggestedMachineId?: string | null;
+	suggestedDisplayName?: string | null;
+	expiresMinutes?: number | null;
+}): Promise<PairingCodeCreated> {
+	const raw: unknown = await invoke("worker_create_pairing_code", {
+		suggestedMachineId: args?.suggestedMachineId ?? null,
+		suggestedDisplayName: args?.suggestedDisplayName ?? null,
+		expiresMinutes: args?.expiresMinutes ?? null,
+	});
+	if (!isPairingCodeCreated(raw)) {
+		throw new Error("Invalid response returned by worker_create_pairing_code");
+	}
+	return raw;
+}
+
+export async function workerListPairingCodes(): Promise<PairingCodesResponse> {
+	const raw: unknown = await invoke("worker_list_pairing_codes");
+	if (!isPairingCodesResponse(raw)) {
+		throw new Error("Invalid response returned by worker_list_pairing_codes");
+	}
+	return raw;
+}
+
+export async function workerRevokePairingCode(codeId: string): Promise<RevokePairingResponse> {
+	const raw: unknown = await invoke("worker_revoke_pairing_code", { codeId });
+	if (!isRevokePairingResponse(raw)) {
+		throw new Error("Invalid response returned by worker_revoke_pairing_code");
+	}
+	return raw;
+}
+
+export async function workerRedeemPairingCode(args: {
+	serverUrl: string;
+	code: string;
+	machineId: string;
+	displayName?: string | null;
+}): Promise<WorkerConfig> {
+	const raw: unknown = await invoke("worker_redeem_pairing_code", {
+		serverUrl: args.serverUrl,
+		code: args.code,
+		machineId: args.machineId,
+		displayName: args.displayName ?? null,
+	});
+	if (!isWorkerConfig(raw)) {
+		throw new Error("Invalid worker config returned by worker_redeem_pairing_code");
+	}
+	return raw;
+}
+
+export async function workerUpdateMachine(args: {
+	machineId: string;
+	displayName?: string | null;
+	scanIntervalSecs?: number | null;
+}): Promise<UpdateMachineResponse> {
+	const raw: unknown = await invoke("worker_update_machine", {
+		machineId: args.machineId,
+		displayName: args.displayName ?? null,
+		scanIntervalSecs: args.scanIntervalSecs ?? null,
+	});
+	if (!isUpdateMachineResponse(raw)) {
+		throw new Error("Invalid response returned by worker_update_machine");
+	}
+	return raw;
+}
+
+export async function workerRevokeMachineTokens(machineId: string): Promise<RevokeMachineResponse> {
+	const raw: unknown = await invoke("worker_revoke_machine_tokens", { machineId });
+	if (!isRevokeMachineResponse(raw)) {
+		throw new Error("Invalid response returned by worker_revoke_machine_tokens");
+	}
+	return raw;
+}
+
+export async function workerRemoveMachine(machineId: string): Promise<RemoveMachineResponse> {
+	const raw: unknown = await invoke("worker_remove_machine", { machineId });
+	if (!isRemoveMachineResponse(raw)) {
+		throw new Error("Invalid response returned by worker_remove_machine");
 	}
 	return raw;
 }

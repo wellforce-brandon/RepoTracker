@@ -71,6 +71,55 @@ pub fn store_worker_token(token: &str) -> Result<(), String> {
     }
 }
 
+/// Stores `token` in the platform's standard credential location (Windows Credential Manager
+/// or `~/.config/repotracker/token.env` with mode 0600 on Unix) without printing secrets.
+pub fn store_machine_token_for_platform(token: &str) -> Result<String, String> {
+    let trimmed = token.trim();
+    if trimmed.is_empty() {
+        return Err("Token must not be empty".to_string());
+    }
+    #[cfg(windows)]
+    {
+        store_worker_token(trimmed)?;
+        Ok("keychain".to_string())
+    }
+    #[cfg(not(windows))]
+    {
+        use std::io::Write;
+        #[cfg(unix)]
+        use std::os::unix::fs::PermissionsExt;
+
+        let config_root = dirs::config_dir()
+            .or_else(|| dirs::home_dir().map(|h| h.join(".config")))
+            .ok_or_else(|| "could not determine config directory for token.env".to_string())?;
+        let app_dir = config_root.join("repotracker");
+        std::fs::create_dir_all(&app_dir)
+            .map_err(|e| format!("failed to create {}: {e}", app_dir.display()))?;
+        #[cfg(unix)]
+        {
+            let _ = std::fs::set_permissions(&app_dir, std::fs::Permissions::from_mode(0o700));
+        }
+
+        let tmp_path = app_dir.join("token.env.tmp");
+        let final_path = app_dir.join("token.env");
+        let content = format!("{TOKEN_ENV_VAR}={trimmed}\n");
+        let mut file = std::fs::File::create(&tmp_path)
+            .map_err(|e| format!("failed to write {}: {e}", tmp_path.display()))?;
+        #[cfg(unix)]
+        {
+            file.set_permissions(std::fs::Permissions::from_mode(0o600))
+                .map_err(|e| format!("failed to chmod {}: {e}", tmp_path.display()))?;
+        }
+        file.write_all(content.as_bytes())
+            .map_err(|e| format!("failed to write {}: {e}", tmp_path.display()))?;
+        file.sync_all()
+            .map_err(|e| format!("failed to sync {}: {e}", tmp_path.display()))?;
+        std::fs::rename(&tmp_path, &final_path)
+            .map_err(|e| format!("failed to move {}: {e}", final_path.display()))?;
+        Ok("token.env".to_string())
+    }
+}
+
 pub fn delete_worker_token() -> Result<(), String> {
     #[cfg(windows)]
     {

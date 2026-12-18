@@ -1,5 +1,6 @@
 import { IconAlertCircle, IconCheck, IconCloud, IconKey, IconLoader2 } from "@tabler/icons-react";
 import { useEffect, useId, useState } from "react";
+import { PairMachineForm } from "@/components/settings/PairMachineForm";
 import {
 	workerFetchMachines,
 	workerGetConfig,
@@ -14,6 +15,7 @@ interface StepWorkerProps {
 }
 
 export function StepWorker({ onNext, onBack }: StepWorkerProps) {
+	const [mode, setMode] = useState<"pair" | "manual">("pair");
 	const [cfg, setCfg] = useState<WorkerConfig | null>(null);
 	const [serverUrl, setServerUrl] = useState("");
 	const [machineId, setMachineId] = useState("");
@@ -106,93 +108,144 @@ export function StepWorker({ onNext, onBack }: StepWorkerProps) {
 				status, or skip to run local-only.
 			</p>
 
-			<div className="mb-5 space-y-3 rounded-lg border border-border bg-card p-4">
-				<div>
-					<label htmlFor={urlId} className="mb-1 block text-xs font-medium text-muted-foreground">
-						Worker URL
-					</label>
-					<input
-						id={urlId}
-						type="url"
-						value={serverUrl}
-						onChange={(e) => setServerUrl(e.target.value)}
-						placeholder="https://repotracker.your-subdomain.workers.dev"
-						className="w-full rounded-md border border-border bg-background px-3 py-1.5 font-mono text-xs focus:border-primary focus:outline-none"
+			<div className="mb-3 grid grid-cols-2 gap-2 rounded-lg border border-border bg-card p-1">
+				<button
+					type="button"
+					onClick={() => {
+						setMode("pair");
+						setErrorMsg(null);
+					}}
+					className={
+						mode === "pair"
+							? "rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground"
+							: "rounded-md px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground"
+					}
+				>
+					Pair with Code (Recommended)
+				</button>
+				<button
+					type="button"
+					onClick={() => {
+						setMode("manual");
+						setErrorMsg(null);
+					}}
+					className={
+						mode === "manual"
+							? "rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground"
+							: "rounded-md px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground"
+					}
+				>
+					Manual Token
+				</button>
+			</div>
+
+			{mode === "pair" ? (
+				<div className="mb-5 rounded-lg border border-border bg-card p-4">
+					<PairMachineForm
+						initialServerUrl={serverUrl}
+						initialMachineId={machineId}
+						initialDisplayName={displayName}
+						submitLabel="Pair & Continue"
+						onPaired={(updatedCfg, count) => {
+							setCfg(updatedCfg);
+							setServerUrl(updatedCfg.server_url ?? "");
+							setMachineId(updatedCfg.machine_id);
+							setDisplayName(updatedCfg.display_name);
+							setStatusMsg(`Paired (${count} machine(s) registered).`);
+							onNext();
+						}}
+						onError={(msg) => setErrorMsg(msg || null)}
 					/>
 				</div>
-
-				<div className="grid grid-cols-2 gap-3">
+			) : (
+				<div className="mb-5 space-y-3 rounded-lg border border-border bg-card p-4">
 					<div>
-						<label
-							htmlFor={machineIdInputId}
-							className="mb-1 block text-xs font-medium text-muted-foreground"
-						>
-							Machine ID
+						<label htmlFor={urlId} className="mb-1 block text-xs font-medium text-muted-foreground">
+							Worker URL
 						</label>
 						<input
-							id={machineIdInputId}
-							type="text"
-							value={machineId}
-							onChange={(e) => setMachineId(e.target.value)}
-							placeholder="colt-shine"
+							id={urlId}
+							type="url"
+							value={serverUrl}
+							onChange={(e) => setServerUrl(e.target.value)}
+							placeholder="https://repotracker.your-subdomain.workers.dev"
 							className="w-full rounded-md border border-border bg-background px-3 py-1.5 font-mono text-xs focus:border-primary focus:outline-none"
 						/>
 					</div>
+
+					<div className="grid grid-cols-2 gap-3">
+						<div>
+							<label
+								htmlFor={machineIdInputId}
+								className="mb-1 block text-xs font-medium text-muted-foreground"
+							>
+								Machine ID
+							</label>
+							<input
+								id={machineIdInputId}
+								type="text"
+								value={machineId}
+								onChange={(e) => setMachineId(e.target.value)}
+								placeholder="colt-shine"
+								className="w-full rounded-md border border-border bg-background px-3 py-1.5 font-mono text-xs focus:border-primary focus:outline-none"
+							/>
+						</div>
+						<div>
+							<label
+								htmlFor={displayNameId}
+								className="mb-1 block text-xs font-medium text-muted-foreground"
+							>
+								Display Name
+							</label>
+							<input
+								id={displayNameId}
+								type="text"
+								value={displayName}
+								onChange={(e) => setDisplayName(e.target.value)}
+								placeholder="Colt-Shine"
+								className="w-full rounded-md border border-border bg-background px-3 py-1.5 text-xs focus:border-primary focus:outline-none"
+							/>
+						</div>
+					</div>
+
 					<div>
-						<label
-							htmlFor={displayNameId}
-							className="mb-1 block text-xs font-medium text-muted-foreground"
-						>
-							Display Name
-						</label>
+						<div className="mb-1 flex items-center justify-between">
+							<label htmlFor={tokenId} className="text-xs font-medium text-muted-foreground">
+								Machine Bearer Token
+							</label>
+							{cfg?.has_token && (
+								<span className="inline-flex items-center gap-1 rounded-full bg-success/15 px-2 py-0.5 text-[10px] font-medium text-success">
+									<IconKey size={11} />
+									Configured ({cfg.token_source})
+								</span>
+							)}
+						</div>
 						<input
-							id={displayNameId}
-							type="text"
-							value={displayName}
-							onChange={(e) => setDisplayName(e.target.value)}
-							placeholder="Colt-Shine"
-							className="w-full rounded-md border border-border bg-background px-3 py-1.5 text-xs focus:border-primary focus:outline-none"
+							id={tokenId}
+							type="password"
+							value={tokenInput}
+							onChange={(e) => setTokenInput(e.target.value)}
+							placeholder={
+								cfg?.has_token
+									? "Leave blank to keep stored keychain token..."
+									: "Paste machine bearer token to store in keychain..."
+							}
+							className="w-full rounded-md border border-border bg-background px-3 py-1.5 font-mono text-xs focus:border-primary focus:outline-none"
 						/>
 					</div>
-				</div>
 
-				<div>
-					<div className="mb-1 flex items-center justify-between">
-						<label htmlFor={tokenId} className="text-xs font-medium text-muted-foreground">
-							Machine Bearer Token
-						</label>
-						{cfg?.has_token && (
-							<span className="inline-flex items-center gap-1 rounded-full bg-success/15 px-2 py-0.5 text-[10px] font-medium text-success">
-								<IconKey size={11} />
-								Configured ({cfg.token_source})
-							</span>
-						)}
-					</div>
-					<input
-						id={tokenId}
-						type="password"
-						value={tokenInput}
-						onChange={(e) => setTokenInput(e.target.value)}
-						placeholder={
-							cfg?.has_token
-								? "Leave blank to keep stored keychain token..."
-								: "Paste machine bearer token to store in keychain..."
-						}
-						className="w-full rounded-md border border-border bg-background px-3 py-1.5 font-mono text-xs focus:border-primary focus:outline-none"
-					/>
+					<label htmlFor={redactId} className="flex cursor-pointer items-center gap-2 pt-1 text-xs">
+						<input
+							id={redactId}
+							type="checkbox"
+							checked={redactSubjects}
+							onChange={(e) => setRedactSubjects(e.target.checked)}
+							className="h-3.5 w-3.5 rounded border-border"
+						/>
+						<span>Redact commit & stash subjects by default</span>
+					</label>
 				</div>
-
-				<label htmlFor={redactId} className="flex cursor-pointer items-center gap-2 pt-1 text-xs">
-					<input
-						id={redactId}
-						type="checkbox"
-						checked={redactSubjects}
-						onChange={(e) => setRedactSubjects(e.target.checked)}
-						className="h-3.5 w-3.5 rounded border-border"
-					/>
-					<span>Redact commit & stash subjects by default</span>
-				</label>
-			</div>
+			)}
 
 			{errorMsg && (
 				<div className="mb-4 flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
@@ -225,15 +278,17 @@ export function StepWorker({ onNext, onBack }: StepWorkerProps) {
 					>
 						Skip (Local only)
 					</button>
-					<button
-						type="button"
-						onClick={() => void handleTestAndSave()}
-						disabled={testing}
-						className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-5 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
-					>
-						{testing && <IconLoader2 size={15} className="animate-spin" />}
-						Test & Save
-					</button>
+					{mode === "manual" && (
+						<button
+							type="button"
+							onClick={() => void handleTestAndSave()}
+							disabled={testing}
+							className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-5 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
+						>
+							{testing && <IconLoader2 size={15} className="animate-spin" />}
+							Test & Save
+						</button>
+					)}
 				</div>
 			</div>
 		</div>

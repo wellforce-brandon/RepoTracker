@@ -1,4 +1,4 @@
-import { IconGitBranch, IconRadar, IconSettings } from "@tabler/icons-react";
+import { IconGitBranch, IconRadar, IconServer, IconSettings } from "@tabler/icons-react";
 import { cn } from "@/lib/cn";
 import type { DashboardView } from "./DashboardHeader";
 
@@ -6,6 +6,7 @@ interface DashboardSidebarProps {
 	view: DashboardView;
 	onChangeView: (view: DashboardView) => void;
 	attentionCount: number;
+	machineCount: number;
 	updateAvailable: boolean;
 	footerLabel: string;
 }
@@ -14,6 +15,7 @@ export function DashboardSidebar({
 	view,
 	onChangeView,
 	attentionCount,
+	machineCount,
 	updateAvailable,
 	footerLabel,
 }: DashboardSidebarProps) {
@@ -55,6 +57,26 @@ export function DashboardSidebar({
 					{attentionCount > 0 && (
 						<span className="rounded-full bg-warning/20 px-1.5 py-0.5 font-mono text-[10px] text-warning">
 							{attentionCount}
+						</span>
+					)}
+				</button>
+				<button
+					type="button"
+					onClick={() => onChangeView("machines")}
+					className={cn(
+						"flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm transition-colors",
+						view === "machines"
+							? "bg-primary/10 font-medium text-primary"
+							: "text-muted-foreground hover:bg-muted hover:text-foreground",
+					)}
+				>
+					<span className="flex items-center gap-2">
+						<IconServer size={16} />
+						Machines
+					</span>
+					{machineCount > 0 && (
+						<span className="rounded-full bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+							{machineCount}
 						</span>
 					)}
 				</button>

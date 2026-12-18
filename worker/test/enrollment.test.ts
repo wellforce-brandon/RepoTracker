@@ -1,0 +1,295 @@
+import { describe, expect, it } from "vitest";
+import { createApp } from "../src/app";
+import { sha256Hex } from "../src/auth";
+import type { Env } from "../src/types";
+import { createTestD1 } from "./d1-shim";
+
+const COLT_TOKEN = "colt-secret-token-123";
+const MCP_TOKEN = "mcp-secret-token-789";
+
+async function makeEnrollmentEnv() {
+	const db = createTestD1();
+	const coltHash = await sha256Hex(COLT_TOKEN);
+	const mcpHash = await sha256Hex(MCP_TOKEN);
+	const env: Env = {
+		DB: db,
+		MACHINE_TOKENS_JSON: JSON.stringify({ "colt-shine": coltHash }),
+		MCP_TOKEN_HASH: mcpHash,
+		DEFAULT_SCAN_INTERVAL_SECS: "1800",
+	};
+	return { db, env };
+}
+
+describe("Machine enrollment, D1 tokens, and admin APIs", () => {
+	it("creates pairing code, lists masked hints, redeems atomically once, and authenticates D1 token", async () => {
+		const app = createApp();
+		const { env } = await makeEnrollmentEnv();
+
+		const createRes = await app.fetch(
+			new Request("https://worker.test/v1/pairing-codes", {
+				method: "POST",
+				headers: {
+					Authorization: `Bearer ${COLT_TOKEN}`,
+					"Content-Type": "application/json",
+				},
+				body: JSON.stringify({
+					suggested_machine_id: "home-laptop",
+					suggested_display_name: "Home Laptop",
+					expires_minutes: 30,
+				}),
+			}),
+			env,
+		);
+		expect(createRes.status).toBe(201);
+		const created = (await createRes.json()) as {
+			code_id: string;
+			code: string;
+			code_hint: string;
+			suggested_machine_id: string;
+		};
+		expect(created.code).toMatch(/^RT-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+		expect(created.code_id).toMatch(/^pair_[0-9a-f]{8}$/);
+		expect(created.code_hint.endsWith("**")).toBe(true);
+
+		// List pairing codes never exposes raw secret code
+		const listRes = await app.fetch(
+			new Request("https://worker.test/v1/pairing-codes", {
+				headers: { Authorization: `Bearer ${MCP_TOKEN}` },
+			}),
+			env,
+		);
+		expect(listRes.status).toBe(200);
+		const listText = await listRes.text();
+		expect(listText).not.toContain(created.code);
+		const listJson = JSON.parse(listText) as {
+			pairing_codes: Array<{ code_id: string; status: string }>;
+		};
+		expect(listJson.pairing_codes.some((c) => c.code_id === created.code_id && c.status === "active")).toBe(
+			true,
+		);
+
+		// Redeem with lowercased spaces/hyphens stripped -> succeeds once
+		const redeemRes = await app.fetch(
+			new Request("https://worker.test/v1/pairing-codes/redeem", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					code: created.code.toLowerCase().replace(/-/g, " "),
+					machine_id: "home-laptop",
+					display_name: "Home Laptop",
+					os: "linux",
+					git_version: "2.56.1",
+					app_version: "1.9.0",
+				}),
+			}),
+			env,
+		);
+		expect(redeemRes.status).toBe(200);
+		const redeemed = (await redeemRes.json()) as { machine_id: string; token: string };
+		expect(redeemed.machine_id).toBe("home-laptop");
+		expect(redeemed.token).toMatch(/^rtk_[0-9a-f]{64}$/);
+
+		// Replay of same pairing code must fail with 401
+		const replayRes = await app.fetch(
+			new Request("https://worker.test/v1/pairing-codes/redeem", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					code: created.code,
+					machine_id: "attacker-box",
+					display_name: "Attacker",
+					os: "linux",
+				}),
+			}),
+			env,
+		);
+		expect(replayRes.status).toBe(401);
+
+		// Newly paired D1 token can read /v1/machines and see auth_source="d1"
+		const machinesRes = await app.fetch(
+			new Request("https://worker.test/v1/machines", {
+				headers: { Authorization: `Bearer ${redeemed.token}` },
+			}),
+			env,
+		);
+		expect(machinesRes.status).toBe(200);
+		const machinesJson = (await machinesRes.json()) as {
+			machines: Array<{ machine_id: string; auth_source: string; active_token_count: number }>;
+		};
+		const laptop = machinesJson.machines.find((m) => m.machine_id === "home-laptop");
+		expect(laptop?.auth_source).toBe("d1");
+		expect(laptop?.active_token_count).toBe(1);
+
+		// Newly paired D1 token can ingest snapshots
+		const ingestRes = await app.fetch(
+			new Request("https://worker.test/v1/snapshots/snap-pair-001/repos", {
+				method: "POST",
+				headers: {
+					Authorization: `Bearer ${redeemed.token}`,
+					"Content-Type": "application/json",
+				},
+				body: JSON.stringify({
+					schema_version: 1,
+					machine: {
+						machine_id: "home-laptop",
+						display_name: "Home Laptop",
+						os: "linux",
+						git_version: "2.56.1",
+						app_version: "1.9.0",
+					},
+					scanned_at: Math.floor(Date.now() / 1000),
+					repos: [],
+				}),
+			}),
+			env,
+		);
+		expect(ingestRes.status).toBe(200);
+
+		// Revoking D1 tokens immediately rejects future requests with 401
+		const revokeRes = await app.fetch(
+			new Request("https://worker.test/v1/machines/home-laptop/revoke", {
+				method: "POST",
+				headers: { Authorization: `Bearer ${COLT_TOKEN}` },
+			}),
+			env,
+		);
+		expect(revokeRes.status).toBe(200);
+		const revokeJson = (await revokeRes.json()) as { revoked_count: number; has_static_env_token: boolean };
+		expect(revokeJson.revoked_count).toBe(1);
+		expect(revokeJson.has_static_env_token).toBe(false);
+
+		const afterRevokeRes = await app.fetch(
+			new Request("https://worker.test/v1/machines", {
+				headers: { Authorization: `Bearer ${redeemed.token}` },
+			}),
+			env,
+		);
+		expect(afterRevokeRes.status).toBe(401);
+	});
+
+	it("rejects expired and cancelled pairing codes, supports rename/remove, and updates attention config", async () => {
+		const app = createApp();
+		const { db, env } = await makeEnrollmentEnv();
+
+		// Create and cancel a pairing code
+		const c1 = await (
+			await app.fetch(
+				new Request("https://worker.test/v1/pairing-codes", {
+					method: "POST",
+					headers: { Authorization: `Bearer ${MCP_TOKEN}`, "Content-Type": "application/json" },
+					body: JSON.stringify({ suggested_machine_id: "temp-box" }),
+				}),
+				env,
+			)
+		).json() as { code_id: string; code: string };
+
+		const delCodeRes = await app.fetch(
+			new Request(`https://worker.test/v1/pairing-codes/${c1.code_id}`, {
+				method: "DELETE",
+				headers: { Authorization: `Bearer ${MCP_TOKEN}` },
+			}),
+			env,
+		);
+		expect(delCodeRes.status).toBe(200);
+		expect(((await delCodeRes.json()) as { revoked: boolean }).revoked).toBe(true);
+
+		const redeemCancelled = await app.fetch(
+			new Request("https://worker.test/v1/pairing-codes/redeem", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ code: c1.code, machine_id: "temp-box", os: "linux" }),
+			}),
+			env,
+		);
+		expect(redeemCancelled.status).toBe(401);
+
+		// Create and force-expire another code
+		const c2 = (await (
+			await app.fetch(
+				new Request("https://worker.test/v1/pairing-codes", {
+					method: "POST",
+					headers: { Authorization: `Bearer ${MCP_TOKEN}`, "Content-Type": "application/json" },
+					body: JSON.stringify({}),
+				}),
+				env,
+			)
+		).json()) as { code_id: string; code: string };
+		db.sqlite.prepare("UPDATE pairing_codes SET expires_at = 1 WHERE code_id = ?").run(c2.code_id);
+
+		const redeemExpired = await app.fetch(
+			new Request("https://worker.test/v1/pairing-codes/redeem", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ code: c2.code, machine_id: "expired-box", os: "linux" }),
+			}),
+			env,
+		);
+		expect(redeemExpired.status).toBe(401);
+
+		// Create & redeem c3, rename, then remove
+		const c3 = (await (
+			await app.fetch(
+				new Request("https://worker.test/v1/pairing-codes", {
+					method: "POST",
+					headers: { Authorization: `Bearer ${MCP_TOKEN}`, "Content-Type": "application/json" },
+					body: JSON.stringify({}),
+				}),
+				env,
+			)
+		).json()) as { code: string };
+		await app.fetch(
+			new Request("https://worker.test/v1/pairing-codes/redeem", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ code: c3.code, machine_id: "rename-box", display_name: "Before", os: "windows" }),
+			}),
+			env,
+		);
+
+		const patchRes = await app.fetch(
+			new Request("https://worker.test/v1/machines/rename-box", {
+				method: "PATCH",
+				headers: { Authorization: `Bearer ${MCP_TOKEN}`, "Content-Type": "application/json" },
+				body: JSON.stringify({ display_name: "After Rename", scan_interval_secs: 900 }),
+			}),
+			env,
+		);
+		expect(patchRes.status).toBe(200);
+		const patched = (await patchRes.json()) as { display_name: string; scan_interval_secs: number };
+		expect(patched.display_name).toBe("After Rename");
+		expect(patched.scan_interval_secs).toBe(900);
+
+		const removeRes = await app.fetch(
+			new Request("https://worker.test/v1/machines/rename-box", {
+				method: "DELETE",
+				headers: { Authorization: `Bearer ${MCP_TOKEN}` },
+			}),
+			env,
+		);
+		expect(removeRes.status).toBe(200);
+		expect(((await removeRes.json()) as { removed: boolean }).removed).toBe(true);
+
+		// Attention config read and update
+		const attPatch = await app.fetch(
+			new Request("https://worker.test/v1/attention/config", {
+				method: "PATCH",
+				headers: { Authorization: `Bearer ${MCP_TOKEN}`, "Content-Type": "application/json" },
+				body: JSON.stringify({ unpushed_days: 5, stale_machine_intervals: 3 }),
+			}),
+			env,
+		);
+		expect(attPatch.status).toBe(200);
+		const attUpdated = (await attPatch.json()) as { thresholds: { unpushed_days: number; stale_machine_intervals: number } };
+		expect(attUpdated.thresholds.unpushed_days).toBe(5);
+		expect(attUpdated.thresholds.stale_machine_intervals).toBe(3);
+
+		const attGet = await app.fetch(
+			new Request("https://worker.test/v1/attention/config", {
+				headers: { Authorization: `Bearer ${COLT_TOKEN}` },
+			}),
+			env,
+		);
+		expect(attGet.status).toBe(200);
+		expect(((await attGet.json()) as { thresholds: { unpushed_days: number } }).thresholds.unpushed_days).toBe(5);
+	});
+});

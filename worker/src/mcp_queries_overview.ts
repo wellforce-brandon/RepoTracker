@@ -1,4 +1,5 @@
 import { loadThresholds } from "./attention";
+import { listMachineAuthSummary } from "./auth";
 import {
 	clampLimit,
 	decodeOffsetCursor,
@@ -27,6 +28,7 @@ export async function queryMachines(env: Env, limitRaw: unknown, cursorRaw: unkn
 	const nowSecs = Math.floor(Date.now() / 1000);
 	const defaultInterval = toInt(env.DEFAULT_SCAN_INTERVAL_SECS, 1800);
 	const thresholds = await loadThresholds(env.DB, defaultInterval);
+	const authSummaryMap = await listMachineAuthSummary(env);
 
 	const rows = await env.DB.prepare(
 		`SELECT * FROM machines ORDER BY machine_id ASC
@@ -37,11 +39,13 @@ export async function queryMachines(env: Env, limitRaw: unknown, cursorRaw: unkn
 
 	const hasMore = rows.results.length > limit;
 	const machines = rows.results.slice(0, limit).map((m) => {
+		const machineId = String(m.machine_id ?? "");
 		const lastSeen = toInt(m.last_seen_at);
 		const interval = Math.max(60, toInt(m.scan_interval_secs, defaultInterval));
 		const ageSecs = Math.max(0, nowSecs - lastSeen);
+		const authInfo = authSummaryMap.get(machineId);
 		return {
-			machine_id: String(m.machine_id ?? ""),
+			machine_id: machineId,
 			display_name: String(m.display_name ?? ""),
 			os: String(m.os ?? ""),
 			git_version: m.git_version ? String(m.git_version) : null,
@@ -49,6 +53,8 @@ export async function queryMachines(env: Env, limitRaw: unknown, cursorRaw: unkn
 			last_seen_at: lastSeen,
 			age_secs: ageSecs,
 			stale: ageSecs > interval * thresholds.stale_machine_intervals,
+			auth_source: authInfo?.auth_source ?? "none",
+			active_token_count: authInfo?.active_token_count ?? 0,
 		};
 	});
 

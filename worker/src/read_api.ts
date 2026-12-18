@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import { loadThresholds } from "./attention";
-import { authenticateRead } from "./auth";
+import { authenticateRead, listMachineAuthSummary } from "./auth";
 import { clampLimit, decodeOffsetCursor, encodeOffsetCursor, parseRepoStateJson, toInt, toNullableInt } from "./db";
 import type { Env } from "./types";
 
@@ -44,6 +44,7 @@ export async function handleListMachines(c: Context<{ Bindings: Env }>): Promise
 
 	try {
 		const thresholds = await loadThresholds(c.env.DB, defaultInterval);
+		const authSummaryMap = await listMachineAuthSummary(c.env);
 		const machines = await c.env.DB.prepare(
 			"SELECT * FROM machines ORDER BY machine_id ASC",
 		).all<MachineRow>();
@@ -83,6 +84,7 @@ export async function handleListMachines(c: Context<{ Bindings: Env }>): Promise
 				error_count: 0,
 				dirty_count: 0,
 			};
+			const authInfo = authSummaryMap.get(m.machine_id);
 			return {
 				machine_id: m.machine_id,
 				display_name: m.display_name,
@@ -94,6 +96,8 @@ export async function handleListMachines(c: Context<{ Bindings: Env }>): Promise
 				scan_interval_secs: interval,
 				age_secs: ageSecs,
 				stale,
+				auth_source: authInfo?.auth_source ?? "none",
+				active_token_count: authInfo?.active_token_count ?? 0,
 				...stats,
 			};
 		});

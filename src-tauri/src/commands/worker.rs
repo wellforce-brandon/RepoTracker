@@ -21,7 +21,7 @@ pub struct WorkerConfigDto {
     pub redacted_repos: Vec<String>,
 }
 
-fn to_dto(cfg: &repotracker_core::config::AppScannerConfig) -> WorkerConfigDto {
+pub(crate) fn to_dto(cfg: &repotracker_core::config::AppScannerConfig) -> WorkerConfigDto {
     WorkerConfigDto {
         machine_id: cfg.machine_id.clone(),
         display_name: cfg.display_name.clone(),
@@ -98,7 +98,7 @@ pub fn worker_clear_token() -> Result<WorkerConfigDto, String> {
     worker_get_config()
 }
 
-fn require_worker_creds() -> Result<(String, String), String> {
+pub(crate) fn require_worker_creds() -> Result<(String, String), String> {
     let cfg = load_config().map_err(|e| e.to_string())?;
     let url = cfg
         .server_url

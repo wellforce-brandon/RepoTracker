@@ -17,24 +17,25 @@ Wellforce MCP Hub / Claude <------------------+
 
 ## Features
 
-- **Cross-machine visibility**: Machine switcher (`This Machine`, remote machines, `All`) comparing branch drift, ahead/behind counts, worktrees, stashes, dirty trees, and loose plan files across hosts.
+- **Cross-machine visibility**: Machine switcher (`This Machine`, remote machines, `All`) comparing branch drift, ahead/behind counts, worktrees, stashes, dirty trees, and loose plan files across hosts, plus a dedicated **Machines** tab (`MachinesView`) showing host health, git/app versions, auth status, and one-time machine enrollment.
+- **Self-service machine pairing**: Generate short-lived `RT-XXXX-XXXX-XXXX` pairing codes from **Machines -> Add Machine**, CLI (`repotracker machines pair-code`), or Claude via MCP, and enroll new Windows or Linux hosts automatically without editing Worker secrets manually.
 - **Attention Radar**: Highlights unpushed commits, dirty default branches, old stashes, idle or prunable worktrees, far-behind default branches, loose `tasks/*.md` / `plans/**/*.md` files, waiting PRs, and stale machines.
 - **Per-repo & global redaction**: Toggle `redact_subjects` globally or per `repo_key` so commit and stash subjects are stripped before snapshots leave the machine.
-- **Read-only remote MCP (`/mcp`)**: Exposes 10 paginated tools (`list_machines`, `get_overview`, `list_attention`, `list_repos`, `get_repo`, `list_worktrees`, `list_stashes`, `compare_machines`, `list_prs`, `get_history`) with `readOnlyHint: true` annotations, paired with workflow skills under `skills/`.
-- **Offline SQLite cache & durable outbox**: Scans queue locally before uploading in 10-repo batches (`--push`), and the desktop app caches Worker responses in SQLite.
+- **Remote MCP with full parity (`/mcp`)**: Exposes 18 tools (12 read-only queries including `list_machines`, `get_overview`, `list_attention`, `list_repos`, `get_repo`, `list_worktrees`, `list_stashes`, `compare_machines`, `list_prs`, `get_history`, `list_pairing_codes`, and `get_attention_config`; plus 6 management/config tools: `create_pairing_code`, `revoke_pairing_code`, `update_machine`, `revoke_machine_tokens`, `remove_machine`, and `update_attention_config`), paired with workflow skills under `skills/`.
+- **Fast launch & background animations**: Launches straight into the dashboard from SQLite cache when recently synced (`skip_sync_hours` default 3 hours) while showing live background activity bars (`ActivityBar`, header pill, progress bars).
 - **Signed in-place updater**: Windows NSIS builds include signed update manifests (`latest.json`) checked from Settings (`Check for Updates` / `Update Now`).
 
 ## Repository Layout
 
 - `crates/repotracker-core/`: Shared Rust library (repo discovery, Git probes, Serde snapshot model, outbox, Worker client, SHA-256 token utilities).
-- `crates/repotracker-cli/`: Headless `repotracker` CLI binary (`scan`, `outbox`, `config`, `token`, `schema`).
-- `src/`: React + TypeScript + Tailwind desktop frontend (5-step first-run wizard including Worker Sync, Radar, Compare, Repo detail + history chart, Settings, Updater).
+- `crates/repotracker-cli/`: Headless `repotracker` CLI binary (`scan`, `outbox`, `config`, `token`, `pair`, `machines`, `schema`).
+- `src/`: React + TypeScript + Tailwind desktop frontend (5-step first-run wizard including Worker Sync pairing, Radar, Machines, Compare, Repo detail + history chart, Settings, Updater).
 - `src-tauri/`: Tauri 2 Rust backend, SQLite migrations, capability permissions, and application icons.
 - `worker/`: Cloudflare Worker (`Hono` + `Zod` + `@modelcontextprotocol/server`), D1 SQL migrations, attention engine, GitHub PR sync, retention cron, and Vitest suite.
 - `schema/snapshot.schema.json`: Shared contract between Rust snapshots and Worker validation.
 - `scripts/rotate-token.ps1`: Dry-run-by-default zero-downtime bearer token rotation helper.
-- `skills/`: Markdown guides (`repo-radar`, `repo-cleanup-plan`, `cross-machine-check`).
-- `tasks/`: Phase-based architecture and ship plans plus accumulated lessons learned.
+- `skills/`: Markdown guides (`repo-radar`, `repo-cleanup-plan`, `cross-machine-check`, `manage-machines`).
+- `tasks/`: Phase-based architecture and ship plans (`HANDOFF.md`, `machines-pairing-and-mcp-parity.md`) plus accumulated lessons learned.
 
 ## Quick Start & Development
 
@@ -54,11 +55,16 @@ Run the Tauri desktop app locally:
 pnpm tauri dev
 ```
 
-On first launch, the 5-step setup wizard walks through scan directories, GitHub CLI detection, and optional Cloudflare Worker sync (`Test & Save` verifies credentials live against `/v1/machines`, or choose `Skip (Local only)`).
+On first launch, the 5-step setup wizard walks through scan directories, GitHub CLI detection, and optional Cloudflare Worker sync (**Pair with Code** redeems a one-time `RT-XXXX-XXXX-XXXX` code into your OS keychain, or use **Manual Token** / **Skip (Local only)**).
 
 ### CLI Usage
 
 ```bash
+repotracker pair https://repotracker.repotracker-worker.workers.dev RT-XXXX-XXXX-XXXX
+repotracker machines list
+repotracker machines pair-code --machine home-laptop --display-name "Home Laptop"
+repotracker machines revoke home-laptop
+repotracker machines remove home-laptop
 repotracker scan --json
 repotracker scan --push
 repotracker scan --repo /path/to/repo --fetch

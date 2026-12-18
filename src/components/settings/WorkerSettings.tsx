@@ -9,6 +9,7 @@ import {
 	workerToggleRepoRedaction,
 } from "@/lib/tauri";
 import type { WorkerConfig } from "@/types/worker";
+import { PairMachineForm } from "./PairMachineForm";
 import { RedactedReposList } from "./RedactedReposList";
 
 interface WorkerSettingsProps {
@@ -25,6 +26,7 @@ export function WorkerSettings({ onWorkerChanged }: WorkerSettingsProps) {
 	const [tokenInput, setTokenInput] = useState("");
 	const [statusMsg, setStatusMsg] = useState<string | null>(null);
 	const [errorMsg, setErrorMsg] = useState<string | null>(null);
+	const [showPairForm, setShowPairForm] = useState(false);
 
 	const urlId = useId();
 	const machineIdInputId = useId();
@@ -120,10 +122,43 @@ export function WorkerSettings({ onWorkerChanged }: WorkerSettingsProps) {
 
 	return (
 		<section>
-			<h3 className="mb-1 text-lg font-semibold">Cloudflare Worker Sync</h3>
-			<p className="mb-4 text-sm text-muted-foreground">
-				Push snapshots to your personal Worker and read other machines without SSH.
-			</p>
+			<div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+				<div>
+					<h3 className="mb-1 text-lg font-semibold">Cloudflare Worker Sync</h3>
+					<p className="text-sm text-muted-foreground">
+						Push snapshots to your personal Worker and read other machines without SSH.
+					</p>
+				</div>
+				<button
+					type="button"
+					onClick={() => setShowPairForm((prev) => !prev)}
+					className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted"
+				>
+					<IconKey size={14} />
+					{showPairForm ? "Close Pairing" : "Pair with a Pairing Code"}
+				</button>
+			</div>
+
+			{showPairForm && (
+				<div className="mb-4 rounded-lg border border-primary/30 bg-card p-4">
+					<PairMachineForm
+						initialServerUrl={serverUrl}
+						initialMachineId={machineId}
+						initialDisplayName={displayName}
+						submitLabel="Pair This Machine"
+						onPaired={(updatedCfg, count) => {
+							setCfg(updatedCfg);
+							setServerUrl(updatedCfg.server_url ?? "");
+							setMachineId(updatedCfg.machine_id);
+							setDisplayName(updatedCfg.display_name);
+							setShowPairForm(false);
+							setStatusMsg(`Paired cleanly (${count} machine(s) registered).`);
+							void onWorkerChanged?.();
+						}}
+						onError={(msg) => setErrorMsg(msg || null)}
+					/>
+				</div>
+			)}
 
 			<div className="space-y-4">
 				<div>

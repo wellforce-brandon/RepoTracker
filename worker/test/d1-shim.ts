@@ -97,9 +97,15 @@ export class TestD1Database {
 	constructor() {
 		this.sqlite = new DatabaseSync(":memory:");
 		const here = path.dirname(fileURLToPath(import.meta.url));
-		const migrationPath = path.resolve(here, "..", "migrations", "0001_initial.sql");
-		const sql = fs.readFileSync(migrationPath, "utf8");
-		this.sqlite.exec(sql);
+		const migrationsDir = path.resolve(here, "..", "migrations");
+		const files = fs
+			.readdirSync(migrationsDir)
+			.filter((name) => name.endsWith(".sql"))
+			.sort((a, b) => a.localeCompare(b));
+		for (const file of files) {
+			const sql = fs.readFileSync(path.join(migrationsDir, file), "utf8");
+			this.sqlite.exec(sql);
+		}
 	}
 
 	prepare(query: string): D1PreparedStatement {

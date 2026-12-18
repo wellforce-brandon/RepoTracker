@@ -1,4 +1,15 @@
 import { Hono } from "hono";
+import {
+	handleCreatePairingCode,
+	handleGetAttentionConfig,
+	handleListPairingCodes,
+	handleRedeemPairingCode,
+	handleRemoveMachine,
+	handleRevokeMachineTokens,
+	handleRevokePairingCode,
+	handleUpdateAttentionConfig,
+	handleUpdateMachine,
+} from "./enrollment_routes";
 import { handleCompleteSnapshot, handleIngestRepos } from "./ingest";
 import { handleMcpRequest } from "./mcp";
 import {
@@ -19,9 +30,20 @@ export function createApp(): Hono<{ Bindings: Env }> {
 	app.post("/v1/snapshots/:snapshot_id/complete", handleCompleteSnapshot);
 
 	app.get("/v1/machines", handleListMachines);
+	app.patch("/v1/machines/:machine_id", handleUpdateMachine);
+	app.post("/v1/machines/:machine_id/revoke", handleRevokeMachineTokens);
+	app.delete("/v1/machines/:machine_id", handleRemoveMachine);
+
+	app.post("/v1/pairing-codes", handleCreatePairingCode);
+	app.get("/v1/pairing-codes", handleListPairingCodes);
+	app.delete("/v1/pairing-codes/:code_id", handleRevokePairingCode);
+	app.post("/v1/pairing-codes/redeem", handleRedeemPairingCode);
+
 	app.get("/v1/repos", handleListRepos);
 	app.get("/v1/repos/*", handleGetRepo);
 	app.get("/v1/attention", handleListAttention);
+	app.get("/v1/attention/config", handleGetAttentionConfig);
+	app.patch("/v1/attention/config", handleUpdateAttentionConfig);
 	app.get("/v1/history", handleGetHistory);
 
 	app.all("/mcp", (c) => handleMcpRequest(c.req.raw, c.env));

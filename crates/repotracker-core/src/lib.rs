@@ -10,4 +10,5 @@ pub mod scanner;
 pub mod schema;
 pub mod ssh_pull;
 pub mod token;
+pub mod worker_admin;
 pub mod worker_client;

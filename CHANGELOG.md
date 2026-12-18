@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.9.0.0] - 2026-12-18
+
+### Added
+- Dedicated **Machines** sidebar view (`MachinesView`, `MachineCard`) displaying all Worker-connected hosts with online/stale badges, OS, git/app versions, auth source (`d1`, `env_secret`, `both`), repo/dirty/error stats, View Repos jump, inline Rename, Revoke Tokens, and Remove Machine actions
+- Self-service one-time machine pairing (`RT-XXXX-XXXX-XXXX`, 60-bit entropy, SHA-256 hashed in D1 `pairing_codes` and `machine_tokens` via `worker/migrations/0002_machine_enrollment.sql`) with atomic single-use redemption (`POST /v1/pairing-codes/redeem`) storing issued tokens directly into Windows Credential Manager or `~/.config/repotracker/token.env` (`0600`)
+- `AddMachineModal` in the desktop UI, `PairMachineForm` reusable enrollment flow in `StepWorker` (**Pair with Code** / **Manual Token**) and **Settings -> Worker Sync**, and busy state reporting to `ActivityBar`
+- Full CLI support (`repotracker pair <url> <code>` and `repotracker machines list|pair-code|revoke|remove`) powered by `repotracker_core::worker_admin` and 7 `worker_*` Tauri IPC handlers
+- Full MCP parity (`18` total tools at `/mcp` and `skills/manage-machines.md`), adding `create_pairing_code`, `list_pairing_codes`, `revoke_pairing_code`, `update_machine`, `revoke_machine_tokens`, `remove_machine`, `get_attention_config`, and `update_attention_config` with shared REST/MCP validation and `DomainError` handling
+
+### Changed
+- Extended `authenticateMachine` in `worker/src/auth.ts` to check static `MACHINE_TOKENS_JSON` first and fall back to active D1 `machine_tokens` (`revoked_at IS NULL`) with `last_used_at` tracking and `listMachineAuthSummary`
+- Updated `worker/test/d1-shim.ts` to execute all sorted `*.sql` migrations under `worker/migrations/` automatically and bumped Worker/MCP metadata to `1.9.0`
+
 ## [1.8.2.0] - 2026-12-18
 
 ### Added

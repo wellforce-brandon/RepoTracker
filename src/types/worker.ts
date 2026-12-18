@@ -25,6 +25,8 @@ export interface WorkerMachineSummary {
 	repo_count: number;
 	error_count: number;
 	dirty_count: number;
+	auth_source?: string;
+	active_token_count?: number;
 }
 
 export interface WorkerMachinesResponse {
@@ -145,7 +147,9 @@ export function isWorkerMachineSummary(value: unknown): value is WorkerMachineSu
 		isBoolean(value.stale) &&
 		isFiniteNumber(value.repo_count) &&
 		isFiniteNumber(value.error_count) &&
-		isFiniteNumber(value.dirty_count)
+		isFiniteNumber(value.dirty_count) &&
+		(value.auth_source === undefined || isString(value.auth_source)) &&
+		(value.active_token_count === undefined || isFiniteNumber(value.active_token_count))
 	);
 }
 

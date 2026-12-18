@@ -1,3 +1,4 @@
+mod admin_commands;
 mod commands;
 
 use std::path::PathBuf;
@@ -23,6 +24,10 @@ enum Commands {
     Config(ConfigArgs),
     /// Manage the machine bearer token (never stored in config.json)
     Token(TokenArgs),
+    /// Enroll this machine with a Worker using a one-time pairing code
+    Pair(PairArgs),
+    /// Manage connected machines and pairing codes on the Worker
+    Machines(MachinesArgs),
     /// Print the snapshot JSON Schema to stdout
     Schema,
 }
@@ -138,6 +143,45 @@ pub enum TokenAction {
     Clear,
 }
 
+#[derive(Args)]
+pub struct PairArgs {
+    /// Worker base URL (e.g. https://repotracker.repotracker-worker.workers.dev)
+    pub server_url: String,
+    /// One-time pairing code (RT-XXXX-XXXX-XXXX)
+    pub code: String,
+    /// Override machine_id slug for this host
+    #[arg(long)]
+    pub machine: Option<String>,
+    /// Override display name for this host
+    #[arg(long)]
+    pub display_name: Option<String>,
+}
+
+#[derive(Args)]
+pub struct MachinesArgs {
+    #[command(subcommand)]
+    pub action: MachinesAction,
+}
+
+#[derive(Subcommand)]
+pub enum MachinesAction {
+    /// List connected machines from the Worker
+    List,
+    /// Generate a short-lived one-time pairing code for a new machine
+    PairCode {
+        #[arg(long)]
+        machine: Option<String>,
+        #[arg(long)]
+        display_name: Option<String>,
+        #[arg(long)]
+        minutes: Option<u32>,
+    },
+    /// Revoke all D1-issued tokens for a machine
+    Revoke { machine_id: String },
+    /// Remove a connected machine and purge its Worker data
+    Remove { machine_id: String },
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
     let cli = Cli::parse();
@@ -146,6 +190,8 @@ async fn main() -> ExitCode {
         Commands::Outbox(args) => commands::run_outbox_cmd(args).await,
         Commands::Config(args) => commands::run_config_cmd(args),
         Commands::Token(args) => commands::run_token_cmd(args),
+        Commands::Pair(args) => admin_commands::run_pair_cmd(args).await,
+        Commands::Machines(args) => admin_commands::run_machines_cmd(args).await,
         Commands::Schema => match serde_json::to_string_pretty(&snapshot_json_schema()) {
             Ok(json) => {
                 println!("{json}");
