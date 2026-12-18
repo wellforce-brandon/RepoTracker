@@ -1,14 +1,14 @@
 # RepoTracker AI Handoff Checkpoint
 
-**Updated:** 2026-12-18 (v1.14.0 Shipped & Verified End to End)
+**Updated:** 2026-12-18 (v1.14.1 Desktop Live; Worker, D1 & CLIs at v1.14.0)
 **Repo:** `C:\Github\RepoTracker` (`wellforce-brandon/RepoTracker`)
-**Branch:** `main` (`17c8b69` plus this docs checkpoint; clean working tree)
+**Branch:** `main` (`ff44128` plus this docs checkpoint; clean working tree)
 
 ---
 
-## 1. Current Deployed Baseline (Live Production at `v1.14.0`)
+## 1. Current Deployed Baseline (Live Production)
 
-- **Desktop App Release:** Signed NSIS release **`v1.14.0`** published at `https://github.com/wellforce-brandon/RepoTracker/releases/tag/v1.14.0` (commit `17c8b69`, CI run `50397040073`, assets `RepoTracker_1.14.0_x64-setup.exe`, `.sig`, `latest.json`). Includes D1-synced pinned repos across Desktop, CLI, Worker, and MCP, plus `v1.13.1` **`Hide GitHub only (N)`** toggle on `All`.
+- **Desktop App Release:** Signed NSIS release **`v1.14.1`** published at `https://github.com/wellforce-brandon/RepoTracker/releases/tag/v1.14.1` (commit `ff44128`, CI run `50401403527`, assets `RepoTracker_1.14.1_x64-setup.exe`, `.sig`, `latest.json`). Desktop-only patch fixing duplicate `All` view cards for `remote_only` repos, clarifying the `GitHub only: Hidden / Shown (N)` toggle, computing diffs from cloned entries only, and adding `Pinned (N)` filter to `All`.
 - **Cloudflare Worker & D1 (Personal Account ONLY):**
   - Account email: `rememberdafuture@gmail.com`
   - Account ID: `4d6f253ea9728a32ddb670e8289f7e2b` (pinned in `worker/wrangler.toml`; NEVER touch Wellforce company Cloudflare)
@@ -33,6 +33,12 @@
 ---
 
 ## 3. Recently Shipped Releases
+
+### `v1.14.1` Desktop-Only Release (Shipped at `ff44128`)
+- CI run `50401403527` (`completed` / `success`); signed assets live at `https://github.com/wellforce-brandon/RepoTracker/releases/tag/v1.14.1` (`RepoTracker_1.14.1_x64-setup.exe`, `.sig`, `latest.json`). Worker, D1, and CLIs remain on `1.14.0` (no backend changes).
+- Normalized `githubUrl` (fallback `cloneUrl`) in `effectiveCompareKey()` (`src/types/compare.ts`) so Colt-Shine `remote_only` rows merge into the same card as clones on other machines instead of duplicating as `local:colt-shine:<name>`.
+- Computed `missingMachines` and branch/SHA/unpushed/dirty/stash diffs from cloned entries only so uncloned `remote_only` entries do not pollute `Differences` or trigger bogus `branch differs` tags.
+- Extracted `CompareToolbar.tsx` (`122` lines; `CompareView.tsx` at `225` lines) with explicit `GitHub only: Hidden (N)` / `GitHub only: Shown (N)` toggle labels, matching `Pinned (N)` filter button, and cloned-entry pin preference.
 
 ### `v1.14.0` Synced Pinned Repos & Full MCP `pinned_only` Parity (Shipped & Verified)
 Plan: [pinned-repos-mcp-parity.md](file:///C:/Github/RepoTracker/tasks/pinned-repos-mcp-parity.md).
