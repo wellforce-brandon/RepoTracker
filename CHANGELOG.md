@@ -6,6 +6,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.8.0.0] - 2026-12-18
+
+### Added
+- Radar tab (`RadarView`) in the desktop app showing cross-machine Worker attention items grouped by machine with Machine, Kind, and Severity filters, stale machine indicators, offline SQLite cache, and click-to-open repository drawer navigation
+- Cross-machine `All` comparison tab (`CompareView` and `buildCompareGroups`) displaying each `repo_key` once with machine rows and drift badges (`branch differs`, `commit differs`, `unpushed`, `dirty`, `stashes`, `missing on machine`)
+- Repository history trend chart (`RepoHistoryChart`) inside `RepoDetailDrawer` backed by `worker_fetch_history` (`GET /v1/history`) across `Dirty`, `Worktrees`, `Stashes`, and `Behind origin` metrics
+- Per-repository `redact_subjects` toggle and list management (`redacted_repos` in `AppScannerConfig`, `repotracker config add-redact-repo|remove-redact-repo`, Tauri `worker_toggle_repo_redaction`, `RedactedReposList`, and drawer toggle pill) with Rust + D1/MCP redaction tests
+- Three read-only Claude workflow skills under `skills/`: `repo-radar`, `repo-cleanup-plan`, and `cross-machine-check`
+- Signed Tauri v2 in-place updater (`useUpdater`, `UpdateSettings`, `tauri-plugin-updater` 2.14.1, `tauri-plugin-process` 2.4.0) with `Check for Updates`, `Update Now`, progress bar, release notes, and sidebar `Update` badge
+
+### Changed
+- Bumped Worker MCP server metadata to `1.8.0`, added `readOnlyHint: true` tool annotations (`ToolAnnotations`), and expanded tool descriptions with search keywords so hub `SEARCH_TOOLS` indexes all 10 tools
+- Expanded `worker_client::fetch_attention` to page through all attention cursors automatically
+- Extracted `DashboardSidebar` from `DashboardShell` and `remote-cache.ts` from `useMachineSnapshots` to keep React components under 300 lines
+- Aligned `@tauri-apps/*` 2.13.x/2.14.1/2.9.0/2.7.0/2.6.0 versions across `package.json`, `src-tauri/Cargo.toml`, and `src-tauri/tauri.conf.json` (`1.8.0`), and updated `.github/workflows/release.yml` for Node 22, pnpm 10, NSIS bundles, and signed `latest.json` artifacts
+
+### Fixed
+- Added vertical scrolling (`h-full overflow-y-auto`) to `SettingsPanel` so settings sections are no longer clipped on smaller windows
+- Fixed `extract_gh_username` parsing of `gh auth status` lines ending with `(keyring)` so GitHub status shows `wellforce-brandon` instead of `(keyring)`
+
 ## [1.7.0.0] - 2026-12-17
 
 ### Added

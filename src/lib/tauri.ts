@@ -3,10 +3,12 @@ import { isSnapshot, type Snapshot } from "@/types/snapshot";
 import {
 	isWorkerAttentionResponse,
 	isWorkerConfig,
+	isWorkerHistoryResponse,
 	isWorkerMachinesResponse,
 	isWorkerReposResponse,
 	type WorkerAttentionResponse,
 	type WorkerConfig,
+	type WorkerHistoryResponse,
 	type WorkerMachinesResponse,
 	type WorkerReposResponse,
 } from "@/types/worker";
@@ -134,15 +136,31 @@ export async function workerSaveConfig(args: {
 	machineId: string;
 	displayName: string;
 	redactSubjects: boolean;
+	redactedRepos?: string[];
 }): Promise<WorkerConfig> {
 	const raw: unknown = await invoke("worker_save_config", {
 		serverUrl: args.serverUrl,
 		machineId: args.machineId,
 		displayName: args.displayName,
 		redactSubjects: args.redactSubjects,
+		redactedRepos: args.redactedRepos ?? null,
 	});
 	if (!isWorkerConfig(raw)) {
 		throw new Error("Invalid worker config returned by worker_save_config");
+	}
+	return raw;
+}
+
+export async function workerToggleRepoRedaction(
+	repoKey: string,
+	redacted: boolean,
+): Promise<WorkerConfig> {
+	const raw: unknown = await invoke("worker_toggle_repo_redaction", {
+		repoKey,
+		redacted,
+	});
+	if (!isWorkerConfig(raw)) {
+		throw new Error("Invalid worker config returned by worker_toggle_repo_redaction");
 	}
 	return raw;
 }
@@ -187,6 +205,22 @@ export async function workerFetchAttention(machineId?: string): Promise<WorkerAt
 	});
 	if (!isWorkerAttentionResponse(raw)) {
 		throw new Error("Invalid response returned by worker_fetch_attention");
+	}
+	return raw;
+}
+
+export async function workerFetchHistory(args: {
+	repoKey: string;
+	machineId?: string;
+	limit?: number;
+}): Promise<WorkerHistoryResponse> {
+	const raw: unknown = await invoke("worker_fetch_history", {
+		repoKey: args.repoKey,
+		machineId: args.machineId ?? null,
+		limit: args.limit ?? null,
+	});
+	if (!isWorkerHistoryResponse(raw)) {
+		throw new Error("Invalid response returned by worker_fetch_history");
 	}
 	return raw;
 }

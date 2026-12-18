@@ -2,25 +2,46 @@ import {
 	IconAlertTriangle,
 	IconCopy,
 	IconExternalLink,
+	IconEye,
+	IconEyeOff,
 	IconFileText,
 	IconX,
 } from "@tabler/icons-react";
 import { useState } from "react";
 import type { RepoRow } from "@/hooks/useRepos";
+import { cn } from "@/lib/cn";
 import { RepoBranchesSection } from "./RepoBranchesSection";
+import { RepoHistoryChart } from "./RepoHistoryChart";
 import { RepoNotesTagsSection } from "./RepoNotesTagsSection";
 import { RepoStashesSection } from "./RepoStashesSection";
 import { RepoWorktreesSection } from "./RepoWorktreesSection";
 import { StatusBadge } from "./StatusBadge";
 
+const EMPTY_REDACTED_REPOS: string[] = [];
+
 interface RepoDetailDrawerProps {
 	repo: RepoRow | null;
+	machineId?: string;
+	workerConfigured?: boolean;
+	globalRedactSubjects?: boolean;
+	redactedRepos?: string[];
+	onToggleRedaction?: (repoKey: string, redacted: boolean) => Promise<void>;
 	onClose: () => void;
 	onReload?: () => void;
 }
 
-export function RepoDetailDrawer({ repo, onClose, onReload }: RepoDetailDrawerProps) {
+export function RepoDetailDrawer({
+	repo,
+	machineId,
+	workerConfigured = false,
+	globalRedactSubjects = false,
+	redactedRepos = EMPTY_REDACTED_REPOS,
+	onToggleRedaction,
+	onClose,
+	onReload,
+}: RepoDetailDrawerProps) {
 	const [copied, setCopied] = useState(false);
+	const [redactionBusy, setRedactionBusy] = useState(false);
 
 	if (!repo) return null;
 
@@ -34,6 +55,26 @@ export function RepoDetailDrawer({ repo, onClose, onReload }: RepoDetailDrawerPr
 
 	const wt = repo.workingTree;
 	const dirtyTotal = wt ? wt.staged + wt.unstaged + wt.untracked + wt.conflicted : 0;
+	const repoKey = repo.repoKey;
+	const isPerRepoRedacted = Boolean(
+		repoKey &&
+			redactedRepos.some(
+				(entry) =>
+					entry.toLowerCase() === repoKey.toLowerCase() ||
+					entry.toLowerCase() === repo.name.toLowerCase(),
+			),
+	);
+	const isRedacted = globalRedactSubjects || isPerRepoRedacted;
+
+	async function handleRedactionClick() {
+		if (!repoKey || !onToggleRedaction || globalRedactSubjects || redactionBusy) return;
+		setRedactionBusy(true);
+		try {
+			await onToggleRedaction(repoKey, !isPerRepoRedacted);
+		} finally {
+			setRedactionBusy(false);
+		}
+	}
 
 	return (
 		<div className="fixed inset-y-0 right-0 z-50 flex">
@@ -83,6 +124,29 @@ export function RepoDetailDrawer({ repo, onClose, onReload }: RepoDetailDrawerPr
 									{repo.defaultBranch} {repo.defaultBehindOrigin} behind origin
 								</span>
 							)}
+						{repoKey && onToggleRedaction && (
+							<button
+								type="button"
+								disabled={globalRedactSubjects || redactionBusy}
+								onClick={() => {
+									void handleRedactionClick();
+								}}
+								title={
+									globalRedactSubjects
+										? "Global subject redaction is enabled in Settings"
+										: "Toggle commit and stash subject redaction for this repository"
+								}
+								className={cn(
+									"inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs transition-colors",
+									isRedacted
+										? "border-primary/40 bg-primary/15 text-primary"
+										: "border-border text-muted-foreground hover:text-foreground",
+								)}
+							>
+								{isRedacted ? <IconEyeOff size={12} /> : <IconEye size={12} />}
+								{isRedacted ? "Subjects redacted" : "Redact subjects"}
+							</button>
+						)}
 					</div>
 
 					{repo.localPath && (
@@ -190,6 +254,10 @@ export function RepoDetailDrawer({ repo, onClose, onReload }: RepoDetailDrawerPr
 
 					{repo.branches && repo.branches.length > 0 && (
 						<RepoBranchesSection branches={repo.branches} />
+					)}
+
+					{workerConfigured && repoKey && (
+						<RepoHistoryChart repoKey={repoKey} machineId={machineId} />
 					)}
 
 					<RepoNotesTagsSection repo={repo} onReload={onReload} />

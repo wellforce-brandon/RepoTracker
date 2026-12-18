@@ -6,7 +6,10 @@ import { initDatabase } from "@/db/init";
 import { isSetupComplete } from "@/hooks/useConfig";
 import { useMachineSnapshots } from "@/hooks/useMachineSnapshots";
 import { type RepoRow, useRepos } from "@/hooks/useRepos";
+import { useUpdater } from "@/hooks/useUpdater";
+import type { MachineReposInput } from "@/types/compare";
 import { enrichLocalRepoRow } from "@/types/snapshot";
+import { workerRepoEntryToRepoRow } from "@/types/worker";
 
 type AppState = "loading" | "wizard" | "scanning" | "dashboard";
 
@@ -18,6 +21,7 @@ function normalizePathKey(rawPath: string): string {
 
 export function App() {
 	const [appState, setAppState] = useState<AppState>("loading");
+	const updater = useUpdater();
 	const { repos, runScan, loadRepos, sync } = useRepos();
 	const {
 		activeMachine,
@@ -25,16 +29,25 @@ export function App() {
 		localSnapshot,
 		localSnapshotLoading,
 		refreshLocalSnapshot,
+		workerConfig,
 		workerConfigured,
+		workerMachines,
 		remoteOtherMachines,
 		refreshWorkerMeta,
 		remoteSnapshot,
 		remoteRepos,
+		allMachineEntries,
 		remoteLoading,
 		remoteError,
 		remoteCacheFetchedAt,
 		sshHost,
 		pullRemote,
+		attentionItems,
+		attentionLoading,
+		attentionError,
+		attentionCacheFetchedAt,
+		refreshAttention,
+		toggleRepoRedaction,
 	} = useMachineSnapshots();
 
 	const [initError, setInitError] = useState<string | null>(null);
@@ -81,6 +94,64 @@ export function App() {
 		);
 	}, [repos, localSnapshot]);
 
+	const compareMachines = useMemo<MachineReposInput[]>(() => {
+		const localId = workerConfig?.machine_id ?? localSnapshot?.machine.machine_id ?? "colt-shine";
+		const localDisplay =
+			localSnapshot?.machine.display_name || workerConfig?.display_name || "Colt-Shine";
+		if (workerConfigured && workerMachines.length > 0) {
+			const machines: MachineReposInput[] = [];
+			let hasLocal = false;
+			for (const m of workerMachines) {
+				if (m.machine_id === localId) {
+					hasLocal = true;
+					machines.push({
+						machineId: m.machine_id,
+						displayName: m.display_name,
+						repos: enrichedLocalRepos,
+					});
+				} else {
+					const rows = allMachineEntries
+						.filter((e) => e.machine_id === m.machine_id)
+						.map((e, idx) => workerRepoEntryToRepoRow(e, idx));
+					machines.push({
+						machineId: m.machine_id,
+						displayName: m.display_name,
+						repos: rows,
+					});
+				}
+			}
+			if (!hasLocal) {
+				machines.unshift({
+					machineId: localId,
+					displayName: localDisplay,
+					repos: enrichedLocalRepos,
+				});
+			}
+			return machines;
+		}
+		if (remoteSnapshot) {
+			return [
+				{ machineId: localId, displayName: localDisplay, repos: enrichedLocalRepos },
+				{
+					machineId: remoteSnapshot.machine.machine_id,
+					displayName: remoteSnapshot.machine.display_name || sshHost,
+					repos: remoteRepos,
+				},
+			];
+		}
+		return [{ machineId: localId, displayName: localDisplay, repos: enrichedLocalRepos }];
+	}, [
+		workerConfig,
+		workerConfigured,
+		workerMachines,
+		localSnapshot,
+		enrichedLocalRepos,
+		allMachineEntries,
+		remoteSnapshot,
+		remoteRepos,
+		sshHost,
+	]);
+
 	switch (appState) {
 		case "loading":
 			return (
@@ -104,17 +175,29 @@ export function App() {
 				<DashboardShell
 					localRepos={enrichedLocalRepos}
 					remoteRepos={remoteRepos}
+					compareMachines={compareMachines}
 					activeMachine={activeMachine}
 					onSelectMachine={selectMachine}
 					localSnapshot={localSnapshot}
 					localSnapshotLoading={localSnapshotLoading}
+					workerConfig={workerConfig}
 					workerConfigured={workerConfigured}
+					workerMachines={workerMachines}
 					remoteMachines={remoteOtherMachines}
 					remoteSnapshot={remoteSnapshot}
 					remoteLoading={remoteLoading}
 					remoteError={remoteError}
 					remoteCacheFetchedAt={remoteCacheFetchedAt}
+					attentionItems={attentionItems}
+					attentionLoading={attentionLoading}
+					attentionError={attentionError}
+					attentionCacheFetchedAt={attentionCacheFetchedAt}
+					onRefreshAttention={() => {
+						void refreshAttention();
+					}}
+					onToggleRedaction={toggleRepoRedaction}
 					sshHost={sshHost}
+					updater={updater}
 					onPullRemote={() => {
 						void pullRemote();
 					}}

@@ -2,7 +2,7 @@ use std::io::{Read, Write};
 use std::path::PathBuf;
 
 use repotracker_core::config::{
-    default_config_path, default_outbox_dir, load_config, save_config,
+    default_config_path, default_outbox_dir, load_config, save_config, set_repo_redaction,
 };
 use repotracker_core::outbox::{list_pending, read_snapshot, write_snapshot};
 use repotracker_core::probe::ProbeOptions;
@@ -64,6 +64,7 @@ pub async fn run_scan_cmd(args: ScanArgs) -> u8 {
     let probe = ProbeOptions {
         fetch: args.fetch,
         redact_subjects: args.redact_subjects || cfg.redact_subjects,
+        redacted_repos: cfg.redacted_repos.clone(),
         allow_safe_directory: args.safe_directory,
         ..ProbeOptions::default()
     };
@@ -321,6 +322,14 @@ pub fn run_config_cmd(args: ConfigArgs) -> u8 {
         }
         ConfigAction::RemoveExclude { pattern } => {
             cfg.excluded_paths.retain(|p| p != &pattern);
+            save_and_report(&cfg)
+        }
+        ConfigAction::AddRedactRepo { repo } => {
+            set_repo_redaction(&mut cfg.redacted_repos, &repo, true);
+            save_and_report(&cfg)
+        }
+        ConfigAction::RemoveRedactRepo { repo } => {
+            set_repo_redaction(&mut cfg.redacted_repos, &repo, false);
             save_and_report(&cfg)
         }
     }

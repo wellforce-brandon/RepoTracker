@@ -30,6 +30,8 @@ pub struct AppScannerConfig {
     pub server_url: Option<String>,
     pub max_depth: usize,
     pub redact_subjects: bool,
+    #[serde(default)]
+    pub redacted_repos: Vec<String>,
 }
 
 impl Default for AppScannerConfig {
@@ -51,7 +53,30 @@ impl Default for AppScannerConfig {
             server_url: None,
             max_depth: DEFAULT_MAX_DEPTH,
             redact_subjects: false,
+            redacted_repos: Vec::new(),
         }
+    }
+}
+
+pub fn normalize_redacted_repo_entry(raw: &str) -> Option<String> {
+    let trimmed = raw.trim().to_ascii_lowercase();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed)
+    }
+}
+
+pub fn set_repo_redaction(list: &mut Vec<String>, raw_entry: &str, redacted: bool) {
+    let Some(target) = normalize_redacted_repo_entry(raw_entry) else {
+        return;
+    };
+    if redacted {
+        if !list.iter().any(|item| item.eq_ignore_ascii_case(&target)) {
+            list.push(target);
+        }
+    } else {
+        list.retain(|item| !item.eq_ignore_ascii_case(&target));
     }
 }
 

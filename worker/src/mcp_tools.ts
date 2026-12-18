@@ -78,20 +78,30 @@ async function wrapTool(run: () => Promise<unknown>): Promise<CallToolResult> {
 	}
 }
 
+const READ_ONLY_ANNOTATIONS = {
+	readOnlyHint: true,
+	destructiveHint: false,
+	idempotentHint: true,
+	openWorldHint: false,
+} as const;
+
 export function createRepoTrackerMcpServer(env: Env): McpServer {
 	const server = new McpServer({
 		name: "repotracker",
-		version: "1.6.0",
+		version: "1.8.0",
 	});
 
 	server.registerTool(
 		"list_machines",
 		{
-			description: "List registered machines with last snapshot time and stale flag.",
+			title: "RepoTracker: List Machines",
+			description:
+				"RepoTracker radar: list registered machines (such as Colt-Shine and Pendragon) with OS, git version, last snapshot time, and stale flag.",
 			inputSchema: z.object({
 				limit: optInt(),
 				cursor: optString(),
 			}),
+			annotations: READ_ONLY_ANNOTATIONS,
 		},
 		(args) =>
 			wrapTool(() =>
@@ -102,10 +112,13 @@ export function createRepoTrackerMcpServer(env: Env): McpServer {
 	server.registerTool(
 		"get_overview",
 		{
-			description: "Return per-machine counts of repos, dirty repos, unpushed repos, stashes, worktrees, plan files, and attention items.",
+			title: "RepoTracker: Get Machine Overview",
+			description:
+				"RepoTracker radar: return per-machine git summary counts of repositories, dirty trees, unpushed commits, stashes, worktrees, loose plan files, and attention items.",
 			inputSchema: z.object({
 				machine: optString(),
 			}),
+			annotations: READ_ONLY_ANNOTATIONS,
 		},
 		(args) => wrapTool(() => queryOverview(env, normStr(args.machine))),
 	);
@@ -113,7 +126,9 @@ export function createRepoTrackerMcpServer(env: Env): McpServer {
 	server.registerTool(
 		"list_attention",
 		{
-			description: "List attention items sorted by severity and age, optionally filtered by machine, kind, or minimum severity.",
+			title: "RepoTracker: List Attention Items",
+			description:
+				"RepoTracker radar: list prioritized git attention items (unpushed work, dirty default branches, old stashes, idle worktrees, far-behind branches, loose plan files, waiting PRs, stale machines) sorted by severity and age.",
 			inputSchema: z.object({
 				machine: optString(),
 				kind: optString(),
@@ -121,6 +136,7 @@ export function createRepoTrackerMcpServer(env: Env): McpServer {
 				limit: optInt(),
 				cursor: optString(),
 			}),
+			annotations: READ_ONLY_ANNOTATIONS,
 		},
 		(args) =>
 			wrapTool(() =>
@@ -137,7 +153,9 @@ export function createRepoTrackerMcpServer(env: Env): McpServer {
 	server.registerTool(
 		"list_repos",
 		{
-			description: "List repositories with summary status counts, optionally filtered by machine, dirty, ahead, or behind.",
+			title: "RepoTracker: List Repositories",
+			description:
+				"RepoTracker git inventory: list tracked repositories with branch, dirty, ahead, behind, worktree, stash, and plan-file counts, filtered by machine, dirty, ahead, or behind.",
 			inputSchema: z.object({
 				machine: optString(),
 				dirty: optBool(),
@@ -146,6 +164,7 @@ export function createRepoTrackerMcpServer(env: Env): McpServer {
 				limit: optInt(),
 				cursor: optString(),
 			}),
+			annotations: READ_ONLY_ANNOTATIONS,
 		},
 		(args) =>
 			wrapTool(() =>
@@ -163,11 +182,14 @@ export function createRepoTrackerMcpServer(env: Env): McpServer {
 	server.registerTool(
 		"get_repo",
 		{
-			description: "Get full state of one repository on one machine or across all machines, including PRs (inline arrays capped at 25; use list_worktrees/list_stashes for paging).",
+			title: "RepoTracker: Get Repository Details",
+			description:
+				"RepoTracker git detail: get full state of one repository on one machine or across all machines, including branches, worktrees, stashes, working tree counts, and open PRs (inline arrays capped at 25; use list_worktrees/list_stashes for paging).",
 			inputSchema: z.object({
 				repo_key: z.string().min(1),
 				machine: optString(),
 			}),
+			annotations: READ_ONLY_ANNOTATIONS,
 		},
 		(args) =>
 			wrapTool(() => {
@@ -182,7 +204,9 @@ export function createRepoTrackerMcpServer(env: Env): McpServer {
 	server.registerTool(
 		"list_worktrees",
 		{
-			description: "List worktrees for a repo or machine, optionally filtering idle, prunable, or merged worktrees.",
+			title: "RepoTracker: List Git Worktrees",
+			description:
+				"RepoTracker worktrees: list git worktrees for a repository or machine with branch, dirty counts, locked/prunable status, and idle or merged-into-default filters.",
 			inputSchema: z.object({
 				machine: optString(),
 				repo_key: optString(),
@@ -192,6 +216,7 @@ export function createRepoTrackerMcpServer(env: Env): McpServer {
 				limit: optInt(),
 				cursor: optString(),
 			}),
+			annotations: READ_ONLY_ANNOTATIONS,
 		},
 		(args) =>
 			wrapTool(() =>
@@ -210,13 +235,16 @@ export function createRepoTrackerMcpServer(env: Env): McpServer {
 	server.registerTool(
 		"list_stashes",
 		{
-			description: "List git stashes with age and branch, optionally filtered by repo_key or machine.",
+			title: "RepoTracker: List Git Stashes",
+			description:
+				"RepoTracker stashes: list git stash entries with age, ref, branch, and subject (null when redacted), optionally filtered by repo_key or machine.",
 			inputSchema: z.object({
 				machine: optString(),
 				repo_key: optString(),
 				limit: optInt(),
 				cursor: optString(),
 			}),
+			annotations: READ_ONLY_ANNOTATIONS,
 		},
 		(args) =>
 			wrapTool(() =>
@@ -232,13 +260,16 @@ export function createRepoTrackerMcpServer(env: Env): McpServer {
 	server.registerTool(
 		"compare_machines",
 		{
-			description: "Compare repositories across machines by repo_key (branch, ahead, behind, dirty, commit SHA).",
+			title: "RepoTracker: Compare Machines",
+			description:
+				"RepoTracker cross-machine check: compare repositories across machines (Colt-Shine vs Pendragon) by repo_key for branch drift, ahead/behind counts, dirty state, and commit SHA mismatches.",
 			inputSchema: z.object({
 				repo_key: optString(),
 				only_diff: optBool(),
 				limit: optInt(),
 				cursor: optString(),
 			}),
+			annotations: READ_ONLY_ANNOTATIONS,
 		},
 		(args) =>
 			wrapTool(() =>
@@ -254,13 +285,16 @@ export function createRepoTrackerMcpServer(env: Env): McpServer {
 	server.registerTool(
 		"list_prs",
 		{
-			description: "List synced open GitHub pull requests with review and checks state.",
+			title: "RepoTracker: List Open Pull Requests",
+			description:
+				"RepoTracker GitHub PRs: list synced open GitHub pull requests with draft status, review state, and CI checks state.",
 			inputSchema: z.object({
 				repo_key: optString(),
 				failing_only: optBool(),
 				limit: optInt(),
 				cursor: optString(),
 			}),
+			annotations: READ_ONLY_ANNOTATIONS,
 		},
 		(args) =>
 			wrapTool(() =>
@@ -276,13 +310,16 @@ export function createRepoTrackerMcpServer(env: Env): McpServer {
 	server.registerTool(
 		"get_history",
 		{
-			description: "Return how a repository's dirty, ahead, behind, worktree, and stash counts changed over retained snapshots.",
+			title: "RepoTracker: Get Repository History",
+			description:
+				"RepoTracker trend history: return how a repository's dirty, ahead, behind, worktree, stash, and plan-file counts changed across retained snapshots.",
 			inputSchema: z.object({
 				repo_key: z.string().min(1),
 				machine: optString(),
 				limit: optInt(),
 				cursor: optString(),
 			}),
+			annotations: READ_ONLY_ANNOTATIONS,
 		},
 		(args) =>
 			wrapTool(() => {

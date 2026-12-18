@@ -1,8 +1,15 @@
 import { IconCheck, IconKey, IconTrash } from "@tabler/icons-react";
 import { useEffect, useId, useState } from "react";
 import { getConfig, setConfig } from "@/hooks/useConfig";
-import { workerClearToken, workerGetConfig, workerSaveConfig, workerSetToken } from "@/lib/tauri";
+import {
+	workerClearToken,
+	workerGetConfig,
+	workerSaveConfig,
+	workerSetToken,
+	workerToggleRepoRedaction,
+} from "@/lib/tauri";
 import type { WorkerConfig } from "@/types/worker";
+import { RedactedReposList } from "./RedactedReposList";
 
 interface WorkerSettingsProps {
 	onWorkerChanged?: () => Promise<void>;
@@ -87,6 +94,17 @@ export function WorkerSettings({ onWorkerChanged }: WorkerSettingsProps) {
 			const updated = await workerClearToken();
 			setCfg(updated);
 			setStatusMsg("Cleared token from OS keychain.");
+			await onWorkerChanged?.();
+		} catch (err) {
+			setErrorMsg(err instanceof Error ? err.message : String(err));
+		}
+	}
+
+	async function handleToggleRedactedRepo(repoKey: string, redacted: boolean) {
+		setErrorMsg(null);
+		try {
+			const updated = await workerToggleRepoRedaction(repoKey, redacted);
+			setCfg(updated);
 			await onWorkerChanged?.();
 		} catch (err) {
 			setErrorMsg(err instanceof Error ? err.message : String(err));
@@ -226,6 +244,8 @@ export function WorkerSettings({ onWorkerChanged }: WorkerSettingsProps) {
 						</button>
 					</div>
 				</div>
+
+				<RedactedReposList repos={cfg?.redacted_repos ?? []} onToggle={handleToggleRedactedRepo} />
 
 				{statusMsg && <p className="text-xs text-success">{statusMsg}</p>}
 				{errorMsg && <p className="text-xs text-destructive">{errorMsg}</p>}

@@ -236,6 +236,8 @@ describe("MCP remote endpoint", () => {
 		);
 		expect(initRes.status).toBe(200);
 		expect(initRes.headers.get("content-type")).toContain("application/json");
+		const initBody = (await initRes.json()) as { result: { serverInfo: { version: string } } };
+		expect(initBody.result.serverInfo.version).toBe("1.8.0");
 
 		const listRes = await mcpPost(
 			app,
@@ -245,8 +247,12 @@ describe("MCP remote endpoint", () => {
 		);
 		expect(listRes.status).toBe(200);
 		const listBody = (await listRes.json()) as {
-			result: { tools: Array<{ name: string }> };
+			result: { tools: Array<{ name: string; annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean } }> };
 		};
+		for (const t of listBody.result.tools) {
+			expect(t.annotations?.readOnlyHint).toBe(true);
+			expect(t.annotations?.destructiveHint).toBe(false);
+		}
 		expect(listBody.result.tools.map((t) => t.name).sort()).toEqual([
 			"compare_machines",
 			"get_history",
@@ -400,5 +406,148 @@ describe("MCP remote endpoint", () => {
 		const text = errBody.result.content[0]?.text ?? "";
 		expect(text).not.toContain("no such table");
 		expect(text).toContain("Could not complete this tool call");
+	});
+
+	it("ingests a redacted repo and keeps commit/stash subjects absent from D1 and MCP responses", async () => {
+		const app = createApp();
+		const db = createTestD1();
+		const machineToken = "colt-redacted-token";
+		const mcpHash = await sha256Hex(MCP_TOKEN);
+		const env: Env = {
+			DB: db,
+			MACHINE_TOKENS_JSON: JSON.stringify({ "colt-shine": await sha256Hex(machineToken) }),
+			MCP_TOKEN_HASH: mcpHash,
+			DEFAULT_SCAN_INTERVAL_SECS: "1800",
+		};
+		const now = Math.floor(Date.now() / 1000);
+		const snapId = "550e8400-e29b-41d4-a716-446655440099";
+		const machine = {
+			machine_id: "colt-shine",
+			display_name: "Colt-Shine",
+			os: "windows",
+			git_version: "2.56.1",
+			app_version: "1.8.0",
+		};
+		const redactedRepo: RepoState = {
+			repo_key: "github.com/client/secret-app",
+			name: "secret-app",
+			path: "C:\\Github\\secret-app",
+			remote_url: "https://github.com/client/secret-app.git",
+			current_branch: "main",
+			detached: false,
+			default_branch: "main",
+			upstream: "origin/main",
+			ahead: 1,
+			behind: 0,
+			default_behind_origin: 0,
+			default_ahead_origin: 1,
+			last_commit: { sha: "abc1234", committed_at: now - 10 * 86400, subject: null },
+			last_fetch_at: now - 60,
+			working_tree: {
+				staged: 0,
+				unstaged: 0,
+				untracked: 0,
+				conflicted: 0,
+				latest_dirty_mtime: null,
+				plan_files: [],
+			},
+			worktrees: [],
+			stashes: [
+				{
+					index: 0,
+					ref_name: "stash@{0}",
+					created_at: now - 20 * 86400,
+					subject: null,
+					branch: "feature/secret",
+				},
+			],
+			branches: [],
+			error: null,
+		};
+
+		const ingestRes = await app.fetch(
+			new Request(`https://repotracker.example.workers.dev/v1/snapshots/${snapId}/repos`, {
+				method: "POST",
+				headers: {
+					Authorization: `Bearer ${machineToken}`,
+					"Content-Type": "application/json",
+				},
+				body: JSON.stringify({
+					schema_version: 1,
+					machine,
+					scanned_at: now,
+					repos: [redactedRepo],
+				}),
+			}),
+			env,
+		);
+		expect(ingestRes.status).toBe(200);
+
+		const completeRes = await app.fetch(
+			new Request(`https://repotracker.example.workers.dev/v1/snapshots/${snapId}/complete`, {
+				method: "POST",
+				headers: {
+					Authorization: `Bearer ${machineToken}`,
+					"Content-Type": "application/json",
+				},
+				body: JSON.stringify({
+					schema_version: 1,
+					machine,
+					scanned_at: now,
+					duration_ms: 50,
+					repo_count: 1,
+					error_count: 0,
+					repo_keys: [redactedRepo.repo_key],
+				}),
+			}),
+			env,
+		);
+		expect(completeRes.status).toBe(200);
+
+		const rowSnap = db.sqlite
+			.prepare("SELECT state_json FROM latest_repo_state WHERE repo_key = ?")
+			.get(redactedRepo.repo_key) as { state_json: string };
+		const stored = JSON.parse(rowSnap.state_json) as RepoState;
+		expect(stored.last_commit?.subject).toBeNull();
+		expect(stored.stashes[0]?.subject).toBeNull();
+
+		const histSnap = db.sqlite
+			.prepare("SELECT state_json FROM repo_snapshots WHERE repo_key = ?")
+			.get(redactedRepo.repo_key) as { state_json: string };
+		const histStored = JSON.parse(histSnap.state_json) as RepoState;
+		expect(histStored.last_commit?.subject).toBeNull();
+		expect(histStored.stashes[0]?.subject).toBeNull();
+
+		const callTool = async (name: string, args: Record<string, unknown>) => {
+			const res = await mcpPost(
+				app,
+				env,
+				{ jsonrpc: "2.0", id: 20, method: "tools/call", params: { name, arguments: args } },
+				{ "MCP-Protocol-Version": "2025-06-18" },
+			);
+			const body = (await res.json()) as { result: { content: Array<{ text: string }> } };
+			return JSON.parse(body.result.content[0]?.text ?? "{}");
+		};
+
+		const reposList = await callTool("list_repos", { machine: "colt-shine" });
+		expect(reposList.repos[0].repo_key).toBe(redactedRepo.repo_key);
+		expect(JSON.stringify(reposList)).not.toContain("subject");
+
+		const detail = await callTool("get_repo", { repo_key: redactedRepo.repo_key });
+		expect(detail.machines[0].state.last_commit.subject).toBeNull();
+		expect(detail.machines[0].state.stashes[0].subject).toBeNull();
+
+		const stashes = await callTool("list_stashes", { repo_key: redactedRepo.repo_key });
+		expect(stashes.stashes[0].subject).toBeNull();
+
+		const att = await callTool("list_attention", { machine: "colt-shine" });
+		expect(att.items.length).toBeGreaterThanOrEqual(2);
+		for (const item of att.items as Array<{ reason: string }>) {
+			expect(item.reason).not.toContain("undefined");
+		}
+
+		const cmp = await callTool("compare_machines", { repo_key: redactedRepo.repo_key });
+		expect(cmp.comparisons[0].repo_key).toBe(redactedRepo.repo_key);
+		expect(cmp.comparisons[0].machines[0].machine_id).toBe("colt-shine");
 	});
 });

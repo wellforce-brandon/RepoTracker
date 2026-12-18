@@ -10,6 +10,9 @@
 		"sql:allow-select",
 		"dialog:default",
 		"shell:allow-execute",
-		"shell:default"
+		"shell:default",
+		"updater:default",
+		"process:default",
+		"process:allow-restart"
 	]
 }

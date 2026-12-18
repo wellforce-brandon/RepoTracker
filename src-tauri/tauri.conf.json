@@ -1,7 +1,7 @@
 {
 	"$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
 	"productName": "RepoTracker",
-	"version": "0.1.0",
+	"version": "1.8.0",
 	"identifier": "com.repotracker.app",
 	"build": {
 		"frontendDist": "../dist",
@@ -27,6 +27,7 @@
 	},
 	"bundle": {
 		"active": true,
+		"createUpdaterArtifacts": true,
 		"targets": "all",
 		"icon": [
 			"icons/32x32.png",
@@ -39,6 +40,15 @@
 	"plugins": {
 		"sql": {
 			"preload": ["sqlite:repotracker.db"]
+		},
+		"updater": {
+			"pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEI5MTRBRTk3OTgwMjJDMDAKUldRQUxBS1lsNjRVdVVJcFJ5MkM5SUlRR3Y1QndGK0lvdWYvbTgyTmgvTXVoN1UvYmFxTkVObmsK",
+			"endpoints": [
+				"https://github.com/wellforce-brandon/RepoTracker/releases/latest/download/latest.json"
+			],
+			"windows": {
+				"installMode": "passive"
+			}
 		}
 	}
 }

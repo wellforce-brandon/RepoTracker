@@ -8,6 +8,7 @@ export interface WorkerConfig {
 	has_token: boolean;
 	token_source: string;
 	redact_subjects: boolean;
+	redacted_repos: string[];
 }
 
 export interface WorkerMachineSummary {
@@ -70,6 +71,27 @@ export interface WorkerAttentionResponse {
 	next_cursor: string | null;
 }
 
+export interface WorkerHistoryPoint {
+	snapshot_id: string;
+	machine_id: string;
+	received_at: number;
+	scanned_at: number;
+	dirty_count: number;
+	ahead_count: number;
+	behind_count: number;
+	default_behind_origin: number | null;
+	worktree_count: number;
+	stash_count: number;
+	plan_file_count: number;
+	has_error: boolean;
+}
+
+export interface WorkerHistoryResponse {
+	repo_key: string;
+	points: WorkerHistoryPoint[];
+	next_cursor: string | null;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -102,7 +124,9 @@ export function isWorkerConfig(value: unknown): value is WorkerConfig {
 		(value.server_url === undefined || isNullableString(value.server_url)) &&
 		isBoolean(value.has_token) &&
 		isString(value.token_source) &&
-		isBoolean(value.redact_subjects)
+		isBoolean(value.redact_subjects) &&
+		Array.isArray(value.redacted_repos) &&
+		value.redacted_repos.every(isString)
 	);
 }
 
@@ -187,6 +211,34 @@ export function isWorkerAttentionResponse(value: unknown): value is WorkerAttent
 	);
 }
 
+export function isWorkerHistoryPoint(value: unknown): value is WorkerHistoryPoint {
+	if (!isRecord(value)) return false;
+	return (
+		isString(value.snapshot_id) &&
+		isString(value.machine_id) &&
+		isFiniteNumber(value.received_at) &&
+		isFiniteNumber(value.scanned_at) &&
+		isFiniteNumber(value.dirty_count) &&
+		isFiniteNumber(value.ahead_count) &&
+		isFiniteNumber(value.behind_count) &&
+		(value.default_behind_origin === undefined || isNullableNumber(value.default_behind_origin)) &&
+		isFiniteNumber(value.worktree_count) &&
+		isFiniteNumber(value.stash_count) &&
+		isFiniteNumber(value.plan_file_count) &&
+		isBoolean(value.has_error)
+	);
+}
+
+export function isWorkerHistoryResponse(value: unknown): value is WorkerHistoryResponse {
+	if (!isRecord(value)) return false;
+	return (
+		isString(value.repo_key) &&
+		Array.isArray(value.points) &&
+		value.points.every(isWorkerHistoryPoint) &&
+		(value.next_cursor === undefined || isNullableString(value.next_cursor))
+	);
+}
+
 export function workerRepoEntryToRepoRow(entry: WorkerRepoEntry, index: number): RepoRow {
 	if (entry.state) {
 		return repoStateToRepoRow(entry.state, index);
@@ -236,4 +288,15 @@ export function formatCacheAge(
 	if (hours < 24) return `${hours}h ago`;
 	const days = Math.floor(hours / 24);
 	return `${days}d ago`;
+}
+
+export function formatAgeDuration(ageSecs: number): string {
+	const safe = Math.max(0, Math.floor(ageSecs));
+	if (safe < 60) return "<1m";
+	const mins = Math.floor(safe / 60);
+	if (mins < 60) return `${mins}m`;
+	const hours = Math.floor(mins / 60);
+	if (hours < 24) return `${hours}h`;
+	const days = Math.floor(hours / 24);
+	return `${days}d`;
 }

@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+	formatAgeDuration,
 	formatCacheAge,
 	isWorkerAttentionResponse,
 	isWorkerConfig,
+	isWorkerHistoryResponse,
 	isWorkerMachinesResponse,
 	isWorkerReposResponse,
 	workerRepoEntryToRepoRow,
@@ -18,9 +20,20 @@ describe("worker IPC runtime type guards and helpers", () => {
 				has_token: true,
 				token_source: "keychain",
 				redact_subjects: false,
+				redacted_repos: ["github.com/client/secret"],
 			}),
 		).toBe(true);
 
+		expect(
+			isWorkerConfig({
+				machine_id: "colt-shine",
+				display_name: "Colt-Shine",
+				server_url: null,
+				has_token: false,
+				token_source: "none",
+				redact_subjects: false,
+			}),
+		).toBe(false);
 		expect(isWorkerConfig({ machine_id: "colt-shine" })).toBe(false);
 		expect(isWorkerConfig(null)).toBe(false);
 	});
@@ -101,8 +114,32 @@ describe("worker IPC runtime type guards and helpers", () => {
 		expect(isWorkerAttentionResponse({ items: "bad" })).toBe(false);
 	});
 
-	it("should format cache ages concisely", () => {
+	it("should validate WorkerHistoryResponse and format cache ages concisely", () => {
+		const history = {
+			repo_key: "github.com/boardpandas/tcg",
+			points: [
+				{
+					snapshot_id: "snap-1",
+					machine_id: "pendragon",
+					received_at: 1_800_000_000,
+					scanned_at: 1_800_000_000,
+					dirty_count: 14,
+					ahead_count: 1,
+					behind_count: 0,
+					default_behind_origin: 77,
+					worktree_count: 211,
+					stash_count: 24,
+					plan_file_count: 21,
+					has_error: false,
+				},
+			],
+			next_cursor: null,
+		};
+		expect(isWorkerHistoryResponse(history)).toBe(true);
+		expect(isWorkerHistoryResponse({ repo_key: "x", points: [{}] })).toBe(false);
+
 		expect(formatCacheAge(1000, 1020)).toBe("just now");
+		expect(formatAgeDuration(90000)).toBe("1d");
 		expect(formatCacheAge(1000, 1300)).toBe("5m ago");
 		expect(formatCacheAge(1000, 8200)).toBe("2h ago");
 		expect(formatCacheAge(1000, 173800)).toBe("2d ago");

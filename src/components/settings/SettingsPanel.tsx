@@ -1,20 +1,26 @@
+import type { UseUpdaterResult } from "@/hooks/useUpdater";
 import { DirectorySettings } from "./DirectorySettings";
 import { GeneralSettings } from "./GeneralSettings";
 import { GitHubSettings } from "./GitHubSettings";
+import { UpdateSettings } from "./UpdateSettings";
 import { WorkerSettings } from "./WorkerSettings";
 
 interface SettingsPanelProps {
+	updater: UseUpdaterResult;
 	onReload: () => Promise<void>;
 	onWorkerChanged?: () => Promise<void>;
 }
 
-export function SettingsPanel({ onReload, onWorkerChanged }: SettingsPanelProps) {
+export function SettingsPanel({ updater, onReload, onWorkerChanged }: SettingsPanelProps) {
 	return (
-		<div className="mx-auto max-w-2xl space-y-8 overflow-auto">
-			<DirectorySettings onReload={onReload} />
-			<WorkerSettings onWorkerChanged={onWorkerChanged} />
-			<GitHubSettings />
-			<GeneralSettings />
+		<div className="h-full overflow-y-auto pr-2">
+			<div className="mx-auto max-w-2xl space-y-8 pb-8">
+				<UpdateSettings updater={updater} />
+				<DirectorySettings onReload={onReload} />
+				<WorkerSettings onWorkerChanged={onWorkerChanged} />
+				<GitHubSettings />
+				<GeneralSettings />
+			</div>
 		</div>
 	);
 }

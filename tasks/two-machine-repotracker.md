@@ -225,22 +225,22 @@ Always ask Brandon and wait for his yes before:
   - Broken `.git` resilience: exit `2` on both Windows (Colt-Shine integration/CLI tests) and Linux (Pendragon `/tmp/rt-broken-check`: `repo_count: 2`, `error_count: 1`, healthy repo probed cleanly).
   - Tauri SSH pull command (`pull_ssh_snapshot`) and frontend `isSnapshot` / `repoStateToRepoRow` runtime guards validated against live Pendragon JSON output, and full `pnpm run build` + `cargo test --workspace --all-targets` + `cargo clippy --workspace --all-targets -- -D warnings` pass.
 
-### Phase 2: Core (Implemented and Deployed; Hub Check Pending)
+### Phase 2: Core (Complete)
 - Pinned personal Cloudflare account in `worker/wrangler.toml`, created D1 database `repotracker` (`ddc912d3-0a10-4814-babc-6c39c63e0032`), applied `0001_initial.sql`, uploaded `MACHINE_TOKENS_JSON` and `MCP_TOKEN_HASH` secrets, and deployed Worker to `https://repotracker.repotracker-worker.workers.dev` (cron `*/30 * * * *`; `GITHUB_TOKEN` left unset until a fine-grained read-only PAT is added).
 - Implemented ingest API, read API, cron (PR sync, attention rules, retention), read-only `/mcp` endpoint, `repotracker scan --push`, outbox flush, OS keychain / `token.env` token storage, and Tauri Worker Read API + SQLite `remote_cache` offline fallback.
-- **Verified acceptance checks (Dec 17, 2026)**:
+- **Verified acceptance checks (Dec 17-18, 2026)**:
   - Colt-Shine (`repotracker 1.7.0`, Windows Credential Manager `token_source=keychain`): initial push `39` repos (`16` dirty, `43` worktrees, `17` stashes, `8` plan files, `0` errors, `48` attention items); `RepoTrackerScan` scheduled task installed as `COLT-SHINE\B_StL` (`Interactive`, `Limited`, every `PT30M`).
   - Pendragon (`repotracker 1.7.0`, `~/.config/repotracker/token.env` mode `0600`): initial push `28` repos (`10` dirty, `281` worktrees including `tcg` at `212` entries, `30` stashes, `44` plan files, `0` errors, `57` attention items); `repotracker-scan.timer` active every 30 minutes and manual `repotracker-scan.service` run pushed cleanly in `3.830s` wall clock (`15.700s` CPU, `113.2M` peak memory).
   - Deduplication & idempotency: `push_outbox` unit test (`outbox_retains_on_mid_push_failure_and_deduplicates_on_retry`) and live remote D1 replay against `repotracker` (`repo_snap_cnt: 1`, `snap_cnt: 1`) passed with zero duplicate rows.
-  - Live `/mcp` and Read API: `/v1/machines`, `/v1/repos`, `/v1/attention` returned live two-machine data; unauthenticated `POST /mcp` returned `401`; authenticated `initialize`, `tools/list` (10 tools), `list_machines`, `get_overview`, and `list_attention` succeeded.
-- **Remaining user step to close Phase 2**:
-  - Register `https://repotracker.repotracker-worker.workers.dev/mcp` (bearer token in `%APPDATA%\RepoTracker\mcp-token.txt`) in the Wellforce MCP hub, then confirm Claude answers `list_machines` and `list_attention` through the hub and confirm the Tauri app machine switcher renders remote machines from the Worker.
+  - Wellforce MCP Hub: registered `https://repotracker.repotracker-worker.workers.dev/mcp` as private custom server `custom:repotracker` (`Bearer`, `Full access` because Worker enforces read-only server side while `compare_machines` does not start with a hub read verb); verified Claude answers `list_machines` (`Colt-Shine` and `Pendragon`, both `stale: no`) and `list_attention` through the hub.
 
-### Phase 3: Polish
-- Radar tab, `All` cross-machine compare view, `get_history` chart, three skills in `skills/`, Linux AppImage/.deb build (if needed), `redact_subjects` toggle.
-- **Done when**:
-  - Claude, using only the hub MCP, answers "what fell off my radar on Pendragon" accurately.
-  - A redacted repo shows no commit subjects anywhere in D1 or MCP responses.
+### Phase 3: Polish (Complete)
+- Added Radar tab (`RadarView`), `All` cross-machine Compare view (`CompareView`), `get_history` inline SVG chart (`RepoHistoryChart`), three workflow skills in `skills/` (`repo-radar`, `repo-cleanup-plan`, `cross-machine-check`), per-repo `redact_subjects` toggle + CLI support (`redacted_repos`), MCP `1.8.0` `readOnlyHint` annotations + searchable descriptions, Settings vertical scrolling, `gh auth status` username parsing fix, and signed Tauri v2 in-place updater (`Check for Updates` / `Update Now`).
+- **Scope decision**: Pendragon stays headless CLI + systemd user timer (`~/.local/bin/repotracker`), while the desktop GUI and Windows NSIS auto-updater stay on Colt-Shine (revisit Linux `.deb`/AppImage only if a desktop session is used there later).
+- **Verified acceptance checks (Dec 18, 2026)**:
+  - Rust workspace tests (`14` passed, including `per_repo_redaction_strips_subjects_only_for_listed_repos` and `github::tests`) and Clippy (`0` warnings).
+  - Worker Vitest (`12` passed, including redacted repo E2E confirming absent commit/stash subjects in D1 and MCP responses), root Vitest (`24` passed, including `compare.test.ts` and `updater-format.test.ts`), Biome, `tsc`, and Vite build passed.
+  - Live Worker `1.8.0` deployed cleanly (`serverInfo.version: "1.8.0"`, all 10 tools `readOnlyHint: true`), signed release pipeline updated (`TAURI_SIGNING_PRIVATE_KEY`, matching crate/NPM versions, NSIS updater artifacts).
 
 ### Phase 4: Ship
 - Windows NSIS installer and Linux packaging, README updates, token rotation workflow, retention verification, lessons routed to LL-G via `/add-lesson`.
@@ -268,3 +268,5 @@ Always ask Brandon and wait for his yes before:
 14. **Newly provisioned `*.workers.dev` subdomain TLS propagation**: After Wrangler auto-registers a new `workers.dev` subdomain, HTTP `/health` returns `200 OK` immediately while edge HTTPS returns TLS `handshake_failure` for ~20 to 60 seconds until Cloudflare finishes issuing the edge certificate.
 15. **`reqwest 0.13` feature flags (`default-features = false`)**: Enabling only `rustls` and `json` omits `.query(...)` (encode query strings manually or add the `query` feature), and `webpki-root-certs` must be registered via `ClientBuilder::tls_certs_only(...)`.
 16. **MCP SDK v2.6.0 transport routing**: Route 2025-era clients detected by `isLegacyRequest(req)` through `WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })`, and `2026-07-28` clients through `createMcpHandler(..., { legacy: "reject", maxSubscriptions: 0 })`.
+17. **Tauri v2 crate vs NPM version parity**: `tauri build` aborts CI when `@tauri-apps/*` npm minor versions trail `Cargo.lock` crate minors (`tauri` / `tauri-plugin-*`); align `package.json` specs and `tauri.conf.json` `version` whenever updating Tauri dependencies.
+18. **`gh auth status` `(keyring)` suffix & Settings scroll containers**: `gh auth status` prints `account <user> (keyring)`, so parsing the token after `account` avoids showing `(keyring)` as the username. Inside flex `overflow-hidden` shells, give scrollable panels `h-full overflow-y-auto` so long settings lists do not clip.

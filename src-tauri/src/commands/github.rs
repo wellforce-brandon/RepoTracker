@@ -105,10 +105,38 @@ pub async fn fetch_github_repos(app: tauri::AppHandle) -> Result<Vec<GitHubRepo>
 }
 
 fn extract_gh_username(output: &str) -> Option<String> {
-    // gh auth status output contains "Logged in to github.com account USERNAME"
-    output
-        .lines()
-        .find(|l| l.contains("account"))
-        .and_then(|l| l.split_whitespace().last())
-        .map(|s| s.trim().to_string())
+    // gh auth status prints lines like:
+    //   "✓ Logged in to github.com account wellforce-brandon (keyring)"
+    //   "✓ Logged in to github.com as wellforce-brandon"
+    for line in output.lines() {
+        let tokens: Vec<&str> = line.split_whitespace().collect();
+        for keyword in ["account", "as"] {
+            if let Some(pos) = tokens.iter().position(|t| *t == keyword) {
+                if let Some(user) = tokens.get(pos + 1) {
+                    let clean = user.trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != '-' && c != '_');
+                    if !clean.is_empty() {
+                        return Some(clean.to_string());
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::extract_gh_username;
+
+    #[test]
+    fn extracts_username_when_keyring_suffix_is_present() {
+        let sample = "github.com\n  ✓ Logged in to github.com account wellforce-brandon (keyring)\n  - Active account: true\n";
+        assert_eq!(extract_gh_username(sample).as_deref(), Some("wellforce-brandon"));
+    }
+
+    #[test]
+    fn extracts_username_for_legacy_as_format() {
+        let sample = "  ✓ Logged in to github.com as wellforce-brandon\n";
+        assert_eq!(extract_gh_username(sample).as_deref(), Some("wellforce-brandon"));
+    }
 }

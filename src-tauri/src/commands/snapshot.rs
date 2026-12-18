@@ -22,6 +22,7 @@ pub async fn scan_local_snapshot(
     let probe = ProbeOptions {
         fetch: fetch.unwrap_or(false),
         redact_subjects: cfg.redact_subjects,
+        redacted_repos: cfg.redacted_repos,
         ..ProbeOptions::default()
     };
 

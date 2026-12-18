@@ -248,6 +248,7 @@ fn config_never_serializes_token_and_outbox_orders_oldest_first() {
         server_url: None,
         max_depth: 4,
         redact_subjects: false,
+        redacted_repos: vec!["github.com/org/secret".to_string()],
     };
     save_config_to(&cfg_path, &cfg).unwrap();
     let raw = fs::read_to_string(&cfg_path).unwrap();
@@ -293,5 +294,63 @@ fn validates_ssh_hosts_and_remote_normalization() {
     assert_eq!(
         normalize_remote_to_key("https://github.com/wellforce-brandon/RepoTracker.git"),
         normalize_remote_to_key("git@github.com:wellforce-brandon/RepoTracker.git")
+    );
+}
+
+#[tokio::test]
+async fn per_repo_redaction_strips_subjects_only_for_listed_repos() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+
+    let secret_repo = root.join("client-secret");
+    init_test_repo(&secret_repo);
+    git(&secret_repo, &["remote", "add", "origin", "https://github.com/client/client-secret.git"]);
+    fs::write(secret_repo.join("a.txt"), "one\n").unwrap();
+    git(&secret_repo, &["add", "a.txt"]);
+    git(&secret_repo, &["commit", "-m", "CONFIDENTIAL_COMMIT_SUBJECT"]);
+    fs::write(secret_repo.join("a.txt"), "two\n").unwrap();
+    git(&secret_repo, &["stash", "push", "-m", "CONFIDENTIAL_STASH_SUBJECT"]);
+
+    let normal_repo = root.join("open-repo");
+    init_test_repo(&normal_repo);
+    git(&normal_repo, &["remote", "add", "origin", "https://github.com/client/open-repo.git"]);
+    fs::write(normal_repo.join("b.txt"), "ok\n").unwrap();
+    git(&normal_repo, &["add", "b.txt"]);
+    git(&normal_repo, &["commit", "-m", "PUBLIC_COMMIT_SUBJECT"]);
+
+    let req = ScanRequest {
+        roots: vec![root.to_path_buf()],
+        machine_id: "colt-shine".to_string(),
+        display_name: "Colt-Shine".to_string(),
+        probe: ProbeOptions {
+            redact_subjects: false,
+            redacted_repos: vec!["github.com/client/client-secret".to_string()],
+            ..ProbeOptions::default()
+        },
+        ..ScanRequest::default()
+    };
+
+    let snap = run_scan(req).await;
+    let json = serde_json::to_string(&snap).unwrap();
+    assert!(!json.contains("CONFIDENTIAL_COMMIT_SUBJECT"));
+    assert!(!json.contains("CONFIDENTIAL_STASH_SUBJECT"));
+    assert!(json.contains("PUBLIC_COMMIT_SUBJECT"));
+
+    let redacted = snap
+        .repos
+        .iter()
+        .find(|r| r.repo_key == "github.com/client/client-secret")
+        .unwrap();
+    assert_eq!(redacted.last_commit.as_ref().unwrap().subject, None);
+    assert_eq!(redacted.stashes[0].subject, None);
+
+    let unredacted = snap
+        .repos
+        .iter()
+        .find(|r| r.repo_key == "github.com/client/open-repo")
+        .unwrap();
+    assert_eq!(
+        unredacted.last_commit.as_ref().unwrap().subject.as_deref(),
+        Some("PUBLIC_COMMIT_SUBJECT")
     );
 }

@@ -19,6 +19,7 @@ const MAX_DIRTY_MTIME_CHECKS: usize = 200;
 pub struct ProbeOptions {
     pub fetch: bool,
     pub redact_subjects: bool,
+    pub redacted_repos: Vec<String>,
     pub allow_safe_directory: bool,
     pub git_supports_ahead_behind: bool,
     pub force_rev_list_fallback: bool,
@@ -32,6 +33,7 @@ impl Default for ProbeOptions {
         Self {
             fetch: false,
             redact_subjects: false,
+            redacted_repos: Vec::new(),
             allow_safe_directory: false,
             git_supports_ahead_behind: true,
             force_rev_list_fallback: false,
@@ -60,6 +62,12 @@ pub async fn probe_repo(repo_path: &Path, machine_id: &str, opts: &ProbeOptions)
         .map(|u| u.trim().to_string())
         .filter(|u| !u.is_empty());
     let repo_key = build_repo_key(remote_url.as_deref(), machine_id, repo_path);
+    let should_redact = opts.redact_subjects
+        || opts.redacted_repos.iter().any(|entry| {
+            let trimmed = entry.trim();
+            !trimmed.is_empty()
+                && (trimmed.eq_ignore_ascii_case(&repo_key) || trimmed.eq_ignore_ascii_case(&name))
+        });
 
     if opts.fetch {
         let fetch_opts = GitCommandOptions {
@@ -103,9 +111,9 @@ pub async fn probe_repo(repo_path: &Path, machine_id: &str, opts: &ProbeOptions)
     let (default_ahead_origin, default_behind_origin) =
         probe_default_vs_origin(repo_path, &default_branch, &git_opts).await;
 
-    let last_commit = probe_last_commit(repo_path, opts.redact_subjects, &git_opts).await;
+    let last_commit = probe_last_commit(repo_path, should_redact, &git_opts).await;
     let last_fetch_at = read_fetch_head_mtime(repo_path).await;
-    let stashes = probe_stashes(repo_path, opts.redact_subjects, &git_opts).await;
+    let stashes = probe_stashes(repo_path, should_redact, &git_opts).await;
 
     let use_ahead_behind_format =
         opts.git_supports_ahead_behind && !opts.force_rev_list_fallback;

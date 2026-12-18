@@ -1,57 +1,41 @@
-import { eq } from "drizzle-orm";
 import { useCallback, useEffect, useState } from "react";
-import { remoteCache, scanDirectory } from "@/db/schema";
+import { scanDirectory } from "@/db/schema";
 import { getConfig } from "@/hooks/useConfig";
 import type { RepoRow } from "@/hooks/useRepos";
 import { db } from "@/lib/drizzle-bridge";
+import { readRemoteCache, saveRemoteCache } from "@/lib/remote-cache";
 import {
 	pullSshSnapshot,
 	scanLocalSnapshot,
+	workerFetchAttention,
 	workerFetchMachines,
 	workerFetchRepos,
 	workerGetConfig,
+	workerToggleRepoRedaction,
 } from "@/lib/tauri";
 import { repoStateToRepoRow, type Snapshot } from "@/types/snapshot";
 import {
+	isWorkerAttentionResponse,
 	isWorkerMachinesResponse,
 	isWorkerReposResponse,
+	type WorkerAttentionItem,
 	type WorkerConfig,
 	type WorkerMachineSummary,
 	type WorkerRepoEntry,
 	workerRepoEntryToRepoRow,
 } from "@/types/worker";
 
-export type MachineTab = "local" | string;
+export type MachineTab = "local" | "all" | string;
 
 const EMPTY_REMOTE_REPOS: RepoRow[] = [];
+const EMPTY_WORKER_ENTRIES: WorkerRepoEntry[] = [];
 const EMPTY_MACHINES: WorkerMachineSummary[] = [];
+const EMPTY_ATTENTION: WorkerAttentionItem[] = [];
 
-async function saveCache(cacheKey: string, payload: unknown): Promise<void> {
-	const nowSecs = Math.floor(Date.now() / 1000);
-	const payloadJson = JSON.stringify(payload);
-	await db
-		.insert(remoteCache)
-		.values({ cacheKey, payloadJson, fetchedAt: nowSecs })
-		.onConflictDoUpdate({
-			target: remoteCache.cacheKey,
-			set: { payloadJson, fetchedAt: nowSecs },
-		});
-}
-
-async function readCache<T>(
-	cacheKey: string,
-	guard: (v: unknown) => v is T,
-): Promise<{ data: T; fetchedAt: number } | null> {
-	try {
-		const rows = await db.select().from(remoteCache).where(eq(remoteCache.cacheKey, cacheKey));
-		const row = rows[0];
-		if (!row) return null;
-		const parsed: unknown = JSON.parse(row.payloadJson);
-		if (!guard(parsed)) return null;
-		return { data: parsed, fetchedAt: row.fetchedAt };
-	} catch {
-		return null;
-	}
+function mapWorkerEntries(entries: WorkerRepoEntry[]): RepoRow[] {
+	return entries.length > 0
+		? entries.map((e, i) => workerRepoEntryToRepoRow(e, i))
+		: EMPTY_REMOTE_REPOS;
 }
 
 export function useMachineSnapshots() {
@@ -64,12 +48,56 @@ export function useMachineSnapshots() {
 
 	const [remoteSnapshot, setRemoteSnapshot] = useState<Snapshot | null>(null);
 	const [workerRemoteRepos, setWorkerRemoteRepos] = useState<RepoRow[]>(EMPTY_REMOTE_REPOS);
+	const [allMachineEntries, setAllMachineEntries] =
+		useState<WorkerRepoEntry[]>(EMPTY_WORKER_ENTRIES);
 	const [remoteLoading, setRemoteLoading] = useState(false);
 	const [remoteError, setRemoteError] = useState<string | null>(null);
 	const [remoteCacheFetchedAt, setRemoteCacheFetchedAt] = useState<number | null>(null);
 	const [sshHost, setSshHost] = useState("pendragon");
 
+	const [attentionItems, setAttentionItems] = useState<WorkerAttentionItem[]>(EMPTY_ATTENTION);
+	const [attentionLoading, setAttentionLoading] = useState(false);
+	const [attentionError, setAttentionError] = useState<string | null>(null);
+	const [attentionCacheFetchedAt, setAttentionCacheFetchedAt] = useState<number | null>(null);
+
 	const workerConfigured = Boolean(workerConfig?.server_url && workerConfig.has_token);
+
+	const refreshAttention = useCallback(async () => {
+		if (!workerConfigured) {
+			setAttentionItems(EMPTY_ATTENTION);
+			setAttentionError(null);
+			setAttentionCacheFetchedAt(null);
+			return;
+		}
+		setAttentionLoading(true);
+		setAttentionError(null);
+		setAttentionCacheFetchedAt(null);
+		try {
+			const [machinesRes, attRes] = await Promise.all([
+				workerFetchMachines(),
+				workerFetchAttention(),
+			]);
+			setWorkerMachines(machinesRes.machines);
+			setAttentionItems(attRes.items.length > 0 ? attRes.items : EMPTY_ATTENTION);
+			await Promise.all([
+				saveRemoteCache("machines", machinesRes),
+				saveRemoteCache("attention", attRes),
+			]);
+		} catch (err) {
+			const message = err instanceof Error ? err.message : String(err);
+			const cached = await readRemoteCache("attention", isWorkerAttentionResponse);
+			if (cached) {
+				setAttentionItems(cached.data.items.length > 0 ? cached.data.items : EMPTY_ATTENTION);
+				setAttentionCacheFetchedAt(cached.fetchedAt);
+				setAttentionError(`Offline (showing cached radar): ${message}`);
+			} else {
+				setAttentionItems(EMPTY_ATTENTION);
+				setAttentionError(message);
+			}
+		} finally {
+			setAttentionLoading(false);
+		}
+	}, [workerConfigured]);
 
 	const refreshWorkerMeta = useCallback(async () => {
 		try {
@@ -77,17 +105,35 @@ export function useMachineSnapshots() {
 			setWorkerConfig(cfg);
 			if (cfg.server_url && cfg.has_token) {
 				try {
-					const res = await workerFetchMachines();
-					setWorkerMachines(res.machines);
-					await saveCache("machines", res);
+					const [machinesRes, attRes] = await Promise.all([
+						workerFetchMachines(),
+						workerFetchAttention(),
+					]);
+					setWorkerMachines(machinesRes.machines);
+					setAttentionItems(attRes.items.length > 0 ? attRes.items : EMPTY_ATTENTION);
+					setAttentionCacheFetchedAt(null);
+					setAttentionError(null);
+					await Promise.all([
+						saveRemoteCache("machines", machinesRes),
+						saveRemoteCache("attention", attRes),
+					]);
 				} catch {
-					const cached = await readCache("machines", isWorkerMachinesResponse);
-					if (cached) {
-						setWorkerMachines(cached.data.machines);
+					const [cachedMachines, cachedAtt] = await Promise.all([
+						readRemoteCache("machines", isWorkerMachinesResponse),
+						readRemoteCache("attention", isWorkerAttentionResponse),
+					]);
+					if (cachedMachines) setWorkerMachines(cachedMachines.data.machines);
+					if (cachedAtt) {
+						setAttentionItems(
+							cachedAtt.data.items.length > 0 ? cachedAtt.data.items : EMPTY_ATTENTION,
+						);
+						setAttentionCacheFetchedAt(cachedAtt.fetchedAt);
 					}
 				}
 			} else {
 				setWorkerMachines(EMPTY_MACHINES);
+				setAttentionItems(EMPTY_ATTENTION);
+				setAllMachineEntries(EMPTY_WORKER_ENTRIES);
 			}
 		} catch (err) {
 			console.warn("[useMachineSnapshots] worker config check failed:", err);
@@ -124,8 +170,45 @@ export function useMachineSnapshots() {
 		}
 	}, []);
 
+	const loadAllMachinesRepos = useCallback(async () => {
+		setRemoteLoading(true);
+		setRemoteError(null);
+		setRemoteCacheFetchedAt(null);
+		try {
+			const [machinesRes, reposRes] = await Promise.all([
+				workerFetchMachines(),
+				workerFetchRepos(),
+			]);
+			setWorkerMachines(machinesRes.machines);
+			setAllMachineEntries(reposRes.repos.length > 0 ? reposRes.repos : EMPTY_WORKER_ENTRIES);
+			await Promise.all([
+				saveRemoteCache("machines", machinesRes),
+				saveRemoteCache("repos:all", reposRes),
+			]);
+		} catch (err) {
+			const message = err instanceof Error ? err.message : String(err);
+			const cached = await readRemoteCache("repos:all", isWorkerReposResponse);
+			if (cached) {
+				setAllMachineEntries(
+					cached.data.repos.length > 0 ? cached.data.repos : EMPTY_WORKER_ENTRIES,
+				);
+				setRemoteCacheFetchedAt(cached.fetchedAt);
+				setRemoteError(`Offline (showing cached snapshot): ${message}`);
+			} else {
+				setAllMachineEntries(EMPTY_WORKER_ENTRIES);
+				setRemoteError(message);
+			}
+		} finally {
+			setRemoteLoading(false);
+		}
+	}, []);
+
 	const loadRemoteForMachine = useCallback(
 		async (machineId: string) => {
+			if (machineId === "all") {
+				if (workerConfigured) await loadAllMachinesRepos();
+				return;
+			}
 			setRemoteLoading(true);
 			setRemoteError(null);
 			setRemoteCacheFetchedAt(null);
@@ -137,26 +220,16 @@ export function useMachineSnapshots() {
 						workerFetchRepos(machineId),
 					]);
 					setWorkerMachines(machinesRes.machines);
-					await saveCache("machines", machinesRes);
-					await saveCache(`repos:${machineId}`, reposRes);
-					const mapped =
-						reposRes.repos.length > 0
-							? reposRes.repos.map((e: WorkerRepoEntry, i: number) =>
-									workerRepoEntryToRepoRow(e, i),
-								)
-							: EMPTY_REMOTE_REPOS;
-					setWorkerRemoteRepos(mapped);
+					await Promise.all([
+						saveRemoteCache("machines", machinesRes),
+						saveRemoteCache(`repos:${machineId}`, reposRes),
+					]);
+					setWorkerRemoteRepos(mapWorkerEntries(reposRes.repos));
 				} catch (err) {
 					const message = err instanceof Error ? err.message : String(err);
-					const cached = await readCache(`repos:${machineId}`, isWorkerReposResponse);
+					const cached = await readRemoteCache(`repos:${machineId}`, isWorkerReposResponse);
 					if (cached) {
-						const mapped =
-							cached.data.repos.length > 0
-								? cached.data.repos.map((e: WorkerRepoEntry, i: number) =>
-										workerRepoEntryToRepoRow(e, i),
-									)
-								: EMPTY_REMOTE_REPOS;
-						setWorkerRemoteRepos(mapped);
+						setWorkerRemoteRepos(mapWorkerEntries(cached.data.repos));
 						setRemoteCacheFetchedAt(cached.fetchedAt);
 						setRemoteError(`Offline (showing cached snapshot): ${message}`);
 					} else {
@@ -182,11 +255,17 @@ export function useMachineSnapshots() {
 				setRemoteLoading(false);
 			}
 		},
-		[workerConfigured, sshHost],
+		[workerConfigured, sshHost, loadAllMachinesRepos],
 	);
 
 	const pullRemote = useCallback(
 		async (hostOverride?: string) => {
+			if (activeMachine === "all") {
+				if (workerConfigured) {
+					await loadAllMachinesRepos();
+					return;
+				}
+			}
 			if (workerConfigured && activeMachine !== "local") {
 				await loadRemoteForMachine(activeMachine);
 				return;
@@ -206,7 +285,7 @@ export function useMachineSnapshots() {
 				setRemoteLoading(false);
 			}
 		},
-		[workerConfigured, activeMachine, loadRemoteForMachine, sshHost],
+		[workerConfigured, activeMachine, loadRemoteForMachine, loadAllMachinesRepos, sshHost],
 	);
 
 	const selectMachine = useCallback(
@@ -228,6 +307,15 @@ export function useMachineSnapshots() {
 			remoteError,
 			pullRemote,
 		],
+	);
+
+	const toggleRepoRedaction = useCallback(
+		async (repoKey: string, redacted: boolean) => {
+			const updated = await workerToggleRepoRedaction(repoKey, redacted);
+			setWorkerConfig(updated);
+			await refreshLocalSnapshot();
+		},
+		[refreshLocalSnapshot],
 	);
 
 	const remoteRepos = workerConfigured
@@ -253,10 +341,18 @@ export function useMachineSnapshots() {
 		refreshWorkerMeta,
 		remoteSnapshot,
 		remoteRepos,
+		allMachineEntries,
 		remoteLoading,
 		remoteError,
 		remoteCacheFetchedAt,
 		sshHost,
 		pullRemote,
+		loadRemoteForMachine,
+		attentionItems,
+		attentionLoading,
+		attentionError,
+		attentionCacheFetchedAt,
+		refreshAttention,
+		toggleRepoRedaction,
 	};
 }

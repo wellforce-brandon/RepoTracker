@@ -98,6 +98,10 @@ pub enum ConfigAction {
     AddExclude { pattern: String },
     /// Remove an excluded path or segment
     RemoveExclude { pattern: String },
+    /// Redact commit and stash subjects for a repo (repo_key or name)
+    AddRedactRepo { repo: String },
+    /// Stop redacting commit and stash subjects for a repo
+    RemoveRedactRepo { repo: String },
 }
 
 #[derive(Args)]

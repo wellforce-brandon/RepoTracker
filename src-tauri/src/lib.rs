@@ -6,6 +6,8 @@ pub fn run() {
         .plugin(tauri_plugin_sql::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .setup(|app| {
             if cfg!(debug_assertions) {
                 app.handle().plugin(
@@ -24,11 +26,13 @@ pub fn run() {
             commands::snapshot::pull_ssh_snapshot,
             commands::worker::worker_get_config,
             commands::worker::worker_save_config,
+            commands::worker::worker_toggle_repo_redaction,
             commands::worker::worker_set_token,
             commands::worker::worker_clear_token,
             commands::worker::worker_fetch_machines,
             commands::worker::worker_fetch_repos,
             commands::worker::worker_fetch_attention,
+            commands::worker::worker_fetch_history,
             commands::github::fetch_github_repos,
             commands::github::check_gh_status,
         ])

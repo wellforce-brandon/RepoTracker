@@ -1,6 +1,7 @@
 import {
 	IconCloudOff,
 	IconDeviceDesktop,
+	IconGitCompare,
 	IconRefresh,
 	IconServer,
 	IconTerminal2,
@@ -10,7 +11,7 @@ import { cn } from "@/lib/cn";
 import type { Snapshot } from "@/types/snapshot";
 import { formatCacheAge, type WorkerMachineSummary } from "@/types/worker";
 
-export type DashboardView = "dashboard" | "settings";
+export type DashboardView = "dashboard" | "radar" | "settings";
 
 interface DashboardHeaderProps {
 	view: DashboardView;
@@ -21,11 +22,14 @@ interface DashboardHeaderProps {
 	localSnapshot: Snapshot | null;
 	localSnapshotLoading: boolean;
 	workerConfigured: boolean;
+	canShowAllTab: boolean;
 	activeRemoteSummary: WorkerMachineSummary | null;
 	remoteMachines: WorkerMachineSummary[];
 	remoteSnapshot: Snapshot | null;
 	remoteLoading: boolean;
 	remoteCacheFetchedAt: number | null;
+	attentionLoading: boolean;
+	onRefreshAttention: () => void;
 	onPullRemote: () => void;
 	onRescan: () => void;
 }
@@ -47,18 +51,23 @@ export function DashboardHeader({
 	localSnapshot,
 	localSnapshotLoading,
 	workerConfigured,
+	canShowAllTab,
 	activeRemoteSummary,
 	remoteMachines,
 	remoteSnapshot,
 	remoteLoading,
 	remoteCacheFetchedAt,
+	attentionLoading,
+	onRefreshAttention,
 	onPullRemote,
 	onRescan,
 }: DashboardHeaderProps) {
+	const title = view === "dashboard" ? "Repositories" : view === "radar" ? "Radar" : "Settings";
+
 	return (
 		<header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-6 py-4">
 			<div className="flex items-center gap-4">
-				<h1 className="text-lg font-bold">{view === "dashboard" ? "Repositories" : "Settings"}</h1>
+				<h1 className="text-lg font-bold">{title}</h1>
 
 				{view === "dashboard" && (
 					<div className="inline-flex rounded-lg border border-border bg-card p-0.5">
@@ -116,9 +125,37 @@ export function DashboardHeader({
 								{sshLabel} (SSH)
 							</button>
 						)}
+
+						{canShowAllTab && (
+							<button
+								type="button"
+								onClick={() => onSelectMachine("all")}
+								className={cn(
+									"inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition-colors",
+									activeMachine === "all"
+										? "bg-primary text-primary-foreground"
+										: "text-muted-foreground hover:text-foreground",
+								)}
+							>
+								<IconGitCompare size={14} />
+								All
+							</button>
+						)}
 					</div>
 				)}
 			</div>
+
+			{view === "radar" && workerConfigured && (
+				<button
+					type="button"
+					onClick={onRefreshAttention}
+					disabled={attentionLoading}
+					className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-60"
+				>
+					<IconRefresh size={16} className={attentionLoading ? "animate-spin" : ""} />
+					{attentionLoading ? "Refreshing..." : "Refresh"}
+				</button>
+			)}
 
 			{view === "dashboard" && (
 				<div className="flex items-center gap-3">

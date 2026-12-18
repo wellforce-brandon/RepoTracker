@@ -44,6 +44,7 @@ export interface RepoRow {
 	upstream?: string | null;
 	defaultBehindOrigin?: number | null;
 	defaultAheadOrigin?: number | null;
+	lastCommitSha?: string | null;
 	lastFetchAt?: number | null;
 	workingTree?: WorkingTree;
 	worktrees?: WorktreeState[];

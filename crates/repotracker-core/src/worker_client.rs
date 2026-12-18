@@ -74,6 +74,29 @@ pub struct WorkerAttentionResponse {
     pub next_cursor: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkerHistoryPoint {
+    pub snapshot_id: String,
+    pub machine_id: String,
+    pub received_at: i64,
+    pub scanned_at: i64,
+    pub dirty_count: i64,
+    pub ahead_count: i64,
+    pub behind_count: i64,
+    pub default_behind_origin: Option<i64>,
+    pub worktree_count: i64,
+    pub stash_count: i64,
+    pub plan_file_count: i64,
+    pub has_error: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkerHistoryResponse {
+    pub repo_key: String,
+    pub points: Vec<WorkerHistoryPoint>,
+    pub next_cursor: Option<String>,
+}
+
 #[derive(Serialize)]
 struct RepoBatchRequest<'a> {
     schema_version: u32,
@@ -318,10 +341,70 @@ pub async fn fetch_attention(
 ) -> Result<WorkerAttentionResponse, String> {
     let base = normalize_server_url(server_url)?;
     let client = build_http_client()?;
-    let mut url = format!("{base}/v1/attention?limit=200");
+    let mut all_items = Vec::new();
+    let mut cursor: Option<String> = None;
+
+    for _ in 0..10 {
+        let mut url = format!("{base}/v1/attention?limit=200");
+        if let Some(m) = machine_id {
+            url.push_str("&machine=");
+            url.push_str(&percent_encode(m));
+        }
+        if let Some(ref c) = cursor {
+            url.push_str("&cursor=");
+            url.push_str(&percent_encode(c));
+        }
+
+        let res = client
+            .get(&url)
+            .bearer_auth(token)
+            .send()
+            .await
+            .map_err(|e| format!("failed to fetch attention: {e}"))?;
+        if !res.status().is_success() {
+            return Err(format!("GET /v1/attention failed ({})", res.status()));
+        }
+        let page = res
+            .json::<WorkerAttentionResponse>()
+            .await
+            .map_err(|e| format!("invalid attention response: {e}"))?;
+        all_items.extend(page.items);
+        match page.next_cursor {
+            Some(next) if !next.is_empty() => cursor = Some(next),
+            _ => break,
+        }
+    }
+
+    Ok(WorkerAttentionResponse {
+        items: all_items,
+        next_cursor: None,
+    })
+}
+
+pub async fn fetch_history(
+    server_url: &str,
+    token: &str,
+    repo_key: &str,
+    machine_id: Option<&str>,
+    limit: Option<u32>,
+) -> Result<WorkerHistoryResponse, String> {
+    let clean_repo = repo_key.trim();
+    if clean_repo.is_empty() {
+        return Err("repo_key must not be empty".to_string());
+    }
+    let clamped_limit = limit.unwrap_or(30).clamp(1, 100);
+    let base = normalize_server_url(server_url)?;
+    let client = build_http_client()?;
+    let mut url = format!(
+        "{base}/v1/history?repo_key={}&limit={clamped_limit}",
+        percent_encode(clean_repo)
+    );
     if let Some(m) = machine_id {
-        url.push_str("&machine=");
-        url.push_str(&percent_encode(m));
+        let trimmed = m.trim();
+        if !trimmed.is_empty() {
+            url.push_str("&machine=");
+            url.push_str(&percent_encode(trimmed));
+        }
     }
 
     let res = client
@@ -329,11 +412,11 @@ pub async fn fetch_attention(
         .bearer_auth(token)
         .send()
         .await
-        .map_err(|e| format!("failed to fetch attention: {e}"))?;
+        .map_err(|e| format!("failed to fetch history: {e}"))?;
     if !res.status().is_success() {
-        return Err(format!("GET /v1/attention failed ({})", res.status()));
+        return Err(format!("GET /v1/history failed ({})", res.status()));
     }
-    res.json::<WorkerAttentionResponse>()
+    res.json::<WorkerHistoryResponse>()
         .await
-        .map_err(|e| format!("invalid attention response: {e}"))
+        .map_err(|e| format!("invalid history response: {e}"))
 }
