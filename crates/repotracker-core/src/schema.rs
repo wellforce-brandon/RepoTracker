@@ -45,7 +45,43 @@ pub struct RepoState {
     pub worktrees: Vec<WorktreeState>,
     pub stashes: Vec<StashEntry>,
     pub branches: Vec<BranchState>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pull_safety: Option<PullSafetyReport>,
     pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum PullSafetyVerdict {
+    UpToDate,
+    SafeFastForward,
+    NeedsStashNonOverlapping,
+    BlockedCollision,
+    BlockedConflict,
+    DivergedUnpushed,
+    NotOnDefaultBranch,
+    NoRemoteTarget,
+    Unknown,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+pub struct PullSafetyReport {
+    pub target_ref: Option<String>,
+    pub verdict: PullSafetyVerdict,
+    pub safe_to_ff: bool,
+    pub reason: String,
+    pub behind_count: u32,
+    pub ahead_count: u32,
+    pub local_staged_files: Vec<String>,
+    pub local_modified_files: Vec<String>,
+    pub local_untracked_files: Vec<String>,
+    pub local_files_truncated: bool,
+    pub incoming_files: Vec<String>,
+    pub incoming_files_truncated: bool,
+    pub incoming_commits: Vec<CommitInfo>,
+    pub overlapping_local_files: Vec<String>,
+    pub merge_tree_conflicts: Vec<String>,
+    pub stash_count: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]

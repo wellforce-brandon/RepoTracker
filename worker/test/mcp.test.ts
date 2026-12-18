@@ -237,7 +237,7 @@ describe("MCP remote endpoint", () => {
 		expect(initRes.status).toBe(200);
 		expect(initRes.headers.get("content-type")).toContain("application/json");
 		const initBody = (await initRes.json()) as { result: { serverInfo: { version: string } } };
-		expect(initBody.result.serverInfo.version).toBe("1.9.0");
+		expect(initBody.result.serverInfo.version).toBe("1.10.0");
 
 		const listRes = await mcpPost(
 			app,
@@ -247,7 +247,12 @@ describe("MCP remote endpoint", () => {
 		);
 		expect(listRes.status).toBe(200);
 		const listBody = (await listRes.json()) as {
-			result: { tools: Array<{ name: string; annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean } }> };
+			result: {
+				tools: Array<{
+					name: string;
+					annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean };
+				}>;
+			};
 		};
 		const readOnlyTools = new Set([
 			"compare_machines",
@@ -262,9 +267,11 @@ describe("MCP remote endpoint", () => {
 			"list_repos",
 			"list_stashes",
 			"list_worktrees",
+			"review_pull_safety",
 		]);
 		const destructiveTools = new Set([
 			"remove_machine",
+			"review_pull_safety",
 			"revoke_machine_tokens",
 			"revoke_pairing_code",
 		]);
@@ -295,6 +302,7 @@ describe("MCP remote endpoint", () => {
 			"list_stashes",
 			"list_worktrees",
 			"remove_machine",
+			"review_pull_safety",
 			"revoke_machine_tokens",
 			"revoke_pairing_code",
 			"update_attention_config",
@@ -329,7 +337,11 @@ describe("MCP remote endpoint", () => {
 		expect(overview.machines).toHaveLength(2);
 		expect(overview.open_prs).toBe(1);
 
-		const attention = await callTool("list_attention", { machine: "pendragon", kind: "", severity: null });
+		const attention = await callTool("list_attention", {
+			machine: "pendragon",
+			kind: "",
+			severity: null,
+		});
 		expect(attention.items).toHaveLength(1);
 
 		const repos = await callTool("list_repos", { machine: "pendragon", dirty: "true", limit: 10 });
@@ -661,5 +673,95 @@ describe("MCP remote endpoint", () => {
 		});
 		expect(confirmedRemove.isError).toBe(false);
 		expect(confirmedRemove.data.removed).toBe(true);
+	});
+
+	it("supports review_pull_safety MCP tool and GET /v1/pull-safety with full and fallback reports", async () => {
+		const app = createApp();
+		const { db, env } = await seedMcpEnv();
+
+		// Inject a full pull_safety payload onto colt-shine tcg row
+		const existing = db.sqlite
+			.prepare("SELECT state_json FROM latest_repo_state WHERE machine_id = 'colt-shine'")
+			.get() as { state_json: string };
+		const parsedState = JSON.parse(existing.state_json) as RepoState;
+		parsedState.behind = 3;
+		parsedState.default_behind_origin = 3;
+		parsedState.pull_safety = {
+			target_ref: "origin/main",
+			verdict: "blocked_collision",
+			safe_to_ff: false,
+			reason: "1 local file(s) collide with incoming changes from origin/main.",
+			behind_count: 3,
+			ahead_count: 0,
+			local_staged_files: [],
+			local_modified_files: [],
+			local_untracked_files: ["tasks/idea.md"],
+			local_files_truncated: false,
+			incoming_files: ["tasks/idea.md", "README.md"],
+			incoming_files_truncated: false,
+			incoming_commits: [
+				{
+					sha: "abc999",
+					committed_at: Math.floor(Date.now() / 1000) - 600,
+					subject: "update idea",
+				},
+			],
+			overlapping_local_files: ["tasks/idea.md"],
+			merge_tree_conflicts: [],
+			stash_count: 0,
+		};
+		db.sqlite
+			.prepare(
+				"UPDATE latest_repo_state SET behind_count = 3, default_behind_origin = 3, state_json = ? WHERE machine_id = 'colt-shine'",
+			)
+			.run(JSON.stringify(parsedState));
+
+		// MCP tool review_pull_safety sees both full report (colt-shine) and fallback report (pendragon)
+		const mcpRes = await mcpPost(
+			app,
+			env,
+			{
+				jsonrpc: "2.0",
+				id: 40,
+				method: "tools/call",
+				params: { name: "review_pull_safety", arguments: { only_behind: "true", machine: "null" } },
+			},
+			{ "MCP-Protocol-Version": "2025-06-18" },
+		);
+		expect(mcpRes.status).toBe(200);
+		const mcpBody = (await mcpRes.json()) as { result: { content: Array<{ text: string }> } };
+		const pullSafetyData = JSON.parse(mcpBody.result.content[0]?.text ?? "{}") as {
+			items: Array<{
+				machine_id: string;
+				verdict: string;
+				analysis_depth: string;
+				overlapping_local_files: string[];
+			}>;
+			summary: { total: number; blocked: number; diverged_or_other_branch: number };
+		};
+		expect(pullSafetyData.summary.total).toBe(2);
+		expect(pullSafetyData.summary.blocked).toBe(1);
+		expect(pullSafetyData.summary.diverged_or_other_branch).toBe(1);
+
+		const coltItem = pullSafetyData.items.find((i) => i.machine_id === "colt-shine");
+		expect(coltItem?.verdict).toBe("blocked_collision");
+		expect(coltItem?.analysis_depth).toBe("full");
+		expect(coltItem?.overlapping_local_files).toEqual(["tasks/idea.md"]);
+
+		const penItem = pullSafetyData.items.find((i) => i.machine_id === "pendragon");
+		expect(penItem?.verdict).toBe("diverged_unpushed");
+		expect(penItem?.analysis_depth).toBe("summary_fallback");
+
+		// REST GET /v1/pull-safety matches
+		const restRes = await app.fetch(
+			new Request("https://worker.test/v1/pull-safety?machine=colt-shine&only_behind=true", {
+				headers: { Authorization: `Bearer ${MCP_TOKEN}` },
+			}),
+			env,
+		);
+		expect(restRes.status).toBe(200);
+		const restJson = (await restRes.json()) as { items: Array<{ verdict: string }> };
+		expect(restJson.items).toHaveLength(1);
+		expect(restJson.items[0]?.verdict).toBe("blocked_collision");
 	});
 });

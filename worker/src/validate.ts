@@ -65,6 +65,37 @@ export const branchStateSchema = z.object({
 	merged: z.boolean(),
 });
 
+export const pullSafetyVerdictSchema = z.enum([
+	"up_to_date",
+	"safe_fast_forward",
+	"needs_stash_non_overlapping",
+	"blocked_collision",
+	"blocked_conflict",
+	"diverged_unpushed",
+	"not_on_default_branch",
+	"no_remote_target",
+	"unknown",
+]);
+
+export const pullSafetyReportSchema = z.object({
+	target_ref: z.string().max(256).nullable(),
+	verdict: pullSafetyVerdictSchema,
+	safe_to_ff: z.boolean(),
+	reason: z.string().max(1024),
+	behind_count: z.number().int().min(0),
+	ahead_count: z.number().int().min(0),
+	local_staged_files: z.array(z.string().max(1024)).max(100),
+	local_modified_files: z.array(z.string().max(1024)).max(100),
+	local_untracked_files: z.array(z.string().max(1024)).max(100),
+	local_files_truncated: z.boolean(),
+	incoming_files: z.array(z.string().max(1024)).max(100),
+	incoming_files_truncated: z.boolean(),
+	incoming_commits: z.array(commitInfoSchema).max(20),
+	overlapping_local_files: z.array(z.string().max(1024)).max(100),
+	merge_tree_conflicts: z.array(z.string().max(1024)).max(100),
+	stash_count: z.number().int().min(0),
+});
+
 export const repoStateSchema = z.object({
 	repo_key: z.string().min(1).max(512),
 	name: z.string().min(1).max(256),
@@ -84,6 +115,7 @@ export const repoStateSchema = z.object({
 	worktrees: z.array(worktreeStateSchema).max(1000),
 	stashes: z.array(stashEntrySchema).max(500),
 	branches: z.array(branchStateSchema).max(2000),
+	pull_safety: pullSafetyReportSchema.nullable().optional(),
 	error: z.string().max(2048).nullable(),
 });
 

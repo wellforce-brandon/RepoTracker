@@ -83,6 +83,7 @@ export function DashboardShell({
 	} | null>(null);
 	const [pendingRepoKey, setPendingRepoKey] = useState<string | null>(null);
 	const [machinesBusy, setMachinesBusy] = useState(false);
+	const [pullBusyLabel, setPullBusyLabel] = useState<string | null>(null);
 
 	const activeRepos = activeMachine === "local" ? localRepos : remoteRepos;
 	const selectedFromList = activeRepos.find((r) => r.id === selectedRepoId) ?? null;
@@ -152,7 +153,7 @@ export function DashboardShell({
 							? "Refreshing Radar..."
 							: machinesBusy
 								? "Updating connected machines..."
-								: null;
+								: pullBusyLabel;
 
 	return (
 		<div className="flex h-screen">
@@ -258,6 +259,7 @@ export function DashboardShell({
 					setSelectedOverrideRepo(null);
 				}}
 				onReload={onReload}
+				onPullBusyChange={setPullBusyLabel}
 			/>
 		</div>
 	);

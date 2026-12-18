@@ -34,11 +34,11 @@ pub fn hidden_command(program: &str) -> Command {
     }
 }
 
-pub async fn run_git_bytes(
+pub async fn run_git_output(
     repo_path: &Path,
     args: &[&str],
     opts: &GitCommandOptions,
-) -> Result<Vec<u8>, String> {
+) -> Result<std::process::Output, String> {
     let mut cmd = hidden_command("git");
     cmd.env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_OPTIONAL_LOCKS", "0")
@@ -51,7 +51,7 @@ pub async fn run_git_bytes(
 
     cmd.arg("-C").arg(repo_path).args(args);
 
-    let output = timeout(opts.timeout, cmd.output())
+    timeout(opts.timeout, cmd.output())
         .await
         .map_err(|_| {
             format!(
@@ -60,8 +60,15 @@ pub async fn run_git_bytes(
                 opts.timeout.as_secs()
             )
         })?
-        .map_err(|e| format!("failed to run git: {e}"))?;
+        .map_err(|e| format!("failed to run git: {e}"))
+}
 
+pub async fn run_git_bytes(
+    repo_path: &Path,
+    args: &[&str],
+    opts: &GitCommandOptions,
+) -> Result<Vec<u8>, String> {
+    let output = run_git_output(repo_path, args, opts).await?;
     if output.status.success() {
         Ok(output.stdout)
     } else {

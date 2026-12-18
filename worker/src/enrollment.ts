@@ -1,7 +1,6 @@
-import { loadThresholds, recomputeAllAttention } from "./attention";
 import { parseMachineTokens, sha256Hex } from "./auth";
 import { toInt } from "./db";
-import type { AttentionThresholds, Env } from "./types";
+import type { Env } from "./types";
 
 const PAIRING_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const MACHINE_ID_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
@@ -26,7 +25,10 @@ export class DomainError extends Error {
 }
 
 export function normalizePairingCode(raw: string): string {
-	return raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+	return raw
+		.trim()
+		.toUpperCase()
+		.replace(/[^A-Z0-9]/g, "");
 }
 
 export function validateMachineId(raw: string): string {
@@ -176,8 +178,7 @@ export async function listPairingCodes(env: Env): Promise<{
 			created_at: toInt(r.created_at),
 			expires_at: expiresAt,
 			used_at: usedAt,
-			used_by_machine_id:
-				typeof r.used_by_machine_id === "string" ? r.used_by_machine_id : null,
+			used_by_machine_id: typeof r.used_by_machine_id === "string" ? r.used_by_machine_id : null,
 			status,
 		};
 	});
@@ -229,8 +230,7 @@ export async function redeemPairingCode(
 		input.display_name && input.display_name.trim().length > 0
 			? input.display_name.trim().slice(0, 80)
 			: machineId;
-	const osName =
-		input.os && input.os.trim().length > 0 ? input.os.trim().slice(0, 32) : "unknown";
+	const osName = input.os && input.os.trim().length > 0 ? input.os.trim().slice(0, 32) : "unknown";
 	const gitVersion =
 		input.git_version && input.git_version.trim().length > 0
 			? input.git_version.trim().slice(0, 64)
@@ -238,7 +238,7 @@ export async function redeemPairingCode(
 	const appVersion =
 		input.app_version && input.app_version.trim().length > 0
 			? input.app_version.trim().slice(0, 32)
-			: "1.9.0";
+			: "1.10.0";
 
 	const nowSecs = Math.floor(Date.now() / 1000);
 	const defaultInterval = Math.max(60, toInt(env.DEFAULT_SCAN_INTERVAL_SECS, 1800));
@@ -427,72 +427,5 @@ export async function removeMachine(
 		deleted_snapshots: toInt(snapCountRow?.cnt),
 		revoked_tokens: toInt(tokenCountRow?.cnt),
 		has_static_env_token: hasStatic,
-	};
-}
-
-const ATTENTION_CONFIG_BOUNDS: Record<
-	Exclude<keyof AttentionThresholds, "default_scan_interval_secs">,
-	{ min: number; max: number }
-> = {
-	unpushed_days: { min: 1, max: 365 },
-	dirty_default_days: { min: 1, max: 365 },
-	old_stash_days: { min: 1, max: 365 },
-	idle_worktree_days: { min: 1, max: 365 },
-	far_behind_commits: { min: 1, max: 10000 },
-	pr_waiting_days: { min: 1, max: 365 },
-	stale_machine_intervals: { min: 1, max: 100 },
-};
-
-export async function getAttentionConfigData(env: Env): Promise<{ thresholds: AttentionThresholds }> {
-	const defaultInterval = Math.max(60, toInt(env.DEFAULT_SCAN_INTERVAL_SECS, 1800));
-	const thresholds = await loadThresholds(env.DB, defaultInterval);
-	return { thresholds };
-}
-
-export async function updateAttentionConfigData(
-	env: Env,
-	updates: Partial<Record<Exclude<keyof AttentionThresholds, "default_scan_interval_secs">, number | null | undefined>>,
-): Promise<{ thresholds: AttentionThresholds; recomputed_items: number }> {
-	const stmts: D1PreparedStatement[] = [];
-	for (const [key, bounds] of Object.entries(ATTENTION_CONFIG_BOUNDS)) {
-		const rawVal = updates[key as keyof typeof ATTENTION_CONFIG_BOUNDS];
-		if (rawVal === undefined || rawVal === null) continue;
-		const val = Number(rawVal);
-		if (!Number.isFinite(val) || Math.trunc(val) < bounds.min || Math.trunc(val) > bounds.max) {
-			throw new DomainError(
-				400,
-				"invalid_arguments",
-				`${key} must be an integer between ${bounds.min} and ${bounds.max}.`,
-			);
-		}
-		stmts.push(
-			env.DB.prepare(
-				`INSERT INTO attention_config (key, value_int)
-         VALUES (?1, CAST(?2 AS INTEGER))
-         ON CONFLICT(key) DO UPDATE SET value_int = excluded.value_int`,
-			).bind(key, Math.trunc(val)),
-		);
-	}
-
-	if (stmts.length === 0) {
-		throw new DomainError(
-			400,
-			"invalid_arguments",
-			"Provide at least one attention threshold field to update.",
-		);
-	}
-
-	await env.DB.batch(stmts);
-	const nowSecs = Math.floor(Date.now() / 1000);
-	const defaultInterval = Math.max(60, toInt(env.DEFAULT_SCAN_INTERVAL_SECS, 1800));
-	await recomputeAllAttention(env.DB, nowSecs, defaultInterval);
-
-	const thresholds = await loadThresholds(env.DB, defaultInterval);
-	const cntRow = await env.DB.prepare("SELECT COUNT(*) AS cnt FROM attention_items").first<{
-		cnt: unknown;
-	}>();
-	return {
-		thresholds,
-		recomputed_items: toInt(cntRow?.cnt),
 	};
 }

@@ -66,6 +66,36 @@ export interface BranchState {
 	merged: boolean;
 }
 
+export type PullSafetyVerdict =
+	| "up_to_date"
+	| "safe_fast_forward"
+	| "needs_stash_non_overlapping"
+	| "blocked_collision"
+	| "blocked_conflict"
+	| "diverged_unpushed"
+	| "not_on_default_branch"
+	| "no_remote_target"
+	| "unknown";
+
+export interface PullSafetyReport {
+	target_ref: string | null;
+	verdict: PullSafetyVerdict;
+	safe_to_ff: boolean;
+	reason: string;
+	behind_count: number;
+	ahead_count: number;
+	local_staged_files: string[];
+	local_modified_files: string[];
+	local_untracked_files: string[];
+	local_files_truncated: boolean;
+	incoming_files: string[];
+	incoming_files_truncated: boolean;
+	incoming_commits: CommitInfo[];
+	overlapping_local_files: string[];
+	merge_tree_conflicts: string[];
+	stash_count: number;
+}
+
 export interface RepoState {
 	repo_key: string;
 	name: string;
@@ -85,6 +115,7 @@ export interface RepoState {
 	worktrees: WorktreeState[];
 	stashes: StashEntry[];
 	branches: BranchState[];
+	pull_safety?: PullSafetyReport | null;
 	error: string | null;
 }
 

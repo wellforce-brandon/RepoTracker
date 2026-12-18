@@ -28,6 +28,8 @@ enum Commands {
     Pair(PairArgs),
     /// Manage connected machines and pairing codes on the Worker
     Machines(MachinesArgs),
+    /// Review out-of-sync repositories read-only to check whether pulling is safe
+    ReviewPull(ReviewPullArgs),
     /// Print the snapshot JSON Schema to stdout
     Schema,
 }
@@ -182,6 +184,31 @@ pub enum MachinesAction {
     Remove { machine_id: String },
 }
 
+#[derive(Args)]
+pub struct ReviewPullArgs {
+    /// Review a single repository path instead of configured scan roots
+    #[arg(long, value_name = "PATH")]
+    pub repo: Option<PathBuf>,
+    /// Override scan roots for this review
+    #[arg(long = "root", value_name = "PATH")]
+    pub roots: Vec<PathBuf>,
+    /// Run git fetch --quiet before checking (off by default)
+    #[arg(long)]
+    pub fetch: bool,
+    /// Output JSON instead of a human-readable summary
+    #[arg(long)]
+    pub json: bool,
+    /// Only include repositories currently behind their remote tracking branch
+    #[arg(long)]
+    pub only_behind: bool,
+    /// Omit commit subjects from output
+    #[arg(long)]
+    pub redact_subjects: bool,
+    /// Pass -c safe.directory=* to git (off by default)
+    #[arg(long)]
+    pub safe_directory: bool,
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
     let cli = Cli::parse();
@@ -192,6 +219,7 @@ async fn main() -> ExitCode {
         Commands::Token(args) => commands::run_token_cmd(args),
         Commands::Pair(args) => admin_commands::run_pair_cmd(args).await,
         Commands::Machines(args) => admin_commands::run_machines_cmd(args).await,
+        Commands::ReviewPull(args) => admin_commands::run_review_pull_cmd(args).await,
         Commands::Schema => match serde_json::to_string_pretty(&snapshot_json_schema()) {
             Ok(json) => {
                 println!("{json}");

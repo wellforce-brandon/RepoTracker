@@ -12,6 +12,7 @@ import {
 	READ_ONLY_ANNOTATIONS,
 	wrapTool,
 } from "./mcp_helpers";
+import { queryPullSafety } from "./mcp_pull_safety";
 import {
 	queryCompareMachines,
 	queryHistory,
@@ -32,7 +33,7 @@ import type { Env } from "./types";
 export function createRepoTrackerMcpServer(env: Env): McpServer {
 	const server = new McpServer({
 		name: "repotracker",
-		version: "1.9.0",
+		version: "1.10.0",
 	});
 
 	server.registerTool(
@@ -47,10 +48,7 @@ export function createRepoTrackerMcpServer(env: Env): McpServer {
 			}),
 			annotations: READ_ONLY_ANNOTATIONS,
 		},
-		(args) =>
-			wrapTool(() =>
-				queryMachines(env, normOptionalInt(args.limit), normStr(args.cursor)),
-			),
+		(args) => wrapTool(() => queryMachines(env, normOptionalInt(args.limit), normStr(args.cursor))),
 	);
 
 	server.registerTool(
@@ -278,6 +276,35 @@ export function createRepoTrackerMcpServer(env: Env): McpServer {
 					cursor: normStr(args.cursor),
 				});
 			}),
+	);
+
+	server.registerTool(
+		"review_pull_safety",
+		{
+			title: "RepoTracker: Review Pull Safety",
+			description:
+				"RepoTracker pull safety: audit behind or out-of-sync repositories read-only to classify safe fast-forwards vs overlapping modified/untracked files, in-memory merge conflicts, and unpushed local commits before pulling.",
+			inputSchema: z.object({
+				machine: optString(),
+				repo_key: optString(),
+				only_behind: optBool(),
+				verdict: optString(),
+				limit: optInt(),
+				cursor: optString(),
+			}),
+			annotations: READ_ONLY_ANNOTATIONS,
+		},
+		(args) =>
+			wrapTool(() =>
+				queryPullSafety(env, {
+					machine: normStr(args.machine),
+					repo_key: normStr(args.repo_key),
+					only_behind: normBool(args.only_behind),
+					verdict: normStr(args.verdict),
+					limit: normInt(args.limit, 25, 1, 100),
+					cursor: normStr(args.cursor),
+				}),
+			),
 	);
 
 	registerAdminMcpTools(server, env);

@@ -30,6 +30,7 @@ fn make_sample_snapshot(repo_count: usize) -> Snapshot {
             worktrees: Vec::new(),
             stashes: Vec::new(),
             branches: Vec::new(),
+            pull_safety: None,
             error: None,
         })
         .collect();

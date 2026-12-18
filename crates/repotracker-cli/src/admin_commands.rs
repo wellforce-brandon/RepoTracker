@@ -1,6 +1,12 @@
+use std::path::PathBuf;
+
 use repotracker_core::config::{load_config, save_config};
+use repotracker_core::probe::ProbeOptions;
 use repotracker_core::process::detect_git_version;
+use repotracker_core::pull_safety::review_repo_pull_safety;
 use repotracker_core::remote::slugify_machine_id;
+use repotracker_core::scanner::{run_scan, ScanRequest};
+use repotracker_core::schema::PullSafetyReport;
 use repotracker_core::token::{resolve_worker_token, store_machine_token_for_platform};
 use repotracker_core::worker_admin::{
     create_pairing_code, redeem_pairing_code, remove_machine, revoke_machine_tokens,
@@ -8,7 +14,7 @@ use repotracker_core::worker_admin::{
 };
 use repotracker_core::worker_client::{fetch_machines, normalize_server_url};
 
-use crate::{MachinesAction, MachinesArgs, PairArgs};
+use crate::{MachinesAction, MachinesArgs, PairArgs, ReviewPullArgs};
 
 fn require_worker_creds() -> Result<(String, String), String> {
     let cfg = load_config().map_err(|e| format!("failed to load config: {e}"))?;
@@ -199,4 +205,148 @@ pub async fn run_machines_cmd(args: MachinesArgs) -> u8 {
             }
         }
     }
+}
+
+struct CliPullReviewEntry {
+    name: String,
+    repo_key: String,
+    path: String,
+    pull_safety: PullSafetyReport,
+}
+
+fn print_pull_report(label: &str, r: &PullSafetyReport) {
+    println!(
+        "{label}: {:?} | safe_to_ff={} | behind={} ahead={} | {}",
+        r.verdict, r.safe_to_ff, r.behind_count, r.ahead_count, r.reason
+    );
+    if !r.overlapping_local_files.is_empty() {
+        println!("  colliding_local_files: {}", r.overlapping_local_files.join(", "));
+    }
+    if !r.merge_tree_conflicts.is_empty() {
+        println!("  merge_tree_conflicts: {}", r.merge_tree_conflicts.join(", "));
+    }
+    if !r.local_staged_files.is_empty() {
+        println!("  local_staged_files: {}", r.local_staged_files.join(", "));
+    }
+    if !r.local_modified_files.is_empty() {
+        println!("  local_modified_files: {}", r.local_modified_files.join(", "));
+    }
+    if !r.local_untracked_files.is_empty() {
+        println!("  local_untracked_files: {}", r.local_untracked_files.join(", "));
+    }
+    if !r.incoming_files.is_empty() {
+        println!("  incoming_files: {}", r.incoming_files.join(", "));
+    }
+}
+
+pub async fn run_review_pull_cmd(args: ReviewPullArgs) -> u8 {
+    let cfg = match load_config() {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return 1;
+        }
+    };
+    let redact = cfg.redact_subjects || args.redact_subjects;
+
+    if let Some(repo_path) = args.repo {
+        if !repo_path.exists() {
+            eprintln!("error: repository path does not exist: {}", repo_path.display());
+            return 1;
+        }
+        return match review_repo_pull_safety(&repo_path, args.fetch, redact, args.safe_directory).await
+        {
+            Ok(report) => {
+                if args.json {
+                    match serde_json::to_string_pretty(&report) {
+                        Ok(s) => println!("{s}"),
+                        Err(e) => {
+                            eprintln!("error: failed to serialize JSON: {e}");
+                            return 1;
+                        }
+                    }
+                } else {
+                    print_pull_report(&repo_path.display().to_string(), &report);
+                }
+                0
+            }
+            Err(e) => {
+                eprintln!("error: {e}");
+                1
+            }
+        };
+    }
+
+    let roots: Vec<PathBuf> = if !args.roots.is_empty() {
+        args.roots
+    } else if !cfg.scan_roots.is_empty() {
+        cfg.scan_roots
+    } else {
+        eprintln!("error: pass --repo <PATH>, --root <PATH>, or configure scan roots");
+        return 1;
+    };
+
+    let snapshot = run_scan(ScanRequest {
+        roots,
+        single_repo: None,
+        excluded: cfg.excluded_paths,
+        max_depth: cfg.max_depth,
+        machine_id: cfg.machine_id,
+        display_name: cfg.display_name,
+        probe: ProbeOptions {
+            fetch: args.fetch,
+            redact_subjects: redact,
+            redacted_repos: cfg.redacted_repos,
+            allow_safe_directory: args.safe_directory,
+            ..ProbeOptions::default()
+        },
+        concurrency: 8,
+    })
+    .await;
+
+    let entries: Vec<CliPullReviewEntry> = snapshot
+        .repos
+        .into_iter()
+        .filter_map(|r| {
+            let ps = r.pull_safety?;
+            if args.only_behind && ps.behind_count == 0 {
+                return None;
+            }
+            Some(CliPullReviewEntry {
+                name: r.name,
+                repo_key: r.repo_key,
+                path: r.path,
+                pull_safety: ps,
+            })
+        })
+        .collect();
+
+    if args.json {
+        let json_entries: Vec<serde_json::Value> = entries
+            .iter()
+            .map(|e| {
+                serde_json::json!({
+                    "name": e.name,
+                    "repo_key": e.repo_key,
+                    "path": e.path,
+                    "pull_safety": e.pull_safety,
+                })
+            })
+            .collect();
+        match serde_json::to_string_pretty(&json_entries) {
+            Ok(s) => println!("{s}"),
+            Err(e) => {
+                eprintln!("error: failed to serialize JSON: {e}");
+                return 1;
+            }
+        }
+    } else if entries.is_empty() {
+        println!("No matching repositories.");
+    } else {
+        for entry in &entries {
+            print_pull_report(&format!("{} ({})", entry.name, entry.path), &entry.pull_safety);
+        }
+    }
+
+    if snapshot.error_count > 0 { 2 } else { 0 }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import snapshotSchema from "../../schema/snapshot.schema.json";
-import { isSnapshot, repoStateToRepoRow, type Snapshot } from "./snapshot";
+import { enrichLocalRepoRow, isSnapshot, repoStateToRepoRow, type Snapshot } from "./snapshot";
 
 function makeValidSnapshot(): Snapshot {
 	return {
@@ -172,5 +172,44 @@ describe("snapshot type guards and schema contract", () => {
 		for (const key of snapshotSchema.definitions.RepoState.required) {
 			expect(firstRepo).toHaveProperty(key);
 		}
+	});
+
+	it("accepts populated pull_safety and refreshes live local row metrics", () => {
+		const snap = makeValidSnapshot();
+		const first = snap.repos[0];
+		if (!first) return;
+		first.ahead = 0;
+		first.behind = 3;
+		first.current_branch = "main";
+		first.detached = false;
+		first.pull_safety = {
+			target_ref: "origin/main",
+			verdict: "safe_fast_forward",
+			safe_to_ff: true,
+			reason: "Safe to fast-forward 3 commits.",
+			behind_count: 3,
+			ahead_count: 0,
+			local_staged_files: [],
+			local_modified_files: [],
+			local_untracked_files: [],
+			local_files_truncated: false,
+			incoming_files: ["README.md"],
+			incoming_files_truncated: false,
+			incoming_commits: [],
+			overlapping_local_files: [],
+			merge_tree_conflicts: [],
+			stash_count: 0,
+		};
+
+		expect(isSnapshot(snap)).toBe(true);
+		const remoteRow = repoStateToRepoRow(first, 0);
+		expect(remoteRow.pullSafety?.verdict).toBe("safe_fast_forward");
+
+		const staleLocal = repoStateToRepoRow({ ...first, behind: 0, pull_safety: null }, 0);
+		staleLocal.isRemote = false;
+		const refreshed = enrichLocalRepoRow(staleLocal, first);
+		expect(refreshed.behindCount).toBe(3);
+		expect(refreshed.syncStatus).toBe("behind");
+		expect(refreshed.pullSafety?.verdict).toBe("safe_fast_forward");
 	});
 });

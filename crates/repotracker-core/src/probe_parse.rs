@@ -14,6 +14,10 @@ pub struct ParsedStatus {
     pub untracked: u32,
     pub conflicted: u32,
     pub dirty_paths: Vec<String>,
+    pub staged_paths: Vec<String>,
+    pub unstaged_paths: Vec<String>,
+    pub untracked_paths: Vec<String>,
+    pub conflicted_paths: Vec<String>,
     pub plan_files: Vec<String>,
 }
 
@@ -67,14 +71,26 @@ pub fn parse_status_v2_z(bytes: &[u8]) -> ParsedStatus {
         } else if line.starts_with("1 ") {
             let parts: Vec<&str> = line.splitn(9, ' ').collect();
             if parts.len() == 9 {
-                apply_xy(parts[1], &mut out.staged, &mut out.unstaged);
-                record_dirty_path(parts[8], &mut out.dirty_paths, &mut plan_set);
+                let (has_staged, has_unstaged) = apply_xy(parts[1], &mut out.staged, &mut out.unstaged);
+                let rel = record_dirty_path(parts[8], &mut out.dirty_paths, &mut plan_set);
+                if has_staged {
+                    out.staged_paths.push(rel.clone());
+                }
+                if has_unstaged {
+                    out.unstaged_paths.push(rel);
+                }
             }
         } else if line.starts_with("2 ") {
             let parts: Vec<&str> = line.splitn(10, ' ').collect();
             if parts.len() == 10 {
-                apply_xy(parts[1], &mut out.staged, &mut out.unstaged);
-                record_dirty_path(parts[9], &mut out.dirty_paths, &mut plan_set);
+                let (has_staged, has_unstaged) = apply_xy(parts[1], &mut out.staged, &mut out.unstaged);
+                let rel = record_dirty_path(parts[9], &mut out.dirty_paths, &mut plan_set);
+                if has_staged {
+                    out.staged_paths.push(rel.clone());
+                }
+                if has_unstaged {
+                    out.unstaged_paths.push(rel);
+                }
             }
             // Porcelain v2 -z puts origPath as the next NUL-delimited token for rename/copy records.
             if idx < tokens.len() {
@@ -84,12 +100,24 @@ pub fn parse_status_v2_z(bytes: &[u8]) -> ParsedStatus {
             let parts: Vec<&str> = line.splitn(11, ' ').collect();
             if parts.len() == 11 {
                 out.conflicted += 1;
-                record_dirty_path(parts[10], &mut out.dirty_paths, &mut plan_set);
+                let rel = record_dirty_path(parts[10], &mut out.dirty_paths, &mut plan_set);
+                out.conflicted_paths.push(rel);
             }
         } else if let Some(rel) = line.strip_prefix("? ") {
             out.untracked += 1;
-            record_dirty_path(rel, &mut out.dirty_paths, &mut plan_set);
+            let rel = record_dirty_path(rel, &mut out.dirty_paths, &mut plan_set);
+            out.untracked_paths.push(rel);
         }
+    }
+
+    for list in [
+        &mut out.staged_paths,
+        &mut out.unstaged_paths,
+        &mut out.untracked_paths,
+        &mut out.conflicted_paths,
+    ] {
+        list.sort();
+        list.dedup();
     }
 
     let mut plan_files: Vec<String> = plan_set.into_iter().collect();
@@ -98,24 +126,28 @@ pub fn parse_status_v2_z(bytes: &[u8]) -> ParsedStatus {
     out
 }
 
-fn apply_xy(xy: &str, staged: &mut u32, unstaged: &mut u32) {
+fn apply_xy(xy: &str, staged: &mut u32, unstaged: &mut u32) -> (bool, bool) {
     let mut chars = xy.chars();
     let x = chars.next().unwrap_or('.');
     let y = chars.next().unwrap_or('.');
-    if x != '.' {
+    let has_staged = x != '.';
+    let has_unstaged = y != '.';
+    if has_staged {
         *staged += 1;
     }
-    if y != '.' {
+    if has_unstaged {
         *unstaged += 1;
     }
+    (has_staged, has_unstaged)
 }
 
-fn record_dirty_path(raw: &str, dirty_paths: &mut Vec<String>, plan_set: &mut HashSet<String>) {
+fn record_dirty_path(raw: &str, dirty_paths: &mut Vec<String>, plan_set: &mut HashSet<String>) -> String {
     let rel = raw.replace('\\', "/");
     if is_plan_file(&rel) {
         plan_set.insert(rel.clone());
     }
-    dirty_paths.push(rel);
+    dirty_paths.push(rel.clone());
+    rel
 }
 
 pub fn is_plan_file(rel_path: &str) -> bool {

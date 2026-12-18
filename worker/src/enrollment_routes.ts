@@ -1,16 +1,15 @@
 import type { Context } from "hono";
 import { z } from "zod";
+import { getAttentionConfigData, updateAttentionConfigData } from "./attention_config";
 import { authenticateRead } from "./auth";
 import {
 	createPairingCode,
 	DomainError,
-	getAttentionConfigData,
 	listPairingCodes,
 	redeemPairingCode,
 	removeMachine,
 	revokeMachineTokens,
 	revokePairingCode,
-	updateAttentionConfigData,
 	updateMachineMeta,
 } from "./enrollment";
 import type { Env } from "./types";
@@ -144,9 +143,7 @@ export async function handleUpdateMachine(c: Context<{ Bindings: Env }>): Promis
 	}
 }
 
-export async function handleRevokeMachineTokens(
-	c: Context<{ Bindings: Env }>,
-): Promise<Response> {
+export async function handleRevokeMachineTokens(c: Context<{ Bindings: Env }>): Promise<Response> {
 	if (!(await authenticateRead(c.req.raw, c.env))) {
 		return c.json({ error: "Unauthorized" }, 401);
 	}

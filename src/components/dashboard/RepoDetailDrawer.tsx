@@ -10,6 +10,7 @@ import {
 import { useState } from "react";
 import type { RepoRow } from "@/hooks/useRepos";
 import { cn } from "@/lib/cn";
+import { PullSafetyPanel } from "./PullSafetyPanel";
 import { RepoBranchesSection } from "./RepoBranchesSection";
 import { RepoHistoryChart } from "./RepoHistoryChart";
 import { RepoNotesTagsSection } from "./RepoNotesTagsSection";
@@ -27,7 +28,8 @@ interface RepoDetailDrawerProps {
 	redactedRepos?: string[];
 	onToggleRedaction?: (repoKey: string, redacted: boolean) => Promise<void>;
 	onClose: () => void;
-	onReload?: () => void;
+	onReload?: () => Promise<void> | void;
+	onPullBusyChange?: (label: string | null) => void;
 }
 
 export function RepoDetailDrawer({
@@ -39,6 +41,7 @@ export function RepoDetailDrawer({
 	onToggleRedaction,
 	onClose,
 	onReload,
+	onPullBusyChange,
 }: RepoDetailDrawerProps) {
 	const [copied, setCopied] = useState(false);
 	const [redactionBusy, setRedactionBusy] = useState(false);
@@ -245,6 +248,13 @@ export function RepoDetailDrawer({
 							)}
 						</div>
 					)}
+
+					<PullSafetyPanel
+						key={repo.localPath ?? repo.repoKey ?? String(repo.id)}
+						repo={repo}
+						onReload={onReload}
+						onBusyChange={onPullBusyChange}
+					/>
 
 					{repo.worktrees && repo.worktrees.length > 0 && (
 						<RepoWorktreesSection worktrees={repo.worktrees} />

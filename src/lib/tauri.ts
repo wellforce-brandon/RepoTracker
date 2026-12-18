@@ -1,4 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
+import {
+	isPullSafetyReport,
+	isSafePullOutcome,
+	type PullSafetyReport,
+	type SafePullOutcome,
+} from "@/types/pull-safety";
 import { isSnapshot, type Snapshot } from "@/types/snapshot";
 import {
 	isWorkerAttentionResponse,
@@ -319,6 +325,36 @@ export async function workerRemoveMachine(machineId: string): Promise<RemoveMach
 	const raw: unknown = await invoke("worker_remove_machine", { machineId });
 	if (!isRemoveMachineResponse(raw)) {
 		throw new Error("Invalid response returned by worker_remove_machine");
+	}
+	return raw;
+}
+
+export async function reviewRepoPullSafety(
+	path: string,
+	fetch?: boolean,
+): Promise<PullSafetyReport> {
+	const raw: unknown = await invoke("review_repo_pull_safety_cmd", {
+		path,
+		fetch: fetch ?? false,
+	});
+	if (!isPullSafetyReport(raw)) {
+		throw new Error("Invalid response returned by review_repo_pull_safety_cmd");
+	}
+	return raw;
+}
+
+export async function safeFastForwardRepo(path: string): Promise<SafePullOutcome> {
+	const raw: unknown = await invoke("safe_fast_forward_repo_cmd", { path });
+	if (!isSafePullOutcome(raw)) {
+		throw new Error("Invalid response returned by safe_fast_forward_repo_cmd");
+	}
+	return raw;
+}
+
+export async function safeStashAndFastForwardRepo(path: string): Promise<SafePullOutcome> {
+	const raw: unknown = await invoke("safe_stash_and_fast_forward_repo_cmd", { path });
+	if (!isSafePullOutcome(raw)) {
+		throw new Error("Invalid response returned by safe_stash_and_fast_forward_repo_cmd");
 	}
 	return raw;
 }

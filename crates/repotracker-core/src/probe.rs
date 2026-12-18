@@ -10,6 +10,7 @@ use crate::probe_parse::{
 };
 use crate::probe_worktree::probe_worktrees;
 use crate::process::{run_git, run_git_bytes, GitCommandOptions};
+use crate::pull_safety::analyze_pull_safety;
 use crate::remote::build_repo_key;
 use crate::schema::{BranchState, CommitInfo, RepoState, StashEntry, WorkingTree};
 
@@ -127,6 +128,18 @@ pub async fn probe_repo(repo_path: &Path, machine_id: &str, opts: &ProbeOptions)
 
     let worktrees =
         probe_worktrees(repo_path, &working_tree, &branches, opts, &git_opts).await;
+    let pull_safety = analyze_pull_safety(
+        repo_path,
+        &status,
+        &default_branch,
+        remote_url.as_deref(),
+        default_ahead_origin,
+        default_behind_origin,
+        u32::try_from(stashes.len()).unwrap_or(u32::MAX),
+        should_redact,
+        &git_opts,
+    )
+    .await;
 
     RepoState {
         repo_key,
@@ -147,6 +160,7 @@ pub async fn probe_repo(repo_path: &Path, machine_id: &str, opts: &ProbeOptions)
         worktrees,
         stashes,
         branches,
+        pull_safety: Some(pull_safety),
         error: None,
     }
 }
@@ -177,6 +191,7 @@ fn error_repo_state(
         worktrees: Vec::new(),
         stashes: Vec::new(),
         branches: Vec::new(),
+        pull_safety: None,
         error: Some(err),
     }
 }
@@ -199,7 +214,7 @@ async fn compute_latest_dirty_mtime(repo_path: &Path, dirty_paths: &[String]) ->
     max_ts
 }
 
-async fn detect_default_branch(repo_path: &Path, opts: &GitCommandOptions) -> String {
+pub(crate) async fn detect_default_branch(repo_path: &Path, opts: &GitCommandOptions) -> String {
     if let Ok(head) = run_git(
         repo_path,
         &["symbolic-ref", "refs/remotes/origin/HEAD", "--short"],
@@ -235,7 +250,7 @@ async fn detect_default_branch(repo_path: &Path, opts: &GitCommandOptions) -> St
     "main".to_string()
 }
 
-async fn probe_default_vs_origin(
+pub(crate) async fn probe_default_vs_origin(
     repo_path: &Path,
     default_branch: &str,
     opts: &GitCommandOptions,
@@ -282,7 +297,7 @@ async fn read_fetch_head_mtime(repo_path: &Path) -> Option<i64> {
     Some(dur.as_secs() as i64)
 }
 
-async fn probe_stashes(
+pub(crate) async fn probe_stashes(
     repo_path: &Path,
     redact_subjects: bool,
     opts: &GitCommandOptions,

@@ -20,22 +20,23 @@ Wellforce MCP Hub / Claude <------------------+
 - **Cross-machine visibility**: Machine switcher (`This Machine`, remote machines, `All`) comparing branch drift, ahead/behind counts, worktrees, stashes, dirty trees, and loose plan files across hosts, plus a dedicated **Machines** tab (`MachinesView`) showing host health, git/app versions, auth status, and one-time machine enrollment.
 - **Self-service machine pairing**: Generate short-lived `RT-XXXX-XXXX-XXXX` pairing codes from **Machines -> Add Machine**, CLI (`repotracker machines pair-code`), or Claude via MCP, and enroll new Windows or Linux hosts automatically without editing Worker secrets manually.
 - **Attention Radar**: Highlights unpushed commits, dirty default branches, old stashes, idle or prunable worktrees, far-behind default branches, loose `tasks/*.md` / `plans/**/*.md` files, waiting PRs, and stale machines.
+- **Pull Safety Review & Safe Local Pull**: Classifies behind or out-of-sync repositories before pulling (showing local dirty/untracked files, incoming files/commits, exact path collisions, and simulated in-memory `git merge-tree` conflicts), offers confirmation-guarded local-only **Fast-Forward** and **Safety Stash & Fast-Forward** actions in the repo drawer, and exposes read-only `repotracker review-pull` + MCP inspection.
 - **Per-repo & global redaction**: Toggle `redact_subjects` globally or per `repo_key` so commit and stash subjects are stripped before snapshots leave the machine.
-- **Remote MCP with full parity (`/mcp`)**: Exposes 18 tools (12 read-only queries including `list_machines`, `get_overview`, `list_attention`, `list_repos`, `get_repo`, `list_worktrees`, `list_stashes`, `compare_machines`, `list_prs`, `get_history`, `list_pairing_codes`, and `get_attention_config`; plus 6 management/config tools: `create_pairing_code`, `revoke_pairing_code`, `update_machine`, `revoke_machine_tokens`, `remove_machine`, and `update_attention_config`), paired with workflow skills under `skills/`.
+- **Remote MCP with full parity (`/mcp`)**: Exposes 19 tools (13 read-only queries including `list_machines`, `get_overview`, `list_attention`, `list_repos`, `get_repo`, `list_worktrees`, `list_stashes`, `compare_machines`, `list_prs`, `get_history`, `list_pairing_codes`, `get_attention_config`, and `review_pull_safety`; plus 6 management/config tools: `create_pairing_code`, `revoke_pairing_code`, `update_machine`, `revoke_machine_tokens`, `remove_machine`, and `update_attention_config`), paired with workflow skills under `skills/`.
 - **Fast launch & background animations**: Launches straight into the dashboard from SQLite cache when recently synced (`skip_sync_hours` default 3 hours) while showing live background activity bars (`ActivityBar`, header pill, progress bars).
 - **Signed in-place updater**: Windows NSIS builds include signed update manifests (`latest.json`) checked from Settings (`Check for Updates` / `Update Now`).
 
 ## Repository Layout
 
 - `crates/repotracker-core/`: Shared Rust library (repo discovery, Git probes, Serde snapshot model, outbox, Worker client, SHA-256 token utilities).
-- `crates/repotracker-cli/`: Headless `repotracker` CLI binary (`scan`, `outbox`, `config`, `token`, `pair`, `machines`, `schema`).
-- `src/`: React + TypeScript + Tailwind desktop frontend (5-step first-run wizard including Worker Sync pairing, Radar, Machines, Compare, Repo detail + history chart, Settings, Updater).
+- `crates/repotracker-cli/`: Headless `repotracker` CLI binary (`scan`, `review-pull`, `outbox`, `config`, `token`, `pair`, `machines`, `schema`).
+- `src/`: React + TypeScript + Tailwind desktop frontend (5-step first-run wizard including Worker Sync pairing, Radar, Machines, Compare, Repo detail + Pull Safety panel + history chart, Settings, Updater).
 - `src-tauri/`: Tauri 2 Rust backend, SQLite migrations, capability permissions, and application icons.
 - `worker/`: Cloudflare Worker (`Hono` + `Zod` + `@modelcontextprotocol/server`), D1 SQL migrations, attention engine, GitHub PR sync, retention cron, and Vitest suite.
 - `schema/snapshot.schema.json`: Shared contract between Rust snapshots and Worker validation.
 - `scripts/rotate-token.ps1`: Dry-run-by-default zero-downtime bearer token rotation helper.
-- `skills/`: Markdown guides (`repo-radar`, `repo-cleanup-plan`, `cross-machine-check`, `manage-machines`).
-- `tasks/`: Phase-based architecture and ship plans (`HANDOFF.md`, `machines-pairing-and-mcp-parity.md`) plus accumulated lessons learned.
+- `skills/`: Markdown guides (`repo-radar`, `repo-cleanup-plan`, `cross-machine-check`, `manage-machines`, `review-pull-safety`).
+- `tasks/`: Phase-based architecture and ship plans (`HANDOFF.md`, `machines-pairing-and-mcp-parity.md`, `pull-safety-review.md`) plus accumulated lessons learned.
 
 ## Quick Start & Development
 
@@ -68,6 +69,7 @@ repotracker machines remove home-laptop
 repotracker scan --json
 repotracker scan --push
 repotracker scan --repo /path/to/repo --fetch
+repotracker review-pull --only-behind --fetch --json
 repotracker outbox list
 repotracker outbox flush
 repotracker config show

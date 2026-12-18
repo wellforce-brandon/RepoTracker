@@ -1,0 +1,12 @@
+# Review Pull Safety Before Syncing Main
+
+Use this skill when Brandon asks whether behind or out-of-sync repositories are safe to pull/fast-forward without wiping out local uncommitted or untracked work.
+
+## Workflow
+1. Call `review_pull_safety` (defaults to `only_behind: true`). Pass optional `machine` (`colt-shine`, `pendragon`), `repo_key`, or `verdict` (`safe_fast_forward`, `needs_stash_non_overlapping`, `blocked_collision`, `blocked_conflict`, `diverged_unpushed`).
+2. Group results clearly by verdict for Brandon:
+   - **Safe Fast-Forward (`safe_fast_forward`)**: clean default branch (`ahead == 0`, zero colliding files, zero merge-tree conflicts). Note any untouched non-colliding `local_untracked_files` explicitly so Brandon knows they stay untouched. Recommend `git pull --ff-only`.
+   - **Needs Review / Safety Stash (`needs_stash_non_overlapping`)**: tracked edits exist outside incoming remote files (`local_staged_files` / `local_modified_files`). List the exact files and recommend reviewing or stashing (`git stash push -u`) before pulling.
+   - **Blocked (`blocked_collision` / `blocked_conflict`)**: name the exact `overlapping_local_files` and `merge_tree_conflicts` that would block or conflict with `origin/<default>`. Do not tell Brandon to run destructive clean/reset commands.
+   - **Unpushed or Other Branch (`diverged_unpushed` / `not_on_default_branch`)**: highlight `ahead_count` unpushed commits or active feature branch so forgotten work is pushed or reviewed first.
+3. If `analysis_depth` is `"summary_fallback"` (from an older scanner version) and dirty files exist, advise re-scanning on that machine (`repotracker review-pull`) before pulling.

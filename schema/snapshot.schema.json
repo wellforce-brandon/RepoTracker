@@ -156,6 +156,120 @@
         }
       }
     },
+    "PullSafetyReport": {
+      "type": "object",
+      "required": [
+        "ahead_count",
+        "behind_count",
+        "incoming_commits",
+        "incoming_files",
+        "incoming_files_truncated",
+        "local_files_truncated",
+        "local_modified_files",
+        "local_staged_files",
+        "local_untracked_files",
+        "merge_tree_conflicts",
+        "overlapping_local_files",
+        "reason",
+        "safe_to_ff",
+        "stash_count",
+        "verdict"
+      ],
+      "properties": {
+        "ahead_count": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "behind_count": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "incoming_commits": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/CommitInfo"
+          }
+        },
+        "incoming_files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "incoming_files_truncated": {
+          "type": "boolean"
+        },
+        "local_files_truncated": {
+          "type": "boolean"
+        },
+        "local_modified_files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "local_staged_files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "local_untracked_files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "merge_tree_conflicts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "overlapping_local_files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "reason": {
+          "type": "string"
+        },
+        "safe_to_ff": {
+          "type": "boolean"
+        },
+        "stash_count": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "target_ref": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "verdict": {
+          "$ref": "#/definitions/PullSafetyVerdict"
+        }
+      }
+    },
+    "PullSafetyVerdict": {
+      "type": "string",
+      "enum": [
+        "up_to_date",
+        "safe_fast_forward",
+        "needs_stash_non_overlapping",
+        "blocked_collision",
+        "blocked_conflict",
+        "diverged_unpushed",
+        "not_on_default_branch",
+        "no_remote_target",
+        "unknown"
+      ]
+    },
     "RepoState": {
       "type": "object",
       "required": [
@@ -244,6 +358,16 @@
         },
         "path": {
           "type": "string"
+        },
+        "pull_safety": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/PullSafetyReport"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "remote_url": {
           "type": [

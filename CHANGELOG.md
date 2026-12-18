@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.10.0.0] - 2026-12-18
+
+### Added
+- **Read-only Pull Safety Analyzer**: Added `analyze_pull_safety` and `review_repo_pull_safety` in `crates/repotracker-core/src/pull_safety.rs` classifying repositories into `up_to_date`, `safe_fast_forward`, `needs_stash_non_overlapping`, `blocked_collision`, `blocked_conflict`, `diverged_unpushed`, `not_on_default_branch`, `no_remote_target`, or `unknown` with full-set path collision detection, up to 10 incoming commits (respecting `redact_subjects`), and read-only in-memory `git merge-tree --write-tree --name-only -z` simulation
+- **CLI & Schema Support**: Added optional `pull_safety` (`PullSafetyReport`) to `RepoState` and `schema/snapshot.schema.json` (preserving backwards compatibility with `1.9.0` snapshots) and added `repotracker review-pull` (`--repo`, `--root`, `--fetch`, `--json`, `--only-behind`, `--redact-subjects`, `--safe-directory`)
+- **Worker & 19-Tool MCP Parity**: Added `GET /v1/pull-safety` and read-only MCP tool `review_pull_safety` (#19 at `/mcp`) in `worker/src/mcp_pull_safety.ts` with `summary_fallback` support for older clients plus `skills/review-pull-safety.md`
+- **Desktop Drawer Pull Safety UI & Non-Destructive Local Pull Actions**: Added `PullSafetyPanel` and `PullSafetyFileList` inside `RepoDetailDrawer` with confirmation-guarded local actions (`safe_fast_forward_repo` strictly running `git merge --ff-only`, and `safe_stash_and_fast_forward_repo` creating a labeled `repotracker-pre-pull-<ts>` stash before fast-forwarding without auto-popping or dropping) plus live `ActivityBar` progress feedback
+
+### Changed
+- Updated `enrichLocalRepoRow` in `src/types/snapshot.ts` so live local snapshots refresh branch, sync status, ahead/behind counts, uncommitted state, and pull safety inside the dashboard without waiting for a full SQLite rescan
+- Bumped workspace crates, Tauri app (`1.10.0` / `1.10.0.0`), Worker metadata (`1.10.0`), and MCP server version (`1.10.0`)
+
 ## [1.9.0.0] - 2026-12-18
 
 ### Added

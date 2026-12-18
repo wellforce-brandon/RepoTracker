@@ -42,6 +42,9 @@ pub fn run() {
             commands::worker_admin::worker_remove_machine,
             commands::github::fetch_github_repos,
             commands::github::check_gh_status,
+            commands::pull_safety::review_repo_pull_safety_cmd,
+            commands::pull_safety::safe_fast_forward_repo_cmd,
+            commands::pull_safety::safe_stash_and_fast_forward_repo_cmd,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

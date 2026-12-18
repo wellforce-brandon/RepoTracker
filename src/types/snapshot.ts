@@ -1,4 +1,5 @@
 import type { RepoRow, SyncStatus } from "@/hooks/useRepos";
+import { isPullSafetyReport, type PullSafetyReport } from "@/types/pull-safety";
 
 export interface CommitInfo {
 	sha: string;
@@ -70,6 +71,7 @@ export interface RepoState {
 	worktrees: WorktreeState[];
 	stashes: StashEntry[];
 	branches: BranchState[];
+	pull_safety?: PullSafetyReport | null;
 	error: string | null;
 }
 
@@ -216,6 +218,9 @@ export function isRepoState(value: unknown): value is RepoState {
 		value.stashes.every(isStashEntry) &&
 		Array.isArray(value.branches) &&
 		value.branches.every(isBranchState) &&
+		(value.pull_safety === undefined ||
+			value.pull_safety === null ||
+			isPullSafetyReport(value.pull_safety)) &&
 		(value.error === undefined || isNullableString(value.error))
 	);
 }
@@ -298,6 +303,7 @@ export function repoStateToRepoRow(repo: RepoState, index: number): RepoRow {
 		worktrees: repo.worktrees,
 		stashes: repo.stashes,
 		branches: repo.branches,
+		pullSafety: repo.pull_safety ?? null,
 		probeError: repo.error,
 		isRemote: true,
 	};
@@ -308,7 +314,14 @@ export function enrichLocalRepoRow(row: RepoRow, state: RepoState | undefined): 
 	const dirtyCount = workingTreeDirtyCount(state.working_tree);
 	return {
 		...row,
-		hasUncommitted: row.hasUncommitted || dirtyCount > 0,
+		currentBranch: state.detached ? "(detached)" : state.current_branch,
+		syncStatus: computeSyncStatusFromRepoState(state),
+		aheadCount: state.ahead,
+		behindCount: state.behind,
+		hasUncommitted: dirtyCount > 0,
+		lastCommitDate: state.last_commit
+			? new Date(state.last_commit.committed_at * 1000).toISOString()
+			: row.lastCommitDate,
 		lastCommitMessage: state.last_commit ? state.last_commit.subject : row.lastCommitMessage,
 		repoKey: state.repo_key,
 		detached: state.detached,
@@ -321,6 +334,7 @@ export function enrichLocalRepoRow(row: RepoRow, state: RepoState | undefined): 
 		worktrees: state.worktrees,
 		stashes: state.stashes,
 		branches: state.branches,
+		pullSafety: state.pull_safety ?? null,
 		probeError: state.error,
 		isRemote: false,
 	};

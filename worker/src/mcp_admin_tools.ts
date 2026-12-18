@@ -1,14 +1,13 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { getAttentionConfigData, updateAttentionConfigData } from "./attention_config";
 import {
 	createPairingCode,
 	DomainError,
-	getAttentionConfigData,
 	listPairingCodes,
 	removeMachine,
 	revokeMachineTokens,
 	revokePairingCode,
-	updateAttentionConfigData,
 	updateMachineMeta,
 } from "./enrollment";
 import {
