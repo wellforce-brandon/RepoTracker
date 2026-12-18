@@ -74,7 +74,7 @@ Thumbs.db
 .DS_Store
 Desktop.ini
 ehthumbs.db
-Icon?
+# Note: never add "Icon?" here (case-insensitive Windows Git ignores src-tauri/icons/)
 
 # Logs
 *.log

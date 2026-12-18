@@ -288,4 +288,86 @@ describe("Worker ingest and read API", () => {
 		expect(body).not.toContain("no such table");
 		expect(body).toContain("Internal storage error");
 	});
+
+	it("supports 3-step token rotation and cuts off the old token", async () => {
+		const app = createApp();
+		const { env } = await makeTestEnv();
+		const oldHash = await sha256Hex(COLT_TOKEN);
+		const nextColtToken = "colt-rotated-token-999";
+		const nextHash = await sha256Hex(nextColtToken);
+		const pendragonHash = await sha256Hex(PENDRAGON_TOKEN);
+
+		// Phase A: before rotation, old token -> 200, new token -> 401
+		const oldBefore = await app.fetch(
+			new Request("https://worker.test/v1/machines", {
+				headers: { Authorization: `Bearer ${COLT_TOKEN}` },
+			}),
+			env,
+		);
+		expect(oldBefore.status).toBe(200);
+
+		const newBefore = await app.fetch(
+			new Request("https://worker.test/v1/machines", {
+				headers: { Authorization: `Bearer ${nextColtToken}` },
+			}),
+			env,
+		);
+		expect(newBefore.status).toBe(401);
+
+		// Phase B: overlap array [old, new] -> both 200
+		const overlapEnv: Env = {
+			...env,
+			MACHINE_TOKENS_JSON: JSON.stringify({
+				"colt-shine": [oldHash, nextHash],
+				pendragon: pendragonHash,
+			}),
+		};
+		const oldOverlap = await app.fetch(
+			new Request("https://worker.test/v1/machines", {
+				headers: { Authorization: `Bearer ${COLT_TOKEN}` },
+			}),
+			overlapEnv,
+		);
+		expect(oldOverlap.status).toBe(200);
+
+		const newOverlap = await app.fetch(
+			new Request("https://worker.test/v1/machines", {
+				headers: { Authorization: `Bearer ${nextColtToken}` },
+			}),
+			overlapEnv,
+		);
+		expect(newOverlap.status).toBe(200);
+
+		// Phase C: cutover [new] -> old token returns 401, new token returns 200, pendragon unaffected
+		const cutoverEnv: Env = {
+			...env,
+			MACHINE_TOKENS_JSON: JSON.stringify({
+				"colt-shine": nextHash,
+				pendragon: pendragonHash,
+			}),
+		};
+		const oldAfter = await app.fetch(
+			new Request("https://worker.test/v1/machines", {
+				headers: { Authorization: `Bearer ${COLT_TOKEN}` },
+			}),
+			cutoverEnv,
+		);
+		expect(oldAfter.status).toBe(401);
+
+		const newAfter = await app.fetch(
+			new Request("https://worker.test/v1/machines", {
+				headers: { Authorization: `Bearer ${nextColtToken}` },
+			}),
+			cutoverEnv,
+		);
+		expect(newAfter.status).toBe(200);
+
+		const pendragonAfter = await app.fetch(
+			new Request("https://worker.test/v1/machines", {
+				headers: { Authorization: `Bearer ${PENDRAGON_TOKEN}` },
+			}),
+			cutoverEnv,
+		);
+		expect(pendragonAfter.status).toBe(200);
+	});
 });

@@ -167,7 +167,14 @@ export function App() {
 				</div>
 			);
 		case "wizard":
-			return <WizardShell onComplete={() => setAppState("scanning")} />;
+			return (
+				<WizardShell
+					onComplete={() => {
+						void refreshWorkerMeta();
+						setAppState("scanning");
+					}}
+				/>
+			);
 		case "scanning":
 			return <SyncScreen sync={sync} />;
 		case "dashboard":

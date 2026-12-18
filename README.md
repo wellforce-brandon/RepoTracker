@@ -1,197 +1,112 @@
 # RepoTracker
 
-Desktop dashboard for tracking GitHub repos and local git clones. Built with Tauri 2.x -- lightweight, fast, and distributable with a Windows installer.
-
-## What It Does
-
-RepoTracker gives you a single-pane-of-glass view of all your repositories. Launch it, scan your directories, and see sync status, open PRs, CI results, and more -- all in one place.
-
-- **Multi-directory scanning** -- track repos across multiple folders
-- **Sync status** -- ahead/behind/diverged/synced with commit counts
-- **GitHub integration** -- PRs, issues, CI status, security alerts
-- **User metadata** -- notes, tags, dev ports, primary URLs per repo
-- **Quick actions** -- open in VS Code, terminal, or GitHub with one click
-- **Auto-updates** -- checks for updates on launch via GitHub Releases
-- **First-run wizard** -- guided setup for scan directories and GitHub auth
-
-## Tech Stack
-
-| Layer | Choice |
-|-------|--------|
-| Desktop framework | Tauri 2.x |
-| Language | TypeScript (frontend) + Rust (backend) |
-| Frontend | React 19 + Vite 6 |
-| UI library | shadcn/ui |
-| Styling | Tailwind CSS v4 |
-| Icons | Tabler Icons |
-| Data tables | TanStack Table v8 |
-| Database | SQLite (local, via tauri-plugin-sql) |
-| ORM | Drizzle ORM (sqlite-proxy bridge) |
-| Package manager | pnpm |
-| Linter/Formatter | Biome |
-| Test runner | Vitest |
+Cross-machine Git repository monitor built for Windows (`Colt-Shine`) and headless Linux (`Pendragon`), backed by a personal Cloudflare Worker, D1 database, read-only remote MCP server (`/mcp`), and a Tauri 2 desktop dashboard.
 
 ## Architecture
 
-```
-+---------------------------------------------------+
-|                   Tauri Window                     |
-|  +---------------------------------------------+  |
-|  |           React Frontend (Vite)              |  |
-|  |   shadcn/ui + Tailwind CSS v4 + TanStack     |  |
-|  +---------------------------------------------+  |
-|              Tauri invoke() / events               |
-|  +---------------------------------------------+  |
-|  |           Rust Backend (Tauri Core)          |  |
-|  |  +----------+  +-----------+  +-----------+ |  |
-|  |  | Git CLI  |  | gh CLI    |  | SQLite    | |  |
-|  |  | Scanner  |  | (GitHub)  |  | (local)   | |  |
-|  |  +----------+  +-----------+  +-----------+ |  |
-|  +---------------------------------------------+  |
-+---------------------------------------------------+
-
-App Launch Flow:
-  1. Check for updates (GitHub Releases)
-  2. First-run check (setup wizard if needed)
-  3. Load cached data, start background scan
-  4. Render dashboard with live results
+```text
+Colt-Shine (Windows)                  Cloudflare (Personal Free Plan)
+  - Tauri 2 desktop app                 - Worker ingest + read API (/v1/*)
+  - repotracker CLI (Task Scheduler) -> - D1 database (`repotracker`)
+                                        - 30m cron (GitHub PRs, attention, retention)
+Pendragon (Linux)                       - Read-only Streamable HTTP MCP (/mcp)
+  - repotracker CLI (systemd timer)  ->       ^
+                                              |
+Wellforce MCP Hub / Claude <------------------+
 ```
 
-## Prerequisites
+## Features
 
-| Tool | Check | Install |
-|------|-------|---------|
-| Rust | `rustc --version` | https://rustup.rs |
-| Node.js 20+ | `node --version` | https://nodejs.org |
-| pnpm | `pnpm --version` | `npm i -g pnpm` |
-| Git | `git --version` | https://git-scm.com |
-| gh CLI | `gh --version` | https://cli.github.com (optional, enables GitHub features) |
+- **Cross-machine visibility**: Machine switcher (`This Machine`, remote machines, `All`) comparing branch drift, ahead/behind counts, worktrees, stashes, dirty trees, and loose plan files across hosts.
+- **Attention Radar**: Highlights unpushed commits, dirty default branches, old stashes, idle or prunable worktrees, far-behind default branches, loose `tasks/*.md` / `plans/**/*.md` files, waiting PRs, and stale machines.
+- **Per-repo & global redaction**: Toggle `redact_subjects` globally or per `repo_key` so commit and stash subjects are stripped before snapshots leave the machine.
+- **Read-only remote MCP (`/mcp`)**: Exposes 10 paginated tools (`list_machines`, `get_overview`, `list_attention`, `list_repos`, `get_repo`, `list_worktrees`, `list_stashes`, `compare_machines`, `list_prs`, `get_history`) with `readOnlyHint: true` annotations, paired with workflow skills under `skills/`.
+- **Offline SQLite cache & durable outbox**: Scans queue locally before uploading in 10-repo batches (`--push`), and the desktop app caches Worker responses in SQLite.
+- **Signed in-place updater**: Windows NSIS builds include signed update manifests (`latest.json`) checked from Settings (`Check for Updates` / `Update Now`).
 
-## Getting Started
+## Repository Layout
 
-```bash
-# Clone the repo
-git clone https://github.com/your-org/repo-tracker.git
-cd repo-tracker
+- `crates/repotracker-core/`: Shared Rust library (repo discovery, Git probes, Serde snapshot model, outbox, Worker client, SHA-256 token utilities).
+- `crates/repotracker-cli/`: Headless `repotracker` CLI binary (`scan`, `outbox`, `config`, `token`, `schema`).
+- `src/`: React + TypeScript + Tailwind desktop frontend (5-step first-run wizard including Worker Sync, Radar, Compare, Repo detail + history chart, Settings, Updater).
+- `src-tauri/`: Tauri 2 Rust backend, SQLite migrations, capability permissions, and application icons.
+- `worker/`: Cloudflare Worker (`Hono` + `Zod` + `@modelcontextprotocol/server`), D1 SQL migrations, attention engine, GitHub PR sync, retention cron, and Vitest suite.
+- `schema/snapshot.schema.json`: Shared contract between Rust snapshots and Worker validation.
+- `scripts/rotate-token.ps1`: Dry-run-by-default zero-downtime bearer token rotation helper.
+- `skills/`: Markdown guides (`repo-radar`, `repo-cleanup-plan`, `cross-machine-check`).
+- `tasks/`: Phase-based architecture and ship plans plus accumulated lessons learned.
 
-# Install frontend dependencies
+## Quick Start & Development
+
+### Desktop & Frontend (Colt-Shine)
+
+```powershell
 pnpm install
+pnpm test
+pnpm run build
+cargo test --workspace --all-targets
+cargo clippy --workspace --all-targets -- -D warnings
+```
 
-# Run in development mode (starts Vite devserver + Tauri)
+Run the Tauri desktop app locally:
+
+```powershell
 pnpm tauri dev
-
-# Build for production (creates Windows installer)
-pnpm tauri build
 ```
 
-## Project Structure
+On first launch, the 5-step setup wizard walks through scan directories, GitHub CLI detection, and optional Cloudflare Worker sync (`Test & Save` verifies credentials live against `/v1/machines`, or choose `Skip (Local only)`).
 
-```
-repo-tracker/
-├── .claude/                    # Claude Code configuration
-├── .github/
-│   └── workflows/
-│       └── release.yml         # Auto-build + publish to GitHub Releases
-├── src/                        # React frontend
-│   ├── components/
-│   │   ├── ui/                 # shadcn/ui components
-│   │   ├── layout/             # Shell, Sidebar, Header
-│   │   ├── wizard/             # First-run setup wizard
-│   │   ├── dashboard/          # Repo list, status badges, filters
-│   │   └── settings/           # Settings panel, update checker
-│   ├── hooks/                  # Custom React hooks
-│   ├── lib/                    # Utilities, Tauri invoke wrappers, Drizzle bridge
-│   ├── db/                     # Drizzle schema and migrations
-│   ├── styles/                 # Tailwind entry, global styles
-│   ├── App.tsx
-│   └── main.tsx
-├── src-tauri/                  # Rust backend
-│   ├── src/
-│   │   ├── main.rs             # Tauri entry point
-│   │   ├── commands/           # Tauri invoke commands (scan, git, github)
-│   │   ├── db/                 # SQLite setup, migrations
-│   │   └── lib.rs
-│   ├── Cargo.toml
-│   ├── tauri.conf.json         # Tauri config (window, plugins, permissions)
-│   └── icons/
-├── tasks/                      # Plan files
-├── CHANGELOG.md
-├── CLAUDE.md
-├── package.json
-├── biome.json
-├── tsconfig.json
-├── vite.config.ts
-└── README.md
-```
-
-## GitHub Auth
-
-RepoTracker uses the `gh` CLI for GitHub authentication -- no tokens to manage manually.
+### CLI Usage
 
 ```bash
-# Check if already authenticated
-gh auth status
-
-# Log in (opens browser for OAuth)
-gh auth login
+repotracker scan --json
+repotracker scan --push
+repotracker scan --repo /path/to/repo --fetch
+repotracker outbox list
+repotracker outbox flush
+repotracker config show
+repotracker config set --server-url https://repotracker.repotracker-worker.workers.dev --machine colt-shine --display-name Colt-Shine
+repotracker config add-redact-repo github.com/owner/repo
+repotracker token status
+repotracker token hash
+repotracker schema
 ```
 
-The app detects `gh` CLI on startup. If not installed or not authenticated, GitHub features are disabled and the app works in local-only mode.
+- Exit codes: `0` ok, `2` partial (per-repo errors recorded inside the JSON snapshot), `1` fatal.
+- Bearer token resolution: reads `REPOTRACKER_TOKEN` from the environment first, then the OS keychain on Windows (`repotracker token set` reads from stdin). Never stored in `config.json`.
+- Config and outbox directories: `%APPDATA%\RepoTracker\` on Windows; `~/.config/repotracker/` and `~/.local/share/repotracker/outbox/` on Linux.
 
-## Development Phases
-
-### Phase 1: Foundation
-- Scaffold Tauri 2.x + React + Vite project
-- SQLite schema and migrations (repos, scan results, user metadata, tags, config)
-- First-run setup wizard (directory picker, GitHub auth detection)
-- Local git scanning across configured directories
-- Basic dashboard: repo list with sync status
-- Auto-updater integration (check on launch, prompt before scanning)
-
-### Phase 2: Core
-- GitHub API integration (PRs, issues, CI status)
-- Match local repos to GitHub repos by remote URL
-- Full scan result display with all fields
-- User metadata editing (notes, tags, ports, URLs)
-- Search, sort, filter, pin, archive
-- On-demand rescan with progress
-
-### Phase 3: Polish
-- Keyboard navigation (vim-style)
-- Compact/detailed view toggle
-- Dark/light theme (default dark, OS-aware)
-- Cached results on launch (show stale data while scanning)
-- Export (CSV/JSON)
-- Error handling edge cases (offline, missing repos, auth failures)
-
-### Phase 4: Ship
-- App icon and branding
-- Windows NSIS installer via Tauri
-- GitHub Actions CI/CD (auto-build on push, publish to Releases)
-- README with screenshots
-- Settings persistence and migration
-
-## Build & Distribution
-
-### Local Build
+### Worker Development
 
 ```bash
-pnpm tauri build
+pnpm --dir worker run typecheck
+pnpm --dir worker test
+pnpm --dir worker run check-bundle
 ```
 
-Produces a Windows NSIS installer in `src-tauri/target/release/bundle/nsis/`.
+## Scheduled Sync
 
-### Auto-Release (CI/CD)
+- **Colt-Shine (Windows)**: Task Scheduler (`RepoTrackerScan`) running as your Windows user account every 30 minutes (`repotracker.exe scan --push`). Avoid `SYSTEM` so Git `safe.directory` checks and user SSH keys match your local repos.
+- **Pendragon (Linux)**: Headless CLI installed to `~/.local/bin/repotracker` with `REPOTRACKER_TOKEN` in `~/.config/repotracker/token.env` (`chmod 600`) and a systemd user timer (`repotracker-scan.timer`) firing every 30 minutes.
 
-On push to `main`, if app code changed (`src/`, `src-tauri/`, `package.json`, `tauri.conf.json`), GitHub Actions automatically:
-1. Builds the Windows installer
-2. Creates a GitHub Release with the version from `package.json`
-3. Uploads the installer as a release asset
+## Token Rotation
 
-### Auto-Updates
+Machine bearer tokens are stored as SHA-256 digests in the Worker secret `MACHINE_TOKENS_JSON`, which accepts either a single hex hash or a `[old, new]` overlap array per `machine_id`.
 
-The app uses `tauri-plugin-updater` to check GitHub Releases on launch. If a newer version is found, the user is prompted to update before scanning begins.
+Preview a rotation safely (dry run, makes no changes):
 
-## License
+```powershell
+.\scripts\rotate-token.ps1 -Target colt-shine
+```
 
-MIT
+Apply a zero-downtime machine rotation (overlap secret, update machine store, cut over to the new hash only, verify `200`/`401`):
+
+```powershell
+.\scripts\rotate-token.ps1 -Target colt-shine -Apply
+```
+
+Targets: `colt-shine`, `pendragon`, or `mcp` (updates `MCP_TOKEN_HASH`). Before any live Cloudflare command, verify `npx wrangler whoami` inside `worker/` points strictly to your personal Cloudflare account (`account_id = "4d6f253ea9728a32ddb670e8289f7e2b"`). Raw tokens are never written to `config.json` or printed by `repotracker token hash`.
+
+## Releases & Updates
+
+Pushing a semver tag (`vX.Y.Z`) runs `.github/workflows/release.yml` to build Windows NSIS installers (`x64`) and signed `latest.json` update metadata using the repository's `TAURI_SIGNING_PRIVATE_KEY` secret. Installed Windows builds pick up new releases directly from Settings under **Updates**.

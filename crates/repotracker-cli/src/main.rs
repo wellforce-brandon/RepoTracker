@@ -130,6 +130,8 @@ pub struct TokenArgs {
 pub enum TokenAction {
     /// Show whether a bearer token is configured (env, keychain, or none)
     Status,
+    /// Print lowercase SHA-256 hex hash of the configured bearer token
+    Hash,
     /// Read bearer token from stdin and save in OS keychain
     Set,
     /// Remove bearer token from OS keychain

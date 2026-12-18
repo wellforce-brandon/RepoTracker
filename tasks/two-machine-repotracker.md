@@ -242,8 +242,14 @@ Always ask Brandon and wait for his yes before:
   - Worker Vitest (`12` passed, including redacted repo E2E confirming absent commit/stash subjects in D1 and MCP responses), root Vitest (`24` passed, including `compare.test.ts` and `updater-format.test.ts`), Biome, `tsc`, and Vite build passed.
   - Live Worker `1.8.0` deployed cleanly (`serverInfo.version: "1.8.0"`, all 10 tools `readOnlyHint: true`), signed release pipeline updated (`TAURI_SIGNING_PRIVATE_KEY`, matching crate/NPM versions, NSIS updater artifacts).
 
-### Phase 4: Ship
-- Windows NSIS installer and Linux packaging, README updates, token rotation workflow, retention verification, lessons routed to LL-G via `/add-lesson`.
+### Phase 4: Ship (4A Complete, Awaiting Phase 4B Approval)
+- **Phase 4A local deliverables (Dec 18, 2026)**:
+  - Fixed Windows `.gitignore` (`Icon?` removed so all 18 `src-tauri/icons/` files are tracked for CI NSIS builds after `v1.8.0` run `50330737811` failed on missing `icon.ico`) and deleted stale `%APPDATA%\RepoTracker\mcp-token.txt`.
+  - Added pure-Rust `sha256_hex` + `repotracker token hash` (`TokenAction::Hash`) with FIPS 180-4 test vectors, plus dry-run-by-default `scripts/rotate-token.ps1` supporting zero-downtime `[old, new]` overlap rotation for `colt-shine`, `pendragon`, and `mcp`.
+  - Chunked `worker/src/retention.ts` D1 deletes in 25-snapshot (50-statement) batches and added a 3-step token rotation cutoff test to `worker/test/ingest.test.ts`; live D1 check showed `latest_rows = 67`, `attention_rows = 116`, DB size ~12.96 MB.
+  - Added `StepWorker.tsx` (`Worker Sync`) to `WizardShell.tsx` (5 steps), fixed `StepDone.tsx` `useEffect` deps, wired `refreshWorkerMeta()` in `src/App.tsx`, rewrote `README.md`, bumped versions to `1.8.1` / `1.8.1.0`, and updated `CHANGELOG.md`.
+- **Phase 4B pending Brandon approval**:
+  - Commit & push `src-tauri/icons/` and `1.8.1` changes (`v1.8.1` release tag -> CI signed NSIS build + `latest.json` verification), deploy Worker `1.8.1`, update Pendragon `~/.local/bin/repotracker`, run live token rotation test confirming old token returns `401`, and publish 3 new lessons to `wellforce-brandon/LL-G`.
 - **Done when**:
   - Fresh install on each machine reaches the Worker using only the setup wizard.
   - Rotating a machine token immediately rejects the old token.
@@ -270,3 +276,5 @@ Always ask Brandon and wait for his yes before:
 16. **MCP SDK v2.6.0 transport routing**: Route 2025-era clients detected by `isLegacyRequest(req)` through `WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })`, and `2026-07-28` clients through `createMcpHandler(..., { legacy: "reject", maxSubscriptions: 0 })`.
 17. **Tauri v2 crate vs NPM version parity**: `tauri build` aborts CI when `@tauri-apps/*` npm minor versions trail `Cargo.lock` crate minors (`tauri` / `tauri-plugin-*`); align `package.json` specs and `tauri.conf.json` `version` whenever updating Tauri dependencies.
 18. **`gh auth status` `(keyring)` suffix & Settings scroll containers**: `gh auth status` prints `account <user> (keyring)`, so parsing the token after `account` avoids showing `(keyring)` as the username. Inside flex `overflow-hidden` shells, give scrollable panels `h-full overflow-y-auto` so long settings lists do not clip.
+19. **`.gitignore` `Icon?` on Windows matches `src-tauri/icons/`**: On case-insensitive Windows filesystems, macOS template patterns like `Icon?` match `icons` (5 chars = `icon` + `?`) and silently hide `src-tauri/icons/` from `git status` and `git add`, breaking Linux/Windows CI `tauri-build`. Always verify trackable icon bundles with `git check-ignore -v`.
+20. **Chunk D1 `db.batch()` cleanup statements**: Worker retention deletes multiple snapshots (`repo_snapshots` + `snapshots`); batch deletes in bounded chunks (25 snapshots / 50 prepared statements) to stay well clear of D1 statement-per-batch ceilings.

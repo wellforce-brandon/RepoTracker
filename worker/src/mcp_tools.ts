@@ -88,7 +88,7 @@ const READ_ONLY_ANNOTATIONS = {
 export function createRepoTrackerMcpServer(env: Env): McpServer {
 	const server = new McpServer({
 		name: "repotracker",
-		version: "1.8.0",
+		version: "1.8.1",
 	});
 
 	server.registerTool(

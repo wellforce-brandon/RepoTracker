@@ -10,7 +10,8 @@ use repotracker_core::remote::slugify_machine_id;
 use repotracker_core::scanner::{run_scan, ScanRequest};
 use repotracker_core::schema::Snapshot;
 use repotracker_core::token::{
-    delete_worker_token, resolve_worker_token, store_worker_token, token_source,
+    delete_worker_token, resolve_worker_token, resolve_worker_token_hash, store_worker_token,
+    token_source,
 };
 use repotracker_core::worker_client::flush_outbox;
 
@@ -358,6 +359,16 @@ pub fn run_token_cmd(args: TokenArgs) -> u8 {
                 }
             }
         }
+        TokenAction::Hash => match resolve_worker_token_hash() {
+            Some(hash) => {
+                println!("{hash}");
+                0
+            }
+            None => {
+                eprintln!("error: worker token not configured");
+                1
+            }
+        },
         TokenAction::Clear => match delete_worker_token() {
             Ok(()) => {
                 println!("Cleared worker token from OS keychain");

@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.8.1.0] - 2026-12-18
+
+### Added
+- `repotracker token hash` subcommand (`repotracker_core::token::{sha256_hex, resolve_worker_token_hash}`) computing lowercase SHA-256 digests of the configured bearer token without exposing raw secrets
+- `scripts/rotate-token.ps1` zero-downtime token rotation script (dry run by default; `-Apply` performs overlap secret upload, machine store update, cutover, and auth verification)
+- First-run wizard step `StepWorker` (`Worker Sync`) allowing new installs to configure and verify Worker connectivity live during onboarding or skip for local-only mode
+- Retention batch chunking test/cutoff safety (`worker/src/retention.ts` chunks D1 deletes in 25-snapshot / 50-statement batches) and 3-step token rotation cutoff test in `worker/test/ingest.test.ts`
+
+### Changed
+- Expanded `WizardShell` from 4 to 5 steps and wired `refreshWorkerMeta()` on wizard completion in `src/App.tsx`
+- Rewrote `README.md` to document two-machine architecture, Worker sync, CLI subcommands, MCP tools, token rotation, and signed Windows releases
+- Bumped workspace, Tauri app, and Worker versions to `1.8.1` / `1.8.1.0`
+
+### Fixed
+- Removed `Icon?` from `.gitignore` (which matched `src-tauri/icons/` on case-insensitive Windows Git and caused `v1.8.0` CI release build `50330737811` to miss `icon.ico`)
+- Completed `StepDone` `useEffect` dependency array (`excludedLocal`, `excludedGithub`)
+
 ## [1.8.0.0] - 2026-12-18
 
 ### Added

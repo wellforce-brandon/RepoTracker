@@ -1,8 +1,8 @@
 import { IconCheck, IconLoader2 } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
-import { db } from "@/lib/drizzle-bridge";
 import { scanDirectory } from "@/db/schema";
 import { setConfig } from "@/hooks/useConfig";
+import { db } from "@/lib/drizzle-bridge";
 
 interface StepDoneProps {
 	directories: string[];
@@ -11,7 +11,12 @@ interface StepDoneProps {
 	onComplete: () => void;
 }
 
-export function StepDone({ directories, excludedLocal, excludedGithub, onComplete }: StepDoneProps) {
+export function StepDone({
+	directories,
+	excludedLocal,
+	excludedGithub,
+	onComplete,
+}: StepDoneProps) {
 	const [status, setStatus] = useState<"saving" | "done" | "error">("saving");
 	const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -29,10 +34,7 @@ export function StepDone({ directories, excludedLocal, excludedGithub, onComplet
 						})
 						.onConflictDoNothing({ target: scanDirectory.path });
 				}
-				await setConfig(
-					"excluded_repos",
-					JSON.stringify([...excludedLocal, ...excludedGithub]),
-				);
+				await setConfig("excluded_repos", JSON.stringify([...excludedLocal, ...excludedGithub]));
 				await setConfig("setup_complete", "true");
 				setStatus("done");
 				timeoutId = setTimeout(onComplete, 1000);
@@ -45,7 +47,7 @@ export function StepDone({ directories, excludedLocal, excludedGithub, onComplet
 		finalize();
 
 		return () => clearTimeout(timeoutId);
-	}, [directories, onComplete]);
+	}, [directories, excludedLocal, excludedGithub, onComplete]);
 
 	return (
 		<div className="flex flex-col items-center text-center">
@@ -70,9 +72,7 @@ export function StepDone({ directories, excludedLocal, excludedGithub, onComplet
 					</div>
 					<h2 className="mb-2 text-xl font-bold">You're all set!</h2>
 					<p className="text-muted-foreground">
-						{status === "saving"
-							? "Saving your preferences..."
-							: "Scanning your repos now..."}
+						{status === "saving" ? "Saving your preferences..." : "Scanning your repos now..."}
 					</p>
 				</>
 			)}

@@ -1,15 +1,16 @@
 import { useState } from "react";
 import type { RepoEntryInfo } from "@/lib/tauri";
-import { StepWelcome } from "./StepWelcome";
 import { StepDirectories } from "./StepDirectories";
-import { StepGitHub } from "./StepGitHub";
 import { StepDone } from "./StepDone";
+import { StepGitHub } from "./StepGitHub";
+import { StepWelcome } from "./StepWelcome";
+import { StepWorker } from "./StepWorker";
 
 interface WizardShellProps {
 	onComplete: () => void;
 }
 
-const STEPS = ["Welcome", "Directories", "GitHub", "Done"] as const;
+const STEPS = ["Welcome", "Directories", "GitHub", "Worker Sync", "Done"] as const;
 
 export function WizardShell({ onComplete }: WizardShellProps) {
 	const [step, setStep] = useState(0);
@@ -43,9 +44,7 @@ export function WizardShell({ onComplete }: WizardShellProps) {
 						/>
 						{i < STEPS.length - 1 && (
 							<div
-								className={`h-0.5 w-8 transition-colors ${
-									i < step ? "bg-primary" : "bg-muted"
-								}`}
+								className={`h-0.5 w-8 transition-colors ${i < step ? "bg-primary" : "bg-muted"}`}
 							/>
 						)}
 					</div>
@@ -73,7 +72,8 @@ export function WizardShell({ onComplete }: WizardShellProps) {
 						localRepos={localRepos}
 					/>
 				)}
-				{step === 3 && (
+				{step === 3 && <StepWorker onNext={next} onBack={back} />}
+				{step === 4 && (
 					<StepDone
 						directories={directories}
 						excludedLocal={excludedLocal}

@@ -54,14 +54,19 @@ export async function applyRetention(
 		return { deletedSnapshots: 0 };
 	}
 
-	const stmts: D1PreparedStatement[] = [];
-	for (const snapshotId of ids) {
-		stmts.push(
-			db.prepare("DELETE FROM repo_snapshots WHERE snapshot_id = ?1").bind(snapshotId),
-			db.prepare("DELETE FROM snapshots WHERE snapshot_id = ?1").bind(snapshotId),
-		);
+	// Batch deletes in chunks of 25 snapshots (50 SQL statements) to avoid D1 batch limits.
+	const CHUNK_SIZE = 25;
+	for (let i = 0; i < ids.length; i += CHUNK_SIZE) {
+		const chunk = ids.slice(i, i + CHUNK_SIZE);
+		const stmts: D1PreparedStatement[] = [];
+		for (const snapshotId of chunk) {
+			stmts.push(
+				db.prepare("DELETE FROM repo_snapshots WHERE snapshot_id = ?1").bind(snapshotId),
+				db.prepare("DELETE FROM snapshots WHERE snapshot_id = ?1").bind(snapshotId),
+			);
+		}
+		await db.batch(stmts);
 	}
-	await db.batch(stmts);
 
 	return { deletedSnapshots: ids.length };
 }
