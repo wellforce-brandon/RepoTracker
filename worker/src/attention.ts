@@ -132,7 +132,8 @@ export function evaluateRepoAttention(
 		repo.working_tree.untracked +
 		repo.working_tree.conflicted;
 	if (!repo.detached && repo.current_branch === repo.default_branch && dirtyTotal > 0) {
-		const dirtyTs = repo.working_tree.latest_dirty_mtime ?? repo.last_commit?.committed_at ?? nowSecs;
+		const dirtyTs =
+			repo.working_tree.latest_dirty_mtime ?? repo.last_commit?.committed_at ?? nowSecs;
 		const age = Math.max(0, nowSecs - dirtyTs);
 		if (age >= t.dirty_default_days * DAY_SECS) {
 			const days = Math.floor(age / DAY_SECS);
@@ -203,8 +204,9 @@ export function evaluateRepoAttention(
 			});
 		}
 	} else if (idleWts.length > 5) {
-		const ages = idleWts
-			.map((w) => (w.last_commit_at ? Math.max(0, nowSecs - w.last_commit_at) : 0));
+		const ages = idleWts.map((w) =>
+			w.last_commit_at ? Math.max(0, nowSecs - w.last_commit_at) : 0,
+		);
 		const maxAge = Math.max(...ages);
 		const days = Math.floor(maxAge / DAY_SECS);
 		items.push({
@@ -221,10 +223,7 @@ export function evaluateRepoAttention(
 	}
 
 	// 5. Far behind origin (> far_behind_commits)
-	if (
-		repo.default_behind_origin !== null &&
-		repo.default_behind_origin > t.far_behind_commits
-	) {
+	if (repo.default_behind_origin !== null && repo.default_behind_origin > t.far_behind_commits) {
 		const age = repo.last_commit ? Math.max(0, nowSecs - repo.last_commit.committed_at) : 0;
 		items.push({
 			item_key: `far_behind:${machineId}:${repo.repo_key}`,
@@ -287,6 +286,64 @@ export function evaluatePullRequestAttention(
 	};
 }
 
+function buildAttentionDiffStatements(
+	db: D1Database,
+	prevActiveKeys: string[],
+	computed: AttentionItem[],
+	nowSecs: number,
+): D1PreparedStatement[] {
+	const nextKeys = new Set(computed.map((i) => i.item_key));
+	const stmts: D1PreparedStatement[] = [];
+	for (const item of computed) {
+		stmts.push(
+			db
+				.prepare(
+					`INSERT INTO attention_items
+           (item_key, kind, machine_id, repo_key, ref_name, severity, age_secs, reason, computed_at, first_seen_at, resolved_at)
+           VALUES (?1, ?2, ?3, ?4, ?5, CAST(?6 AS INTEGER), CAST(?7 AS INTEGER), ?8, CAST(?9 AS INTEGER), CAST(?9 AS INTEGER), NULL)
+           ON CONFLICT(item_key) DO UPDATE SET
+             kind = excluded.kind,
+             machine_id = excluded.machine_id,
+             repo_key = excluded.repo_key,
+             ref_name = excluded.ref_name,
+             severity = excluded.severity,
+             age_secs = excluded.age_secs,
+             reason = excluded.reason,
+             computed_at = excluded.computed_at,
+             first_seen_at = CASE
+               WHEN attention_items.resolved_at IS NOT NULL OR attention_items.first_seen_at IS NULL
+                 THEN excluded.first_seen_at
+               ELSE attention_items.first_seen_at
+             END,
+             resolved_at = NULL`,
+				)
+				.bind(
+					item.item_key,
+					item.kind,
+					item.machine_id,
+					item.repo_key,
+					item.ref_name,
+					item.severity,
+					item.age_secs,
+					item.reason,
+					item.computed_at,
+				),
+		);
+	}
+	for (const oldKey of prevActiveKeys) {
+		if (!nextKeys.has(oldKey)) {
+			stmts.push(
+				db
+					.prepare(
+						"UPDATE attention_items SET resolved_at = CAST(?1 AS INTEGER), computed_at = CAST(?1 AS INTEGER) WHERE item_key = ?2 AND resolved_at IS NULL",
+					)
+					.bind(nowSecs, oldKey),
+			);
+		}
+	}
+	return stmts;
+}
+
 export async function recomputeAttentionForMachine(
 	db: D1Database,
 	machineId: string,
@@ -314,7 +371,10 @@ export async function recomputeAttentionForMachine(
 
 	if (machineRow) {
 		const lastSeen = toInt(machineRow.last_seen_at, nowSecs);
-		const interval = Math.max(60, toInt(machineRow.scan_interval_secs, t.default_scan_interval_secs));
+		const interval = Math.max(
+			60,
+			toInt(machineRow.scan_interval_secs, t.default_scan_interval_secs),
+		);
 		const age = Math.max(0, nowSecs - lastSeen);
 		if (age > interval * t.stale_machine_intervals) {
 			const mins = Math.floor(age / 60);
@@ -332,35 +392,21 @@ export async function recomputeAttentionForMachine(
 		}
 	}
 
-	const stmts: D1PreparedStatement[] = [
-		db
-			.prepare("DELETE FROM attention_items WHERE machine_id = ?1 AND kind != 'pr_waiting'")
-			.bind(machineId),
-	];
-
-	for (const item of computed) {
-		stmts.push(
-			db
-				.prepare(
-					`INSERT OR REPLACE INTO attention_items
-           (item_key, kind, machine_id, repo_key, ref_name, severity, age_secs, reason, computed_at)
-           VALUES (?1, ?2, ?3, ?4, ?5, CAST(?6 AS INTEGER), CAST(?7 AS INTEGER), ?8, CAST(?9 AS INTEGER))`,
-				)
-				.bind(
-					item.item_key,
-					item.kind,
-					item.machine_id,
-					item.repo_key,
-					item.ref_name,
-					item.severity,
-					item.age_secs,
-					item.reason,
-					item.computed_at,
-				),
-		);
+	const prevActive = await db
+		.prepare(
+			"SELECT item_key FROM attention_items WHERE machine_id = ?1 AND kind NOT IN ('pr_waiting', 'github_sync_missing') AND resolved_at IS NULL",
+		)
+		.bind(machineId)
+		.all<{ item_key: string }>();
+	const stmts = buildAttentionDiffStatements(
+		db,
+		prevActive.results.map((r) => r.item_key),
+		computed,
+		nowSecs,
+	);
+	if (stmts.length > 0) {
+		await db.batch(stmts);
 	}
-
-	await db.batch(stmts);
 }
 
 export async function recomputeAllAttention(
@@ -368,7 +414,9 @@ export async function recomputeAllAttention(
 	nowSecs: number,
 	defaultIntervalSecs = 1800,
 ): Promise<void> {
-	const machines = await db.prepare("SELECT machine_id FROM machines").all<{ machine_id: string }>();
+	const machines = await db
+		.prepare("SELECT machine_id FROM machines")
+		.all<{ machine_id: string }>();
 	for (const m of machines.results) {
 		await recomputeAttentionForMachine(db, m.machine_id, nowSecs, defaultIntervalSecs);
 	}
@@ -388,10 +436,13 @@ export async function recomputeAllAttention(
 		synced_at: unknown;
 	}>();
 
-	const stmts: D1PreparedStatement[] = [
-		db.prepare("DELETE FROM attention_items WHERE kind = 'pr_waiting'"),
-	];
+	const prevPrActive = await db
+		.prepare(
+			"SELECT item_key FROM attention_items WHERE kind IN ('pr_waiting', 'github_sync_missing') AND resolved_at IS NULL",
+		)
+		.all<{ item_key: string }>();
 
+	const computedGlobal: AttentionItem[] = [];
 	for (const row of prs.results) {
 		const pr: PullRequestRow = {
 			repo_key: row.repo_key,
@@ -407,28 +458,44 @@ export async function recomputeAllAttention(
 			synced_at: toInt(row.synced_at),
 		};
 		const item = evaluatePullRequestAttention(pr, nowSecs, t);
-		if (item) {
-			stmts.push(
-				db
-					.prepare(
-						`INSERT OR REPLACE INTO attention_items
-             (item_key, kind, machine_id, repo_key, ref_name, severity, age_secs, reason, computed_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, CAST(?6 AS INTEGER), CAST(?7 AS INTEGER), ?8, CAST(?9 AS INTEGER))`,
-					)
-					.bind(
-						item.item_key,
-						item.kind,
-						item.machine_id,
-						item.repo_key,
-						item.ref_name,
-						item.severity,
-						item.age_secs,
-						item.reason,
-						item.computed_at,
-					),
-			);
-		}
+		if (item) computedGlobal.push(item);
 	}
 
-	await db.batch(stmts);
+	try {
+		const syncRows = await db
+			.prepare(
+				"SELECT owner, message, updated_at FROM github_sync_status WHERE status = 'missing_installation'",
+			)
+			.all<{ owner: string; message: string | null; updated_at: unknown }>();
+		for (const row of syncRows.results) {
+			const owner = row.owner.trim().toLowerCase();
+			if (!owner) continue;
+			const updatedAt = toInt(row.updated_at, nowSecs);
+			computedGlobal.push({
+				item_key: `github_sync_missing:${owner}`,
+				kind: "github_sync_missing",
+				machine_id: "github",
+				repo_key: `github.com/${owner}`,
+				ref_name: owner,
+				severity: 2,
+				age_secs: Math.max(0, nowSecs - updatedAt),
+				reason:
+					row.message?.trim() ||
+					`Install the RepoTracker GitHub App on '${owner}' to sync pull requests.`,
+				computed_at: nowSecs,
+			});
+		}
+	} catch {
+		// Migration 0006 may not be applied yet in isolated unit test DBs
+	}
+
+	const stmts = buildAttentionDiffStatements(
+		db,
+		prevPrActive.results.map((r) => r.item_key),
+		computedGlobal,
+		nowSecs,
+	);
+	if (stmts.length > 0) {
+		await db.batch(stmts);
+	}
 }

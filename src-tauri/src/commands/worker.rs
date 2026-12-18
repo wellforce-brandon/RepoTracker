@@ -3,8 +3,10 @@ use serde::Serialize;
 use repotracker_core::config::{load_config, save_config, set_repo_redaction};
 use repotracker_core::remote::slugify_machine_id;
 use repotracker_core::token::{
-    delete_worker_token, has_worker_token, resolve_worker_token, store_worker_token, token_source,
+    delete_worker_token, has_worker_token, resolve_worker_token, resolve_worker_token_checked,
+    store_worker_token, token_source,
 };
+use repotracker_core::worker_admin::ensure_managed_worker_token;
 use repotracker_core::worker_client::{
     fetch_attention, fetch_history, fetch_machines, fetch_repos, normalize_server_url,
     WorkerAttentionResponse, WorkerHistoryResponse, WorkerMachinesResponse, WorkerReposResponse,
@@ -118,14 +120,27 @@ pub(crate) fn require_worker_creds() -> Result<(String, String), String> {
     let url = cfg
         .server_url
         .ok_or_else(|| "Worker URL is not configured".to_string())?;
-    let token = resolve_worker_token()
+    let token = resolve_worker_token_checked()?
+        .map(|(t, _)| t)
         .ok_or_else(|| "Worker token is not configured in keychain or env".to_string())?;
+    Ok((url, token))
+}
+
+pub(crate) async fn require_worker_creds_with_exchange() -> Result<(String, String), String> {
+    let cfg = load_config().map_err(|e| e.to_string())?;
+    let url = cfg
+        .server_url
+        .ok_or_else(|| "Worker URL is not configured".to_string())?;
+    let (token, notice) = ensure_managed_worker_token(&url).await?;
+    if let Some(msg) = notice {
+        log::info!("{msg}");
+    }
     Ok((url, token))
 }
 
 #[tauri::command]
 pub async fn worker_fetch_machines() -> Result<WorkerMachinesResponse, String> {
-    let (url, token) = require_worker_creds()?;
+    let (url, token) = require_worker_creds_with_exchange().await?;
     fetch_machines(&url, &token).await
 }
 

@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import type { McpScope } from "./auth";
 import { DomainError } from "./enrollment";
 import { cancelRemoteJob, createRemoteJob, listRemoteJobs } from "./jobs";
 import {
@@ -50,95 +51,100 @@ function parseRepoKeysArg(value: unknown): string[] | undefined {
 	return parts.length > 0 ? parts : undefined;
 }
 
-export function registerJobMcpTools(server: McpServer, env: Env): void {
-	server.registerTool(
-		"request_remote_pull_safe",
-		{
-			title: "RepoTracker: Queue Remote Safe Fast-Forward",
-			description:
-				"RepoTracker remote jobs: queue a safe --ff-only pull job on a paired machine (for specific repo_keys, pinned_only: true, or all clean safe repos). Target machine re-verifies safety live and never touches dirty, colliding, or diverged repos.",
-			inputSchema: z.object({
-				machine_id: z.string().min(1),
-				repo_keys: z.union([z.array(z.string()), z.string(), z.null()]).optional(),
-				pinned_only: optBool(),
-				fetch: optBool(),
-				ttl_minutes: optInt(),
-			}),
-			annotations: WRITE_ANNOTATIONS,
-		},
-		(args) =>
-			wrapDomain(async () => {
-				const machineId = normStr(args.machine_id);
-				if (!machineId) {
-					throw new ToolRefusalError("invalid_arguments", "machine_id is required.");
-				}
-				let repoKeys = parseRepoKeysArg(args.repo_keys);
-				if (normBool(args.pinned_only) === true) {
-					const pinnedSet = await loadPinnedSet(env.DB);
-					if (pinnedSet.size === 0) {
-						throw new ToolRefusalError(
-							"no_pinned_repos",
-							"No repositories are pinned yet.",
-							"Pin one or more repositories first with pin_repo or in RepoTracker.",
-						);
+export function registerJobMcpTools(server: McpServer, env: Env, scope: McpScope = "write"): void {
+	const allowWrites = scope === "write";
+	if (allowWrites) {
+		server.registerTool(
+			"request_remote_pull_safe",
+			{
+				title: "RepoTracker: Queue Remote Safe Fast-Forward",
+				description:
+					"RepoTracker remote jobs: queue a safe --ff-only pull job on a paired machine (for specific repo_keys, pinned_only: true, or all clean safe repos). Target machine re-verifies safety live and never touches dirty, colliding, or diverged repos.",
+				inputSchema: z.object({
+					machine_id: z.string().min(1),
+					repo_keys: z.union([z.array(z.string()), z.string(), z.null()]).optional(),
+					pinned_only: optBool(),
+					fetch: optBool(),
+					ttl_minutes: optInt(),
+				}),
+				annotations: WRITE_ANNOTATIONS,
+			},
+			(args) =>
+				wrapDomain(async () => {
+					const machineId = normStr(args.machine_id);
+					if (!machineId) {
+						throw new ToolRefusalError("invalid_arguments", "machine_id is required.");
 					}
-					if (repoKeys && repoKeys.length > 0) {
-						repoKeys = repoKeys.filter((k) => pinnedSet.has(k.trim().toLowerCase()));
-						if (repoKeys.length === 0) {
+					let repoKeys = parseRepoKeysArg(args.repo_keys);
+					if (normBool(args.pinned_only) === true) {
+						const pinnedSet = await loadPinnedSet(env.DB);
+						if (pinnedSet.size === 0) {
 							throw new ToolRefusalError(
-								"no_matching_pinned_repos",
-								"None of the supplied repo_keys are currently pinned.",
+								"no_pinned_repos",
+								"No repositories are pinned yet.",
+								"Pin one or more repositories first with pin_repo or in RepoTracker.",
 							);
 						}
-					} else {
-						repoKeys = Array.from(pinnedSet);
+						if (repoKeys && repoKeys.length > 0) {
+							repoKeys = repoKeys.filter((k) => pinnedSet.has(k.trim().toLowerCase()));
+							if (repoKeys.length === 0) {
+								throw new ToolRefusalError(
+									"no_matching_pinned_repos",
+									"None of the supplied repo_keys are currently pinned.",
+								);
+							}
+						} else {
+							repoKeys = Array.from(pinnedSet);
+						}
 					}
-				}
-				const payload: { repo_keys?: string[]; fetch?: boolean } = {};
-				if (repoKeys) payload.repo_keys = repoKeys;
-				const fetchVal = normBool(args.fetch);
-				if (fetchVal !== undefined) payload.fetch = fetchVal;
-				return createRemoteJob(env, {
-					machineId,
-					action: "pull_safe",
-					payload,
-					requestedBy: "mcp",
-					ttlMinutes: normOptionalInt(args.ttl_minutes) ?? null,
-				});
-			}),
-	);
+					const payload: { repo_keys?: string[]; fetch?: boolean } = {};
+					if (repoKeys) payload.repo_keys = repoKeys;
+					const fetchVal = normBool(args.fetch);
+					if (fetchVal !== undefined) payload.fetch = fetchVal;
+					return createRemoteJob(env, {
+						machineId,
+						action: "pull_safe",
+						payload,
+						requestedBy: "mcp",
+						caller: { kind: "mcp", scope: "write", tokenId: null },
+						ttlMinutes: normOptionalInt(args.ttl_minutes) ?? null,
+					});
+				}),
+		);
 
-	server.registerTool(
-		"request_remote_rescan",
-		{
-			title: "RepoTracker: Queue Remote Rescan",
-			description:
-				"RepoTracker remote jobs: queue an on-demand repository scan and snapshot push on a paired machine.",
-			inputSchema: z.object({
-				machine_id: z.string().min(1),
-				fetch: optBool(),
-				ttl_minutes: optInt(),
-			}),
-			annotations: WRITE_ANNOTATIONS,
-		},
-		(args) =>
-			wrapDomain(() => {
-				const machineId = normStr(args.machine_id);
-				if (!machineId) {
-					throw new ToolRefusalError("invalid_arguments", "machine_id is required.");
-				}
-				const payload: { fetch?: boolean } = {};
-				const fetchVal = normBool(args.fetch);
-				if (fetchVal !== undefined) payload.fetch = fetchVal;
-				return createRemoteJob(env, {
-					machineId,
-					action: "rescan",
-					payload,
-					requestedBy: "mcp",
-					ttlMinutes: normOptionalInt(args.ttl_minutes) ?? null,
-				});
-			}),
-	);
+		server.registerTool(
+			"request_remote_rescan",
+			{
+				title: "RepoTracker: Queue Remote Rescan",
+				description:
+					"RepoTracker remote jobs: queue an on-demand repository scan and snapshot push on a paired machine.",
+				inputSchema: z.object({
+					machine_id: z.string().min(1),
+					fetch: optBool(),
+					ttl_minutes: optInt(),
+				}),
+				annotations: WRITE_ANNOTATIONS,
+			},
+			(args) =>
+				wrapDomain(() => {
+					const machineId = normStr(args.machine_id);
+					if (!machineId) {
+						throw new ToolRefusalError("invalid_arguments", "machine_id is required.");
+					}
+					const payload: { fetch?: boolean } = {};
+					const fetchVal = normBool(args.fetch);
+					if (fetchVal !== undefined) payload.fetch = fetchVal;
+					return createRemoteJob(env, {
+						machineId,
+						action: "rescan",
+						payload,
+						requestedBy: "mcp",
+						caller: { kind: "mcp", scope: "write", tokenId: null },
+						ttlMinutes: normOptionalInt(args.ttl_minutes) ?? null,
+					});
+				}),
+		);
+	}
 
 	server.registerTool(
 		"list_remote_jobs",
@@ -165,24 +171,26 @@ export function registerJobMcpTools(server: McpServer, env: Env): void {
 			),
 	);
 
-	server.registerTool(
-		"cancel_remote_job",
-		{
-			title: "RepoTracker: Cancel Pending Remote Job",
-			description:
-				"RepoTracker remote jobs: cancel a queued pending remote job by job_id before the target machine claims it.",
-			inputSchema: z.object({
-				job_id: z.string().min(1),
-			}),
-			annotations: DESTRUCTIVE_ANNOTATIONS,
-		},
-		(args) =>
-			wrapDomain(() => {
-				const jobId = normStr(args.job_id);
-				if (!jobId) {
-					throw new ToolRefusalError("invalid_arguments", "job_id is required.");
-				}
-				return cancelRemoteJob(env, jobId);
-			}),
-	);
+	if (allowWrites) {
+		server.registerTool(
+			"cancel_remote_job",
+			{
+				title: "RepoTracker: Cancel Pending Remote Job",
+				description:
+					"RepoTracker remote jobs: cancel a queued pending remote job by job_id before the target machine claims it.",
+				inputSchema: z.object({
+					job_id: z.string().min(1),
+				}),
+				annotations: DESTRUCTIVE_ANNOTATIONS,
+			},
+			(args) =>
+				wrapDomain(() => {
+					const jobId = normStr(args.job_id);
+					if (!jobId) {
+						throw new ToolRefusalError("invalid_arguments", "job_id is required.");
+					}
+					return cancelRemoteJob(env, jobId, { kind: "mcp", scope: "write", tokenId: null });
+				}),
+		);
+	}
 }

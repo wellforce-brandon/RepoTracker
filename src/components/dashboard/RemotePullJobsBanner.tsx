@@ -14,19 +14,23 @@ function summarizeJobResult(job: RemoteJob): string {
 	if (job.status === "failed") return job.error_message ?? "Remote job failed.";
 	if (job.status === "expired") return "Expired before the machine agent claimed it.";
 	if (job.status === "cancelled") return "Cancelled before execution.";
+	const latePrefix = job.status === "completed_late" ? "Completed after timeout: " : "";
+	const partialPrefix = job.status === "partial" ? "Partial: " : "";
 	if (job.action === "pull_safe") {
 		const parsed = parsePullSafeResult(job.result);
 		if (parsed?.summary) {
 			const s = parsed.summary;
-			return `${s.pulled_count} pulled, ${s.skipped_count} skipped, ${s.error_count} error(s)${parsed.snapshot_pushed ? " (snapshot synced)" : ""}`;
+			return `${latePrefix}${partialPrefix}${s.pulled_count} pulled, ${s.skipped_count} skipped, ${s.error_count} error(s)${parsed.snapshot_pushed ? " (snapshot synced)" : ""}`;
 		}
-		return "Safe fast-forward job completed.";
+		return job.error_message
+			? `${latePrefix}${partialPrefix}${job.error_message}`
+			: `${latePrefix}${partialPrefix}Safe fast-forward job completed.`;
 	}
 	const rescan = parseRescanResult(job.result);
 	if (rescan && typeof rescan.repo_count === "number") {
-		return `Scanned ${rescan.repo_count} repo(s) (${rescan.error_count ?? 0} error(s)).`;
+		return `${latePrefix}Scanned ${rescan.repo_count} repo(s) (${rescan.error_count ?? 0} error(s)).`;
 	}
-	return "Rescan completed.";
+	return job.error_message ? `${latePrefix}${job.error_message}` : `${latePrefix}Rescan completed.`;
 }
 
 export function RemotePullJobsBanner({
@@ -90,13 +94,16 @@ export function RemotePullJobsBanner({
 			{recentDoneJobs.map((job) => {
 				const pullParsed = job.action === "pull_safe" ? parsePullSafeResult(job.result) : null;
 				const ok = job.status === "succeeded";
+				const isWarn = job.status === "partial" || job.status === "completed_late";
 				return (
 					<div
 						key={job.job_id}
 						className={
 							ok
 								? "space-y-1.5 rounded-lg border border-success/30 bg-success/10 px-3.5 py-2.5 text-xs"
-								: "space-y-1.5 rounded-lg border border-warning/40 bg-warning/10 px-3.5 py-2.5 text-xs"
+								: isWarn
+									? "space-y-1.5 rounded-lg border border-warning/40 bg-warning/10 px-3.5 py-2.5 text-xs"
+									: "space-y-1.5 rounded-lg border border-warning/40 bg-warning/10 px-3.5 py-2.5 text-xs"
 						}
 					>
 						<div className="flex items-center justify-between gap-2">

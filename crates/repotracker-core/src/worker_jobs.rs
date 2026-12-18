@@ -83,6 +83,13 @@ pub struct CompleteJobResponse {
     pub job: RemoteJob,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HeartbeatJobResponse {
+    pub ok: bool,
+    pub job_id: String,
+    pub lease_expires_at: i64,
+}
+
 #[derive(Serialize)]
 struct ClaimBody {
     allow_remote_actions: bool,
@@ -262,6 +269,38 @@ pub async fn claim_next_remote_job(
     res.json::<ClaimJobResponse>()
         .await
         .map_err(|e| format!("invalid claim job response: {e}"))
+}
+
+pub async fn heartbeat_remote_job(
+    server_url: &str,
+    token: &str,
+    job_id: &str,
+) -> Result<HeartbeatJobResponse, String> {
+    let clean_id = job_id.trim();
+    if clean_id.is_empty() {
+        return Err("job_id must not be empty".to_string());
+    }
+    let base = normalize_server_url(server_url)?;
+    let client = build_http_client()?;
+    let url = format!("{base}/v1/jobs/{}/heartbeat", percent_encode(clean_id));
+    let res = client
+        .post(&url)
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|e| format!("failed to send job heartbeat: {e}"))?;
+    let status = res.status();
+    if !status.is_success() {
+        let body = res.text().await.unwrap_or_default();
+        return Err(format_worker_error(
+            "POST /v1/jobs/:id/heartbeat failed",
+            status,
+            &body,
+        ));
+    }
+    res.json::<HeartbeatJobResponse>()
+        .await
+        .map_err(|e| format!("invalid heartbeat response: {e}"))
 }
 
 pub async fn complete_remote_job(

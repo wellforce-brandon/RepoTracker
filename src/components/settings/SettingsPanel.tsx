@@ -2,6 +2,7 @@ import type { UseUpdaterResult } from "@/hooks/useUpdater";
 import { DirectorySettings } from "./DirectorySettings";
 import { GeneralSettings } from "./GeneralSettings";
 import { GitHubSettings } from "./GitHubSettings";
+import { McpTokensSection } from "./McpTokensSection";
 import { UpdateSettings } from "./UpdateSettings";
 import { WorkerSettings } from "./WorkerSettings";
 
@@ -18,6 +19,7 @@ export function SettingsPanel({ updater, onReload, onWorkerChanged }: SettingsPa
 				<UpdateSettings updater={updater} />
 				<DirectorySettings onReload={onReload} />
 				<WorkerSettings onWorkerChanged={onWorkerChanged} />
+				<McpTokensSection />
 				<GitHubSettings />
 				<GeneralSettings />
 			</div>

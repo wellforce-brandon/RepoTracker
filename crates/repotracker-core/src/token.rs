@@ -2,47 +2,110 @@ pub const TOKEN_ENV_VAR: &str = "REPOTRACKER_TOKEN";
 pub const KEYRING_SERVICE: &str = "RepoTracker";
 pub const KEYRING_USER: &str = "worker_token";
 
-pub fn token_source() -> &'static str {
-    if std::env::var(TOKEN_ENV_VAR)
-        .ok()
-        .is_some_and(|v| !v.trim().is_empty())
-    {
-        return "env";
-    }
-    #[cfg(windows)]
-    {
-        if let Ok(entry) = keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER) {
-            if entry
-                .get_password()
-                .ok()
-                .is_some_and(|v| !v.trim().is_empty())
-            {
-                return "keychain";
-            }
-        }
-    }
-    "none"
+#[cfg(not(windows))]
+pub fn unix_credentials_path() -> Result<std::path::PathBuf, String> {
+    let config_root = dirs::config_dir()
+        .or_else(|| dirs::home_dir().map(|h| h.join(".config")))
+        .ok_or_else(|| "could not determine config directory for credentials".to_string())?;
+    Ok(config_root.join("repotracker").join("credentials"))
 }
 
-pub fn resolve_worker_token() -> Option<String> {
-    if let Ok(val) = std::env::var(TOKEN_ENV_VAR) {
-        let trimmed = val.trim();
-        if !trimmed.is_empty() {
-            return Some(trimmed.to_string());
+pub fn parse_credentials_text(text: &str) -> Option<String> {
+    for raw_line in text.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if let Some(val) = line.strip_prefix(&format!("{TOKEN_ENV_VAR}=")) {
+            let trimmed = val.trim().trim_matches('"').trim_matches('\'');
+            if !trimmed.is_empty() {
+                return Some(trimmed.to_string());
+            }
+            continue;
+        }
+        if !line.contains('=') {
+            return Some(line.to_string());
         }
     }
+    None
+}
+
+#[cfg(unix)]
+pub fn read_unix_credentials_file(path: &std::path::Path) -> Result<Option<String>, String> {
+    use std::os::unix::fs::MetadataExt;
+
+    if !path.exists() {
+        return Ok(None);
+    }
+    let meta = std::fs::metadata(path)
+        .map_err(|e| format!("failed to inspect {}: {e}", path.display()))?;
+    let perms = meta.mode() & 0o777;
+    if (perms & 0o077) != 0 {
+        return Err(format!(
+            "Refusing to read {} because permissions ({perms:o}) allow group or others access. Fix with: chmod 600 {}",
+            path.display(),
+            path.display()
+        ));
+    }
+    #[cfg(target_os = "linux")]
+    if let Ok(self_meta) = std::fs::metadata("/proc/self") {
+        if meta.uid() != self_meta.uid() {
+            return Err(format!(
+                "Refusing to read {} because it is owned by uid {} instead of current uid {}. Fix with: chown $(id -u):$(id -g) {} && chmod 600 {}",
+                path.display(),
+                meta.uid(),
+                self_meta.uid(),
+                path.display(),
+                path.display()
+            ));
+        }
+    }
+    let text = std::fs::read_to_string(path)
+        .map_err(|e| format!("failed to read {}: {e}", path.display()))?;
+    Ok(parse_credentials_text(&text))
+}
+
+pub fn resolve_worker_token_checked() -> Result<Option<(String, &'static str)>, String> {
     #[cfg(windows)]
     {
         if let Ok(entry) = keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER) {
             if let Ok(val) = entry.get_password() {
                 let trimmed = val.trim();
                 if !trimmed.is_empty() {
-                    return Some(trimmed.to_string());
+                    return Ok(Some((trimmed.to_string(), "keychain")));
                 }
             }
         }
     }
-    None
+    #[cfg(unix)]
+    {
+        if let Ok(path) = unix_credentials_path() {
+            if let Some(tok) = read_unix_credentials_file(&path)? {
+                return Ok(Some((tok, "credentials")));
+            }
+        }
+    }
+    if let Ok(val) = std::env::var(TOKEN_ENV_VAR) {
+        let trimmed = val.trim();
+        if !trimmed.is_empty() {
+            return Ok(Some((trimmed.to_string(), "env")));
+        }
+    }
+    Ok(None)
+}
+
+pub fn token_source() -> &'static str {
+    match resolve_worker_token_checked() {
+        Ok(Some((_, src))) => src,
+        _ => "none",
+    }
+}
+
+pub fn resolve_worker_token() -> Option<String> {
+    resolve_worker_token_checked()
+        .ok()
+        .flatten()
+        .map(|(tok, _)| tok)
 }
 
 pub fn has_worker_token() -> bool {
@@ -89,20 +152,19 @@ pub fn store_machine_token_for_platform(token: &str) -> Result<String, String> {
         #[cfg(unix)]
         use std::os::unix::fs::PermissionsExt;
 
-        let config_root = dirs::config_dir()
-            .or_else(|| dirs::home_dir().map(|h| h.join(".config")))
-            .ok_or_else(|| "could not determine config directory for token.env".to_string())?;
-        let app_dir = config_root.join("repotracker");
-        std::fs::create_dir_all(&app_dir)
+        let final_path = unix_credentials_path()?;
+        let app_dir = final_path
+            .parent()
+            .ok_or_else(|| "invalid credentials parent directory".to_string())?;
+        std::fs::create_dir_all(app_dir)
             .map_err(|e| format!("failed to create {}: {e}", app_dir.display()))?;
         #[cfg(unix)]
         {
-            let _ = std::fs::set_permissions(&app_dir, std::fs::Permissions::from_mode(0o700));
+            let _ = std::fs::set_permissions(app_dir, std::fs::Permissions::from_mode(0o700));
         }
 
-        let tmp_path = app_dir.join("token.env.tmp");
-        let final_path = app_dir.join("token.env");
-        let content = format!("{TOKEN_ENV_VAR}={trimmed}\n");
+        let tmp_path = app_dir.join("credentials.tmp");
+        let content = format!("{trimmed}\n");
         let mut file = std::fs::File::create(&tmp_path)
             .map_err(|e| format!("failed to write {}: {e}", tmp_path.display()))?;
         #[cfg(unix)]
@@ -116,7 +178,7 @@ pub fn store_machine_token_for_platform(token: &str) -> Result<String, String> {
             .map_err(|e| format!("failed to sync {}: {e}", tmp_path.display()))?;
         std::fs::rename(&tmp_path, &final_path)
             .map_err(|e| format!("failed to move {}: {e}", final_path.display()))?;
-        Ok("token.env".to_string())
+        Ok("credentials".to_string())
     }
 }
 
@@ -232,7 +294,7 @@ pub fn resolve_worker_token_hash() -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::sha256_hex;
+    use super::{parse_credentials_text, sha256_hex};
 
     #[test]
     fn sha256_matches_fips_180_4_vectors() {
@@ -244,5 +306,34 @@ mod tests {
             sha256_hex("abc"),
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         );
+    }
+
+    #[test]
+    fn parses_raw_and_env_style_credentials() {
+        assert_eq!(
+            parse_credentials_text("# comment\nrtk_abc123\n"),
+            Some("rtk_abc123".to_string())
+        );
+        assert_eq!(
+            parse_credentials_text("REPOTRACKER_TOKEN=\"rtk_xyz789\"\n"),
+            Some("rtk_xyz789".to_string())
+        );
+        assert_eq!(parse_credentials_text("  \n# only comment\n"), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unix_credentials_file_rejects_loose_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::TempDir::new().unwrap();
+        let path = tmp.path().join("credentials");
+        std::fs::write(&path, "rtk_secret\n").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        let err = super::read_unix_credentials_file(&path).unwrap_err();
+        assert!(err.contains("chmod 600"));
+
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+        let ok = super::read_unix_credentials_file(&path).unwrap();
+        assert_eq!(ok, Some("rtk_secret".to_string()));
     }
 }

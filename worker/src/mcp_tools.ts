@@ -1,5 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { queryAttentionChanges } from "./attention_changes";
+import type { McpScope } from "./auth";
 import { queryRepoHandoff } from "./handoff";
 import { registerAdminMcpTools } from "./mcp_admin_tools";
 import {
@@ -33,10 +35,10 @@ import {
 } from "./mcp_queries_overview";
 import type { Env } from "./types";
 
-export function createRepoTrackerMcpServer(env: Env): McpServer {
+export function createRepoTrackerMcpServer(env: Env, scope: McpScope = "write"): McpServer {
 	const server = new McpServer({
 		name: "repotracker",
-		version: "1.14.0",
+		version: "1.15.0",
 	});
 
 	server.registerTool(
@@ -352,9 +354,41 @@ export function createRepoTrackerMcpServer(env: Env): McpServer {
 			}),
 	);
 
-	registerAdminMcpTools(server, env);
-	registerJobMcpTools(server, env);
-	registerPinMcpTools(server, env);
+	server.registerTool(
+		"list_changes",
+		{
+			title: "RepoTracker: List Attention Changes",
+			description:
+				"RepoTracker monitoring delta: list attention items that newly appeared or resolved at or after a Unix timestamp (seconds).",
+			inputSchema: z.object({
+				since: z.union([z.number(), z.string()]),
+				machine: optString(),
+				pinned_only: optBool(),
+				limit: optInt(),
+			}),
+			annotations: READ_ONLY_ANNOTATIONS,
+		},
+		(args) =>
+			wrapTool(() => {
+				const since = normOptionalInt(args.since);
+				if (since === undefined || since < 0) {
+					throw new ToolRefusalError(
+						"invalid_arguments",
+						"since must be a non-negative unix timestamp in seconds.",
+					);
+				}
+				return queryAttentionChanges(env, {
+					since,
+					machine: normStr(args.machine),
+					pinned_only: normBool(args.pinned_only),
+					limit: normInt(args.limit, 50, 1, 200),
+				});
+			}),
+	);
+
+	registerAdminMcpTools(server, env, scope);
+	registerJobMcpTools(server, env, scope);
+	registerPinMcpTools(server, env, scope);
 
 	return server;
 }

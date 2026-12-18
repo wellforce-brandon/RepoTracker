@@ -1,24 +1,24 @@
 use repotracker_core::config::load_config;
-use repotracker_core::token::resolve_worker_token;
+use repotracker_core::worker_admin::ensure_managed_worker_token;
 use repotracker_core::worker_pins::{fetch_pinned_repos, pin_repos_remote, unpin_repos_remote};
 
 use crate::{PinsAction, PinsArgs};
 
-fn require_worker_creds() -> Result<(String, String), String> {
+async fn require_worker_creds() -> Result<(String, String), String> {
     let cfg = load_config().map_err(|e| format!("failed to load config: {e}"))?;
     let server_url = cfg.server_url.ok_or_else(|| {
         "server_url is not configured; run `repotracker pair` or `repotracker config set --server-url`"
             .to_string()
     })?;
-    let token = resolve_worker_token().ok_or_else(|| {
-        "worker bearer token not configured (set REPOTRACKER_TOKEN or run `repotracker pair`)"
-            .to_string()
-    })?;
+    let (token, notice) = ensure_managed_worker_token(&server_url).await?;
+    if let Some(msg) = notice {
+        eprintln!("{msg}");
+    }
     Ok((server_url, token))
 }
 
 pub async fn run_pins_cmd(args: PinsArgs) -> u8 {
-    let (url, token) = match require_worker_creds() {
+    let (url, token) = match require_worker_creds().await {
         Ok(v) => v,
         Err(e) => {
             eprintln!("error: {e}");

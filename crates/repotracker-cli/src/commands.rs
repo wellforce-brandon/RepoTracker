@@ -10,9 +10,9 @@ use repotracker_core::remote::slugify_machine_id;
 use repotracker_core::scanner::{run_scan, ScanRequest};
 use repotracker_core::schema::Snapshot;
 use repotracker_core::token::{
-    delete_worker_token, resolve_worker_token, resolve_worker_token_hash, store_worker_token,
-    token_source,
+    delete_worker_token, resolve_worker_token_hash, store_worker_token, token_source,
 };
+use repotracker_core::worker_admin::ensure_managed_worker_token;
 use repotracker_core::worker_client::flush_outbox;
 
 use crate::{ConfigAction, ConfigArgs, OutboxAction, OutboxArgs, ScanArgs, TokenAction, TokenArgs};
@@ -105,12 +105,16 @@ pub async fn run_scan_cmd(args: ScanArgs) -> u8 {
             eprintln!("error: server_url is not configured; snapshot remains queued in outbox");
             return 1;
         };
-        let Some(token) = resolve_worker_token() else {
-            eprintln!(
-                "error: worker token not configured (set REPOTRACKER_TOKEN or run `repotracker token set`); snapshot remains queued in outbox"
-            );
-            return 1;
+        let (token, notice) = match ensure_managed_worker_token(server_url).await {
+            Ok(v) => v,
+            Err(e) => {
+                eprintln!("error: {e}; snapshot remains queued in outbox");
+                return 1;
+            }
         };
+        if let Some(msg) = notice {
+            eprintln!("{msg}");
+        }
 
         match flush_outbox(&outbox_dir, server_url, &token).await {
             Ok(count) => {
@@ -241,10 +245,16 @@ pub async fn run_outbox_cmd(args: OutboxArgs) -> u8 {
                 eprintln!("error: server_url is not configured");
                 return 1;
             };
-            let Some(token) = resolve_worker_token() else {
-                eprintln!("error: worker token not configured");
-                return 1;
+            let (token, notice) = match ensure_managed_worker_token(server_url).await {
+                Ok(v) => v,
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    return 1;
+                }
             };
+            if let Some(msg) = notice {
+                eprintln!("{msg}");
+            }
             match flush_outbox(&dir, server_url, &token).await {
                 Ok(count) => {
                     println!("Flushed {count} snapshot(s) to {server_url}");

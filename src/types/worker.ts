@@ -31,6 +31,11 @@ export interface WorkerMachineSummary {
 	agent_last_seen_at?: number | null;
 	agent_online?: boolean;
 	allow_remote_actions?: boolean;
+	accept_jobs_from?: "any" | "mcp_only" | string[];
+	role?: string;
+	revoked_at?: number | null;
+	revoked_reason?: string | null;
+	last_auth_error?: string | null;
 }
 
 export interface WorkerMachinesResponse {
@@ -157,7 +162,15 @@ export function isWorkerMachineSummary(value: unknown): value is WorkerMachineSu
 		(value.active_token_count === undefined || isFiniteNumber(value.active_token_count)) &&
 		(value.agent_last_seen_at === undefined || isNullableNumber(value.agent_last_seen_at)) &&
 		(value.agent_online === undefined || isBoolean(value.agent_online)) &&
-		(value.allow_remote_actions === undefined || isBoolean(value.allow_remote_actions))
+		(value.allow_remote_actions === undefined || isBoolean(value.allow_remote_actions)) &&
+		(value.accept_jobs_from === undefined ||
+			value.accept_jobs_from === "any" ||
+			value.accept_jobs_from === "mcp_only" ||
+			(Array.isArray(value.accept_jobs_from) && value.accept_jobs_from.every(isString))) &&
+		(value.role === undefined || isString(value.role)) &&
+		(value.revoked_at === undefined || isNullableNumber(value.revoked_at)) &&
+		(value.revoked_reason === undefined || isNullableString(value.revoked_reason)) &&
+		(value.last_auth_error === undefined || isNullableString(value.last_auth_error))
 	);
 }
 

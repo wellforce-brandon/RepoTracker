@@ -14,12 +14,26 @@ import { formatCacheAge, type WorkerMachineSummary } from "@/types/worker";
 interface MachineCardProps {
 	machine: WorkerMachineSummary;
 	isLocal: boolean;
+	canEditPolicy: boolean;
 	busy: boolean;
 	onViewRepos: (machineId: string) => void;
 	onRescanMachine: (machineId: string) => void;
 	onRename: (machineId: string, displayName: string) => Promise<void>;
+	onUpdateJobPolicy: (machineId: string, policy: "any" | "mcp_only" | string[]) => Promise<void>;
 	onRevokeTokens: (machineId: string) => Promise<void>;
 	onRemove: (machineId: string) => Promise<void>;
+}
+
+function formatJobPolicyLabel(policy: WorkerMachineSummary["accept_jobs_from"]): string {
+	if (!policy || policy === "any") return "Any machine";
+	if (policy === "mcp_only") return "MCP only";
+	return policy.length === 0 ? "None" : policy.join(", ");
+}
+
+function policyToSelectValue(policy: WorkerMachineSummary["accept_jobs_from"]): string {
+	if (!policy || policy === "any") return "any";
+	if (policy === "mcp_only") return "mcp_only";
+	return "self";
 }
 
 function formatAuthBadge(source: string | undefined, count: number | undefined): string {
@@ -39,10 +53,12 @@ function formatAuthBadge(source: string | undefined, count: number | undefined):
 export function MachineCard({
 	machine,
 	isLocal,
+	canEditPolicy,
 	busy,
 	onViewRepos,
 	onRescanMachine,
 	onRename,
+	onUpdateJobPolicy,
 	onRevokeTokens,
 	onRemove,
 }: MachineCardProps) {
@@ -127,6 +143,34 @@ export function MachineCard({
 						<span>Git: {machine.git_version ?? "unknown"}</span>
 						<span>Interval: {Math.round(machine.scan_interval_secs / 60)}m</span>
 						<span>Auth: {formatAuthBadge(machine.auth_source, machine.active_token_count)}</span>
+						<span className="inline-flex items-center gap-1">
+							Jobs from:
+							{canEditPolicy ? (
+								<select
+									aria-label={`Accept remote jobs from for ${machine.machine_id}`}
+									disabled={busy}
+									value={policyToSelectValue(machine.accept_jobs_from)}
+									onChange={(e) => {
+										const v = e.target.value;
+										const next: "any" | "mcp_only" | string[] =
+											v === "mcp_only" ? "mcp_only" : v === "self" ? [machine.machine_id] : "any";
+										void onUpdateJobPolicy(machine.machine_id, next);
+									}}
+									className="rounded border border-border bg-background px-1.5 py-0.5 text-[11px] text-foreground outline-none focus:border-primary"
+								>
+									<option value="any">Any paired machine</option>
+									<option value="mcp_only">MCP only</option>
+									<option value="self">This machine only</option>
+								</select>
+							) : (
+								<span>{formatJobPolicyLabel(machine.accept_jobs_from)}</span>
+							)}
+						</span>
+						{machine.revoked_at ? (
+							<span className="rounded-full bg-destructive/15 px-2 py-0.5 text-[10px] font-medium text-destructive">
+								Revoked
+							</span>
+						) : null}
 					</div>
 				</div>
 

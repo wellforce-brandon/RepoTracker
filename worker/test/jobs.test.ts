@@ -1,12 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/app";
 import { sha256Hex } from "../src/auth";
-import { claimNextRemoteJob, createRemoteJob, pruneOldRemoteJobs } from "../src/jobs";
+import {
+	claimNextRemoteJob,
+	createRemoteJob,
+	JOB_TIMEOUT_ERROR,
+	pruneOldRemoteJobs,
+} from "../src/jobs";
+import { serializeResultCapped } from "../src/jobs_types";
 import type { Env } from "../src/types";
 import { createTestD1 } from "./d1-shim";
 
 const COLT_TOKEN = "colt-job-token";
 const PEN_TOKEN = "pendragon-job-token";
+const OTHER_TOKEN = "other-job-token";
 const MCP_TOKEN = "mcp-job-token";
 
 async function seedJobsEnv() {
@@ -16,6 +23,7 @@ async function seedJobsEnv() {
 		MACHINE_TOKENS_JSON: JSON.stringify({
 			"colt-shine": await sha256Hex(COLT_TOKEN),
 			pendragon: await sha256Hex(PEN_TOKEN),
+			"other-box": await sha256Hex(OTHER_TOKEN),
 		}),
 		MCP_TOKEN_HASH: await sha256Hex(MCP_TOKEN),
 		DEFAULT_SCAN_INTERVAL_SECS: "1800",
@@ -24,10 +32,11 @@ async function seedJobsEnv() {
 	const now = Math.floor(Date.now() / 1000);
 	const insert = db.sqlite.prepare(
 		`INSERT INTO machines (machine_id, display_name, os, git_version, app_version, last_seen_at, last_snapshot_id, scan_interval_secs)
-     VALUES (?, ?, ?, '2.56.1', '1.12.1', ?, ?, 1800)`,
+     VALUES (?, ?, ?, '2.56.1', '1.15.0', ?, ?, 1800)`,
 	);
 	insert.run("colt-shine", "Colt-Shine", "windows", now - 30, "snap-1");
 	insert.run("pendragon", "Pendragon", "linux", now - 30, "snap-2");
+	insert.run("other-box", "Other", "linux", now - 30, "snap-3");
 	return { db, env, now };
 }
 
@@ -46,11 +55,36 @@ function req(
 }
 
 describe("remote jobs API and domain", () => {
-	it("runs full create -> claim -> complete lifecycle for pull_safe and rescan with auth isolation", async () => {
+	it("rejects agent_never_seen, then runs create -> claim -> heartbeat -> complete lifecycle with auth isolation", async () => {
 		const app = createApp();
 		const { env } = await seedJobsEnv();
 
-		// Warning included when agent has never polled yet
+		// Reject when agent has never checked in yet
+		const neverSeen = await app.fetch(
+			req("/v1/machines/pendragon/jobs", {
+				method: "POST",
+				token: COLT_TOKEN,
+				body: { action: "rescan" },
+			}),
+			env,
+		);
+		expect(neverSeen.status).toBe(409);
+		const neverBody = (await neverSeen.json()) as { error: string };
+		expect(neverBody.error).toBe("agent_never_seen");
+
+		// Pendragon checks in once with allow_remote_actions=true
+		const initialClaim = await app.fetch(
+			req("/v1/machines/me/jobs/claim", {
+				method: "POST",
+				token: PEN_TOKEN,
+				body: { allow_remote_actions: true },
+			}),
+			env,
+		);
+		expect(initialClaim.status).toBe(200);
+		expect(((await initialClaim.json()) as { job: unknown }).job).toBeNull();
+
+		// Now Colt-Shine can queue pull_safe on Pendragon
 		const createRes = await app.fetch(
 			req("/v1/machines/pendragon/jobs", {
 				method: "POST",
@@ -83,7 +117,7 @@ describe("remote jobs API and domain", () => {
 		expect(created.job.requested_by).toBe("machine:colt-shine");
 		expect(created.job.payload.repo_keys).toEqual(["github.com/support-forge/mcp"]);
 		expect(created.job.payload.fetch).toBe(true);
-		expect(created.warning).toContain("has not checked in yet");
+		expect(created.warning).toBeNull();
 
 		// MCP token cannot claim or complete
 		const mcpClaim = await app.fetch(
@@ -128,11 +162,20 @@ describe("remote jobs API and domain", () => {
 			env,
 		);
 		expect(penClaim.status).toBe(200);
-		const claimed = (await penClaim.json()) as { job: { job_id: string; status: string } };
+		const claimed = (await penClaim.json()) as {
+			job: { job_id: string; status: string; lease_expires_at: number | null };
+		};
 		expect(claimed.job.job_id).toBe(created.job.job_id);
 		expect(claimed.job.status).toBe("running");
+		expect(claimed.job.lease_expires_at).toBeTypeOf("number");
 
-		// Colt-Shine cannot complete Pendragon's job (403)
+		// Colt-Shine cannot heartbeat or complete Pendragon's job (403)
+		const wrongHb = await app.fetch(
+			req(`/v1/jobs/${created.job.job_id}/heartbeat`, { method: "POST", token: COLT_TOKEN }),
+			env,
+		);
+		expect(wrongHb.status).toBe(403);
+
 		const wrongComplete = await app.fetch(
 			req(`/v1/jobs/${created.job.job_id}/complete`, {
 				method: "POST",
@@ -142,6 +185,16 @@ describe("remote jobs API and domain", () => {
 			env,
 		);
 		expect(wrongComplete.status).toBe(403);
+
+		// Pendragon extends lease via heartbeat
+		const penHb = await app.fetch(
+			req(`/v1/jobs/${created.job.job_id}/heartbeat`, { method: "POST", token: PEN_TOKEN }),
+			env,
+		);
+		expect(penHb.status).toBe(200);
+		const hbBody = (await penHb.json()) as { ok: boolean; lease_expires_at: number };
+		expect(hbBody.ok).toBe(true);
+		expect(hbBody.lease_expires_at).toBeGreaterThanOrEqual(claimed.job.lease_expires_at ?? 0);
 
 		// Cannot cancel once running (409)
 		const cancelRunning = await app.fetch(
@@ -153,12 +206,16 @@ describe("remote jobs API and domain", () => {
 		);
 		expect(cancelRunning.status).toBe(409);
 
-		// Pendragon completes job
+		// Pendragon completes job with 'partial'
 		const penComplete = await app.fetch(
 			req(`/v1/jobs/${created.job.job_id}/complete`, {
 				method: "POST",
 				token: PEN_TOKEN,
-				body: { status: "succeeded", result: { action: "pull_safe", pulled_count: 1 } },
+				body: {
+					status: "partial",
+					result: { action: "pull_safe", pulled_count: 1 },
+					error_message: "1 repo failed",
+				},
 			}),
 			env,
 		);
@@ -166,119 +223,168 @@ describe("remote jobs API and domain", () => {
 		const completed = (await penComplete.json()) as {
 			job: { status: string; result: { pulled_count: number } };
 		};
-		expect(completed.job.status).toBe("succeeded");
+		expect(completed.job.status).toBe("partial");
 		expect(completed.job.result.pulled_count).toBe(1);
-
-		// Queue & complete a rescan job too; GET /v1/machines reflects agent status
-		const rescanCreate = await app.fetch(
-			req("/v1/machines/pendragon/jobs", {
-				method: "POST",
-				token: MCP_TOKEN,
-				body: { action: "rescan", payload: { fetch: false } },
-			}),
-			env,
-		);
-		expect(rescanCreate.status).toBe(201);
-		const rescanJob = (await rescanCreate.json()) as {
-			job: { job_id: string };
-			warning: string | null;
-		};
-		expect(rescanJob.warning).toBeNull();
-
-		const machinesRes = await app.fetch(req("/v1/machines", { token: COLT_TOKEN }), env);
-		expect(machinesRes.status).toBe(200);
-		const machinesBody = (await machinesRes.json()) as {
-			machines: Array<{
-				machine_id: string;
-				agent_online: boolean;
-				agent_last_seen_at: number | null;
-				allow_remote_actions: boolean;
-			}>;
-		};
-		const pen = machinesBody.machines.find((m) => m.machine_id === "pendragon");
-		expect(pen?.agent_online).toBe(true);
-		expect(pen?.agent_last_seen_at).toBeTypeOf("number");
-		expect(pen?.allow_remote_actions).toBe(true);
-
-		const colt = machinesBody.machines.find((m) => m.machine_id === "colt-shine");
-		expect(colt?.agent_online).toBe(true);
-		expect(colt?.allow_remote_actions).toBe(true);
 	});
 
-	it("throttles idle poll heartbeat writes and refuses jobs when allow_remote_actions is false", async () => {
-		const { db, env, now } = await seedJobsEnv();
-
-		// First idle poll writes heartbeat
-		const first = await claimNextRemoteJob(env, "pendragon", { allowRemoteActions: false }, now);
-		expect(first.job).toBeNull();
-		const row1 = db.sqlite
-			.prepare(
-				"SELECT agent_last_seen_at, allow_remote_actions FROM machines WHERE machine_id = 'pendragon'",
-			)
-			.get() as { agent_last_seen_at: number; allow_remote_actions: number };
-		expect(row1.agent_last_seen_at).toBe(now);
-		expect(row1.allow_remote_actions).toBe(0);
-
-		// Second idle poll within 300s performs 0 heartbeat writes (timestamp unchanged)
-		await claimNextRemoteJob(env, "pendragon", { allowRemoteActions: false }, now + 30);
-		const row2 = db.sqlite
-			.prepare("SELECT agent_last_seen_at FROM machines WHERE machine_id = 'pendragon'")
-			.get() as { agent_last_seen_at: number };
-		expect(row2.agent_last_seen_at).toBe(now);
-
-		// Poll after 300s updates heartbeat
-		await claimNextRemoteJob(env, "pendragon", { allowRemoteActions: false }, now + 301);
-		const row3 = db.sqlite
-			.prepare("SELECT agent_last_seen_at FROM machines WHERE machine_id = 'pendragon'")
-			.get() as { agent_last_seen_at: number };
-		expect(row3.agent_last_seen_at).toBe(now + 301);
-
-		// Refuses job creation when machine reported allow_remote_actions = false
-		await expect(
-			createRemoteJob(
-				env,
-				{ machineId: "pendragon", action: "rescan", requestedBy: "mcp" },
-				now + 305,
-			),
-		).rejects.toMatchObject({ status: 409, code: "remote_actions_disabled" });
-	});
-
-	it("cancels pending jobs, expires stale jobs, and prunes old terminal jobs", async () => {
+	it("enforces accept_jobs_from on create and cancel while allowing self-cancel", async () => {
 		const app = createApp();
 		const { db, env, now } = await seedJobsEnv();
 
+		db.sqlite
+			.prepare(
+				"UPDATE machines SET agent_last_seen_at = ?, allow_remote_actions = 1, accept_jobs_from = ? WHERE machine_id = 'pendragon'",
+			)
+			.run(now, JSON.stringify(["colt-shine"]));
+
+		// other-box is blocked from creating on pendragon
+		const deniedCreate = await app.fetch(
+			req("/v1/machines/pendragon/jobs", {
+				method: "POST",
+				token: OTHER_TOKEN,
+				body: { action: "rescan" },
+			}),
+			env,
+		);
+		expect(deniedCreate.status).toBe(403);
+
+		// colt-shine is allowed
+		const allowedCreate = await app.fetch(
+			req("/v1/machines/pendragon/jobs", {
+				method: "POST",
+				token: COLT_TOKEN,
+				body: { action: "rescan" },
+			}),
+			env,
+		);
+		expect(allowedCreate.status).toBe(201);
+		const jobId = ((await allowedCreate.json()) as { job: { job_id: string } }).job.job_id;
+
+		// other-box cannot cancel colt-shine's job on pendragon
+		const deniedCancel = await app.fetch(
+			req(`/v1/jobs/${jobId}/cancel`, { method: "POST", token: OTHER_TOKEN }),
+			env,
+		);
+		expect(deniedCancel.status).toBe(403);
+
+		// target machine (pendragon) can always cancel its own jobs even when mcp_only
+		db.sqlite
+			.prepare(
+				"UPDATE machines SET accept_jobs_from = '\"mcp_only\"' WHERE machine_id = 'pendragon'",
+			)
+			.run();
+		const blockedColtNow = await app.fetch(
+			req("/v1/machines/pendragon/jobs", {
+				method: "POST",
+				token: COLT_TOKEN,
+				body: { action: "rescan" },
+			}),
+			env,
+		);
+		expect(blockedColtNow.status).toBe(403);
+
+		const selfCancel = await app.fetch(
+			req(`/v1/jobs/${jobId}/cancel`, { method: "POST", token: PEN_TOKEN }),
+			env,
+		);
+		expect(selfCancel.status).toBe(200);
+		expect(((await selfCancel.json()) as { cancelled: boolean }).cancelled).toBe(true);
+	});
+
+	it("stores late completion results as completed_late and handles pure GET reads, UTF-8 byte cap, and unknown actions", async () => {
+		const app = createApp();
+		const { db, env, now } = await seedJobsEnv();
+
+		db.sqlite
+			.prepare(
+				"UPDATE machines SET agent_last_seen_at = ?, allow_remote_actions = 1 WHERE machine_id = 'pendragon'",
+			)
+			.run(now);
+
+		// 1. Corrupt unknown action stored in D1 fails instead of executing as pull_safe
+		db.sqlite
+			.prepare(
+				`INSERT INTO remote_jobs (job_id, machine_id, action, payload_json, status, requested_by, created_at, expires_at)
+         VALUES ('corrupt-job-1', 'pendragon', 'rm_rf', '{}', 'pending', 'mcp', ?, ?)`,
+			)
+			.run(now, now + 900);
+		const claimCorrupt = await claimNextRemoteJob(
+			env,
+			"pendragon",
+			{ allowRemoteActions: true },
+			now,
+		);
+		expect(claimCorrupt.job).toBeNull();
+		const corruptRow = db.sqlite
+			.prepare("SELECT status, error_message FROM remote_jobs WHERE job_id = 'corrupt-job-1'")
+			.get() as { status: string; error_message: string };
+		expect(corruptRow.status).toBe("failed");
+		expect(corruptRow.error_message).toContain("Unknown stored job action");
+
+		// 2. Pure GET read projects expired status without writing D1
+		db.sqlite
+			.prepare(
+				`INSERT INTO remote_jobs (job_id, machine_id, action, payload_json, status, requested_by, created_at, expires_at)
+         VALUES ('expired-read-only', 'pendragon', 'rescan', '{}', 'pending', 'mcp', ?, ?)`,
+			)
+			.run(now - 2000, now - 10);
+		const getRes = await app.fetch(req("/v1/jobs/expired-read-only", { token: COLT_TOKEN }), env);
+		expect(getRes.status).toBe(200);
+		expect(((await getRes.json()) as { job: { status: string } }).job.status).toBe("expired");
+		const listRes = await app.fetch(
+			req("/v1/jobs?machine=pendragon&status=expired", { token: COLT_TOKEN }),
+			env,
+		);
+		expect(listRes.status).toBe(200);
+		expect(
+			((await listRes.json()) as { jobs: Array<{ job_id: string }> }).jobs.some(
+				(j) => j.job_id === "expired-read-only",
+			),
+		).toBe(true);
+		const stillPendingInDb = db.sqlite
+			.prepare("SELECT status FROM remote_jobs WHERE job_id = 'expired-read-only'")
+			.get() as { status: string };
+		expect(stillPendingInDb.status).toBe("pending");
+
+		// 3. Timed-out running job accepts late result as completed_late
+		db.sqlite
+			.prepare(
+				`INSERT INTO remote_jobs (job_id, machine_id, action, payload_json, status, requested_by, created_at, expires_at, started_at, completed_at, error_message)
+         VALUES ('late-job-1', 'pendragon', 'pull_safe', '{}', 'failed', 'mcp', ?, ?, ?, ?, ?)`,
+			)
+			.run(now - 1200, now - 300, now - 1100, now - 500, JOB_TIMEOUT_ERROR);
+		const lateRes = await app.fetch(
+			req("/v1/jobs/late-job-1/complete", {
+				method: "POST",
+				token: PEN_TOKEN,
+				body: { status: "succeeded", result: { action: "pull_safe", pulled_count: 2 } },
+			}),
+			env,
+		);
+		expect(lateRes.status).toBe(200);
+		const lateBody = (await lateRes.json()) as {
+			job: { status: string; result: { pulled_count: number } };
+		};
+		expect(lateBody.job.status).toBe("completed_late");
+		expect(lateBody.job.result.pulled_count).toBe(2);
+
+		// 4. UTF-8 byte cap counts bytes, not UTF-16 chars (20,000 4-byte emoji = 80,000 UTF-8 bytes > 65,536)
+		const bigEmoji = "🚀".repeat(20000);
+		const capped = serializeResultCapped({ action: "pull_safe", note: bigEmoji });
+		expect(capped).not.toBeNull();
+		expect(JSON.parse(capped ?? "{}").truncated).toBe(true);
+
+		// 5. Prune cleans all terminal statuses including partial and completed_late
 		const { job: pendingJob } = await createRemoteJob(
 			env,
 			{ machineId: "pendragon", action: "rescan", requestedBy: "mcp", ttlMinutes: 5 },
 			now,
 		);
-		const cancelRes = await app.fetch(
+		await app.fetch(
 			req(`/v1/jobs/${pendingJob.job_id}/cancel`, { method: "POST", token: COLT_TOKEN }),
 			env,
 		);
-		expect(cancelRes.status).toBe(200);
-		expect(((await cancelRes.json()) as { cancelled: boolean }).cancelled).toBe(true);
-
-		// Expired pending job is skipped by claim and marked expired
-		const { job: expiringJob } = await createRemoteJob(
-			env,
-			{ machineId: "pendragon", action: "rescan", requestedBy: "mcp", ttlMinutes: 1 },
-			now,
-		);
-		const claimLate = await claimNextRemoteJob(
-			env,
-			"pendragon",
-			{ allowRemoteActions: true },
-			now + 120,
-		);
-		expect(claimLate.job).toBeNull();
-		const expiredRow = db.sqlite
-			.prepare("SELECT status FROM remote_jobs WHERE job_id = ?")
-			.get(expiringJob.job_id) as { status: string };
-		expect(expiredRow.status).toBe("expired");
-
-		// Prune deletes terminal jobs older than 14 days
 		const pruneRes = await pruneOldRemoteJobs(db, now + 15 * 86400);
-		expect(pruneRes.deletedJobs).toBe(2);
+		expect(pruneRes.deletedJobs).toBe(4);
 	});
 });

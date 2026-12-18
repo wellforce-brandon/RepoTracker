@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use serde_json::json;
 
@@ -10,7 +11,9 @@ use crate::pull_actions::{batch_safe_fast_forward_repos, BatchPullItemResult};
 use crate::scanner::{run_scan, ScanRequest};
 use crate::schema::{PullSafetyVerdict, Snapshot};
 use crate::worker_client::{flush_outbox, push_snapshot, DEFAULT_BATCH_SIZE};
-use crate::worker_jobs::{CompleteJobRequest, RemoteJob};
+use crate::worker_jobs::{heartbeat_remote_job, CompleteJobRequest, RemoteJob};
+
+pub const JOB_HEARTBEAT_INTERVAL_SECS: u64 = 60;
 
 fn failed(message: impl Into<String>) -> CompleteJobRequest {
     CompleteJobRequest {
@@ -64,6 +67,51 @@ pub async fn execute_claimed_job(
     job: &RemoteJob,
 ) -> CompleteJobRequest {
     execute_claimed_job_with_outbox(cfg, token, job, None).await
+}
+
+/// Runs `execute_claimed_job` while sending a 60s lease heartbeat in the background.
+pub async fn execute_claimed_job_with_heartbeat(
+    cfg: &AppScannerConfig,
+    server_url: &str,
+    token: &str,
+    job: &RemoteJob,
+) -> CompleteJobRequest {
+    let hb_url = server_url.to_string();
+    let hb_token = token.to_string();
+    let hb_job_id = job.job_id.clone();
+    let hb_task = tokio::spawn(async move {
+        let mut ticker = tokio::time::interval(Duration::from_secs(JOB_HEARTBEAT_INTERVAL_SECS));
+        ticker.tick().await;
+        loop {
+            ticker.tick().await;
+            let _ = heartbeat_remote_job(&hb_url, &hb_token, &hb_job_id).await;
+        }
+    });
+    let result = execute_claimed_job(cfg, token, job).await;
+    hb_task.abort();
+    result
+}
+
+pub fn classify_pull_safe_status(
+    pulled_count: usize,
+    skipped_count: usize,
+    error_count: usize,
+) -> (&'static str, Option<String>) {
+    if error_count == 0 {
+        ("succeeded", None)
+    } else if pulled_count == 0 && skipped_count == 0 {
+        (
+            "failed",
+            Some(format!("All {error_count} repository pull(s) failed.")),
+        )
+    } else {
+        (
+            "partial",
+            Some(format!(
+                "{error_count} repository pull(s) failed ({pulled_count} pulled, {skipped_count} skipped)."
+            )),
+        )
+    }
 }
 
 pub async fn execute_claimed_job_with_outbox(
@@ -207,9 +255,14 @@ async fn run_pull_safe_job(
         }
     }
 
+    let (status, error_message) = classify_pull_safe_status(
+        summary.pulled_count,
+        summary.skipped_count,
+        summary.error_count,
+    );
     CompleteJobRequest {
-        status: "succeeded".to_string(),
+        status: status.to_string(),
         result: Some(payload),
-        error_message: None,
+        error_message,
     }
 }

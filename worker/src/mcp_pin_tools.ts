@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import type { McpScope } from "./auth";
 import { DomainError } from "./enrollment";
 import {
 	normStr,
@@ -48,7 +49,7 @@ function parseKeysInput(repoKeyRaw: unknown, repoKeysRaw: unknown): string[] {
 	return out;
 }
 
-export function registerPinMcpTools(server: McpServer, env: Env): void {
+export function registerPinMcpTools(server: McpServer, env: Env, scope: McpScope = "write"): void {
 	server.registerTool(
 		"list_pinned_repos",
 		{
@@ -60,6 +61,10 @@ export function registerPinMcpTools(server: McpServer, env: Env): void {
 		},
 		() => wrapDomain(() => listPinnedRepos(env)),
 	);
+
+	if (scope !== "write") {
+		return;
+	}
 
 	server.registerTool(
 		"pin_repo",

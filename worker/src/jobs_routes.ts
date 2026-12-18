@@ -8,6 +8,7 @@ import {
 	completeRemoteJob,
 	createRemoteJob,
 	getRemoteJob,
+	heartbeatRemoteJob,
 	listRemoteJobs,
 } from "./jobs";
 import type { Env } from "./types";
@@ -83,6 +84,7 @@ export async function handleCreateRemoteJob(c: Context<{ Bindings: Env }>): Prom
 			action: parsed.data.action,
 			payload: parsed.data.payload ?? undefined,
 			requestedBy,
+			caller: auth,
 			ttlMinutes: parsed.data.ttl_minutes ?? null,
 		});
 		return c.json(res, 201);
@@ -121,14 +123,28 @@ export async function handleGetRemoteJob(c: Context<{ Bindings: Env }>): Promise
 }
 
 export async function handleCancelRemoteJob(c: Context<{ Bindings: Env }>): Promise<Response> {
-	if (!(await authenticateRead(c.req.raw, c.env))) {
+	const auth = await authenticateRead(c.req.raw, c.env);
+	if (!auth) {
 		return c.json({ error: "Unauthorized" }, 401);
 	}
 	try {
-		const res = await cancelRemoteJob(c.env, c.req.param("job_id") ?? "");
+		const res = await cancelRemoteJob(c.env, c.req.param("job_id") ?? "", auth);
 		return c.json(res);
 	} catch (err) {
 		return handleRouteError(c, "cancel_remote_job_error", err);
+	}
+}
+
+export async function handleHeartbeatRemoteJob(c: Context<{ Bindings: Env }>): Promise<Response> {
+	const machine = await authenticateMachine(c.req.raw, c.env);
+	if (!machine) {
+		return c.json({ error: "Unauthorized" }, 401);
+	}
+	try {
+		const res = await heartbeatRemoteJob(c.env, machine.machineId, c.req.param("job_id") ?? "");
+		return c.json(res);
+	} catch (err) {
+		return handleRouteError(c, "heartbeat_remote_job_error", err);
 	}
 }
 

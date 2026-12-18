@@ -64,9 +64,9 @@ describe("Machine enrollment, D1 tokens, and admin APIs", () => {
 		const listJson = JSON.parse(listText) as {
 			pairing_codes: Array<{ code_id: string; status: string }>;
 		};
-		expect(listJson.pairing_codes.some((c) => c.code_id === created.code_id && c.status === "active")).toBe(
-			true,
-		);
+		expect(
+			listJson.pairing_codes.some((c) => c.code_id === created.code_id && c.status === "active"),
+		).toBe(true);
 
 		// Redeem with lowercased spaces/hyphens stripped -> succeeds once
 		const redeemRes = await app.fetch(
@@ -154,7 +154,10 @@ describe("Machine enrollment, D1 tokens, and admin APIs", () => {
 			env,
 		);
 		expect(revokeRes.status).toBe(200);
-		const revokeJson = (await revokeRes.json()) as { revoked_count: number; has_static_env_token: boolean };
+		const revokeJson = (await revokeRes.json()) as {
+			revoked_count: number;
+			has_static_env_token: boolean;
+		};
 		expect(revokeJson.revoked_count).toBe(1);
 		expect(revokeJson.has_static_env_token).toBe(false);
 
@@ -172,7 +175,7 @@ describe("Machine enrollment, D1 tokens, and admin APIs", () => {
 		const { db, env } = await makeEnrollmentEnv();
 
 		// Create and cancel a pairing code
-		const c1 = await (
+		const c1 = (await (
 			await app.fetch(
 				new Request("https://worker.test/v1/pairing-codes", {
 					method: "POST",
@@ -181,7 +184,7 @@ describe("Machine enrollment, D1 tokens, and admin APIs", () => {
 				}),
 				env,
 			)
-		).json() as { code_id: string; code: string };
+		).json()) as { code_id: string; code: string };
 
 		const delCodeRes = await app.fetch(
 			new Request(`https://worker.test/v1/pairing-codes/${c1.code_id}`, {
@@ -241,7 +244,12 @@ describe("Machine enrollment, D1 tokens, and admin APIs", () => {
 			new Request("https://worker.test/v1/pairing-codes/redeem", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ code: c3.code, machine_id: "rename-box", display_name: "Before", os: "windows" }),
+				body: JSON.stringify({
+					code: c3.code,
+					machine_id: "rename-box",
+					display_name: "Before",
+					os: "windows",
+				}),
 			}),
 			env,
 		);
@@ -279,7 +287,9 @@ describe("Machine enrollment, D1 tokens, and admin APIs", () => {
 			env,
 		);
 		expect(attPatch.status).toBe(200);
-		const attUpdated = (await attPatch.json()) as { thresholds: { unpushed_days: number; stale_machine_intervals: number } };
+		const attUpdated = (await attPatch.json()) as {
+			thresholds: { unpushed_days: number; stale_machine_intervals: number };
+		};
 		expect(attUpdated.thresholds.unpushed_days).toBe(5);
 		expect(attUpdated.thresholds.stale_machine_intervals).toBe(3);
 
@@ -290,6 +300,171 @@ describe("Machine enrollment, D1 tokens, and admin APIs", () => {
 			env,
 		);
 		expect(attGet.status).toBe(200);
-		expect(((await attGet.json()) as { thresholds: { unpushed_days: number } }).thresholds.unpushed_days).toBe(5);
+		expect(
+			((await attGet.json()) as { thresholds: { unpushed_days: number } }).thresholds.unpushed_days,
+		).toBe(5);
+	});
+
+	it("authenticates D1 tokens when MACHINE_TOKENS_JSON is empty, enforces member vs admin, exchanges static tokens, and manages scoped MCP tokens", async () => {
+		const app = createApp();
+		const { env } = await makeEnrollmentEnv();
+
+		// Create & redeem member machine 'member-box'
+		const pc = (await (
+			await app.fetch(
+				new Request("https://worker.test/v1/pairing-codes", {
+					method: "POST",
+					headers: { Authorization: `Bearer ${COLT_TOKEN}`, "Content-Type": "application/json" },
+					body: JSON.stringify({ suggested_machine_id: "member-box" }),
+				}),
+				env,
+			)
+		).json()) as { code: string };
+		const memberToken = (
+			(await (
+				await app.fetch(
+					new Request("https://worker.test/v1/pairing-codes/redeem", {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({ code: pc.code, machine_id: "member-box", os: "linux" }),
+					}),
+					env,
+				)
+			).json()) as { token: string }
+		).token;
+
+		// Member machine cannot call admin routes or edit another machine
+		const denyPair = await app.fetch(
+			new Request("https://worker.test/v1/pairing-codes", {
+				method: "POST",
+				headers: { Authorization: `Bearer ${memberToken}`, "Content-Type": "application/json" },
+				body: JSON.stringify({}),
+			}),
+			env,
+		);
+		expect(denyPair.status).toBe(403);
+
+		const denyOtherPatch = await app.fetch(
+			new Request("https://worker.test/v1/machines/colt-shine", {
+				method: "PATCH",
+				headers: { Authorization: `Bearer ${memberToken}`, "Content-Type": "application/json" },
+				body: JSON.stringify({ accept_jobs_from: "any" }),
+			}),
+			env,
+		);
+		expect(denyOtherPatch.status).toBe(403);
+
+		// Member machine CAN update its own accept_jobs_from
+		const selfPatch = await app.fetch(
+			new Request("https://worker.test/v1/machines/member-box", {
+				method: "PATCH",
+				headers: { Authorization: `Bearer ${memberToken}`, "Content-Type": "application/json" },
+				body: JSON.stringify({ accept_jobs_from: "mcp_only" }),
+			}),
+			env,
+		);
+		expect(selfPatch.status).toBe(200);
+		expect(((await selfPatch.json()) as { accept_jobs_from: string }).accept_jobs_from).toBe(
+			"mcp_only",
+		);
+
+		// Regression test: D1 token still authenticates when MACHINE_TOKENS_JSON is completely empty
+		const noStaticEnv: Env = { ...env, MACHINE_TOKENS_JSON: "" };
+		const d1ReadRes = await app.fetch(
+			new Request("https://worker.test/v1/machines", {
+				headers: { Authorization: `Bearer ${memberToken}` },
+			}),
+			noStaticEnv,
+		);
+		expect(d1ReadRes.status).toBe(200);
+
+		// One-time exchange swaps static token for D1 token
+		const exRes = await app.fetch(
+			new Request("https://worker.test/v1/auth/exchange", {
+				method: "POST",
+				headers: { Authorization: `Bearer ${COLT_TOKEN}` },
+			}),
+			env,
+		);
+		expect(exRes.status).toBe(200);
+		const exBody = (await exRes.json()) as {
+			machine_id: string;
+			token: string;
+			exchanged: boolean;
+		};
+		expect(exBody.machine_id).toBe("colt-shine");
+		expect(exBody.exchanged).toBe(true);
+		expect(exBody.token).toMatch(/^rtk_[0-9a-f]{64}$/);
+
+		// Exchange fails when ALLOW_STATIC_TOKENS="false"
+		const exDisabled = await app.fetch(
+			new Request("https://worker.test/v1/auth/exchange", {
+				method: "POST",
+				headers: { Authorization: `Bearer ${COLT_TOKEN}` },
+			}),
+			{ ...env, ALLOW_STATIC_TOKENS: "false" },
+		);
+		expect(exDisabled.status).toBe(401);
+
+		// Scoped MCP token CRUD + revocation
+		const createReadMcp = await app.fetch(
+			new Request("https://worker.test/v1/mcp-tokens", {
+				method: "POST",
+				headers: { Authorization: `Bearer ${COLT_TOKEN}`, "Content-Type": "application/json" },
+				body: JSON.stringify({ label: "Hub Read", scope: "read" }),
+			}),
+			env,
+		);
+		expect(createReadMcp.status).toBe(201);
+		const mcpCreated = (await createReadMcp.json()) as {
+			token_id: string;
+			token: string;
+			scope: string;
+		};
+		expect(mcpCreated.scope).toBe("read");
+		expect(mcpCreated.token).toMatch(/^rtm_[0-9a-f]{64}$/);
+
+		const listMcp = await app.fetch(
+			new Request("https://worker.test/v1/mcp-tokens", {
+				headers: { Authorization: `Bearer ${COLT_TOKEN}` },
+			}),
+			env,
+		);
+		expect(listMcp.status).toBe(200);
+		const listMcpText = await listMcp.text();
+		expect(listMcpText).not.toContain(mcpCreated.token);
+
+		// Read-scoped MCP token cannot create pairing codes (403)
+		const readMcpAdminDeny = await app.fetch(
+			new Request("https://worker.test/v1/pairing-codes", {
+				method: "POST",
+				headers: {
+					Authorization: `Bearer ${mcpCreated.token}`,
+					"Content-Type": "application/json",
+				},
+				body: JSON.stringify({}),
+			}),
+			env,
+		);
+		expect(readMcpAdminDeny.status).toBe(403);
+
+		// Revoke MCP token -> immediate 401
+		const revMcp = await app.fetch(
+			new Request(`https://worker.test/v1/mcp-tokens/${mcpCreated.token_id}`, {
+				method: "DELETE",
+				headers: { Authorization: `Bearer ${COLT_TOKEN}` },
+			}),
+			env,
+		);
+		expect(revMcp.status).toBe(200);
+		expect(((await revMcp.json()) as { revoked: boolean }).revoked).toBe(true);
+
+		const afterMcpRevoke = await app.fetch(
+			new Request("https://worker.test/v1/machines", {
+				headers: { Authorization: `Bearer ${mcpCreated.token}` },
+			}),
+			env,
+		);
+		expect(afterMcpRevoke.status).toBe(401);
 	});
 });

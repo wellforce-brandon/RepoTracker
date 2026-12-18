@@ -36,6 +36,35 @@ export interface UpdateMachineResponse {
 	machine_id: string;
 	display_name: string;
 	scan_interval_secs: number;
+	accept_jobs_from?: "any" | "mcp_only" | string[];
+}
+
+export interface McpTokenSummary {
+	token_id: string;
+	label: string;
+	scope: "read" | "write";
+	created_at: number;
+	last_used_at: number | null;
+	revoked_at: number | null;
+	active: boolean;
+}
+
+export interface McpTokenCreated {
+	token_id: string;
+	token: string;
+	label: string;
+	scope: "read" | "write";
+	created_at: number;
+}
+
+export interface McpTokensListResponse {
+	tokens: McpTokenSummary[];
+	server_time: number;
+}
+
+export interface RevokeMcpTokenResponse {
+	revoked: boolean;
+	token_id: string;
 }
 
 export interface RevokeMachineResponse {
@@ -151,4 +180,42 @@ export function isRemoveMachineResponse(value: unknown): value is RemoveMachineR
 		isFiniteNumber(value.revoked_tokens) &&
 		isBoolean(value.has_static_env_token)
 	);
+}
+
+export function isMcpTokenSummary(value: unknown): value is McpTokenSummary {
+	if (!isRecord(value)) return false;
+	return (
+		isString(value.token_id) &&
+		isString(value.label) &&
+		(value.scope === "read" || value.scope === "write") &&
+		isFiniteNumber(value.created_at) &&
+		isNullableNumber(value.last_used_at) &&
+		isNullableNumber(value.revoked_at) &&
+		isBoolean(value.active)
+	);
+}
+
+export function isMcpTokenCreated(value: unknown): value is McpTokenCreated {
+	if (!isRecord(value)) return false;
+	return (
+		isString(value.token_id) &&
+		isString(value.token) &&
+		isString(value.label) &&
+		(value.scope === "read" || value.scope === "write") &&
+		isFiniteNumber(value.created_at)
+	);
+}
+
+export function isMcpTokensListResponse(value: unknown): value is McpTokensListResponse {
+	if (!isRecord(value)) return false;
+	return (
+		Array.isArray(value.tokens) &&
+		value.tokens.every(isMcpTokenSummary) &&
+		isFiniteNumber(value.server_time)
+	);
+}
+
+export function isRevokeMcpTokenResponse(value: unknown): value is RevokeMcpTokenResponse {
+	if (!isRecord(value)) return false;
+	return isBoolean(value.revoked) && isString(value.token_id);
 }

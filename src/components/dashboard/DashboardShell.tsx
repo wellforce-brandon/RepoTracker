@@ -8,6 +8,7 @@ import { buildPullReviewItems } from "@/types/pull-review";
 import type { Snapshot } from "@/types/snapshot";
 import type { WorkerAttentionItem, WorkerConfig, WorkerMachineSummary } from "@/types/worker";
 import { ActivityBar, computeBackgroundActivityLabel } from "./ActivityBar";
+import { AuthRepairBanner } from "./AuthRepairBanner";
 import { DashboardHeader, type DashboardView } from "./DashboardHeader";
 import { DashboardRemoteBody } from "./DashboardRemoteBody";
 import { DashboardSidebar } from "./DashboardSidebar";
@@ -131,18 +132,13 @@ export function DashboardShell({
 		setView("dashboard");
 		setSelectedOverrideRepo(null);
 		setSelectedRepoId(null);
-		if (!item.repo_key.startsWith("machine:")) {
-			setPendingRepoKey(item.repo_key);
-		} else {
-			setPendingRepoKey(null);
-		}
+		setPendingRepoKey(item.repo_key.startsWith("machine:") ? null : item.repo_key);
 		onSelectMachine(targetTab);
 	}
 
 	const localLabel =
 		localSnapshot?.machine.display_name || workerConfig?.display_name || "Colt-Shine";
 	const sshLabel = remoteSnapshot?.machine.display_name || sshHost || "Pendragon";
-
 	const footerLabel =
 		activeMachine === "all" ? `${compareMachines.length} machines` : `${activeRepos.length} repos`;
 
@@ -195,6 +191,12 @@ export function DashboardShell({
 					onRescan={onRescan}
 				/>
 				<ActivityBar active={backgroundActivityLabel !== null} label={backgroundActivityLabel} />
+				<AuthRepairBanner
+					workerConfig={workerConfig}
+					remoteError={remoteError}
+					attentionError={attentionError}
+					onRepaired={onWorkerChanged}
+				/>
 
 				<div className="flex-1 overflow-hidden p-6">
 					{view === "pull-review" ? (

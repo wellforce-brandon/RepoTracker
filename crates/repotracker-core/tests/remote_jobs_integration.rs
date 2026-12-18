@@ -205,3 +205,19 @@ async fn executor_refuses_when_disabled_and_fast_forwards_only_safe_repos() {
     );
     assert!(completed.load(Ordering::SeqCst) >= 1);
 }
+
+#[test]
+fn classify_pull_safe_status_reports_failed_partial_and_succeeded() {
+    use repotracker_core::job_executor::classify_pull_safe_status;
+    let (s_ok, e_ok) = classify_pull_safe_status(2, 1, 0);
+    assert_eq!(s_ok, "succeeded");
+    assert!(e_ok.is_none());
+
+    let (s_partial, e_partial) = classify_pull_safe_status(1, 0, 2);
+    assert_eq!(s_partial, "partial");
+    assert!(e_partial.unwrap_or_default().contains("2"));
+
+    let (s_fail, e_fail) = classify_pull_safe_status(0, 0, 3);
+    assert_eq!(s_fail, "failed");
+    assert!(e_fail.unwrap_or_default().contains("All 3"));
+}

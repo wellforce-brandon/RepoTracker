@@ -68,7 +68,9 @@ export async function updateAttentionConfigData(
 	await recomputeAllAttention(env.DB, nowSecs, defaultInterval);
 
 	const thresholds = await loadThresholds(env.DB, defaultInterval);
-	const cntRow = await env.DB.prepare("SELECT COUNT(*) AS cnt FROM attention_items").first<{
+	const cntRow = await env.DB.prepare(
+		"SELECT COUNT(*) AS cnt FROM attention_items WHERE resolved_at IS NULL",
+	).first<{
 		cnt: unknown;
 	}>();
 	return {

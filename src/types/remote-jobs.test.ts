@@ -38,7 +38,11 @@ describe("remote-jobs type guards", () => {
 		expect(isActiveRemoteJob(baseJob)).toBe(true);
 		expect(isActiveRemoteJob({ ...baseJob, status: "running" })).toBe(true);
 		expect(isActiveRemoteJob({ ...baseJob, status: "succeeded" })).toBe(false);
+		expect(isActiveRemoteJob({ ...baseJob, status: "partial" })).toBe(false);
+		expect(isActiveRemoteJob({ ...baseJob, status: "completed_late" })).toBe(false);
 		expect(isActiveRemoteJob({ ...baseJob, status: "expired" })).toBe(false);
+		expect(isRemoteJob({ ...baseJob, status: "partial" })).toBe(true);
+		expect(isRemoteJob({ ...baseJob, status: "completed_late" })).toBe(true);
 
 		const parsed = parsePullSafeResult({
 			action: "pull_safe",

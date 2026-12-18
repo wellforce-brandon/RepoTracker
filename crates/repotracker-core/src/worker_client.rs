@@ -30,6 +30,16 @@ pub struct WorkerMachineSummary {
     pub agent_online: bool,
     #[serde(default)]
     pub allow_remote_actions: bool,
+    #[serde(default)]
+    pub accept_jobs_from: Option<serde_json::Value>,
+    #[serde(default)]
+    pub role: Option<String>,
+    #[serde(default)]
+    pub revoked_at: Option<i64>,
+    #[serde(default)]
+    pub revoked_reason: Option<String>,
+    #[serde(default)]
+    pub last_auth_error: Option<String>,
     pub repo_count: i64,
     pub error_count: i64,
     pub dirty_count: i64,

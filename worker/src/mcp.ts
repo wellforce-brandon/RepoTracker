@@ -18,7 +18,8 @@ function parseAllowedHostnames(raw?: string): string[] {
 }
 
 export async function handleMcpRequest(req: Request, env: Env): Promise<Response> {
-	if (!(await authenticateMcp(req, env))) {
+	const auth = await authenticateMcp(req, env);
+	if (!auth) {
 		return Response.json({ error: "Unauthorized" }, { status: 401 });
 	}
 
@@ -44,7 +45,7 @@ export async function handleMcpRequest(req: Request, env: Env): Promise<Response
 	}
 
 	if (await isLegacyRequest(req)) {
-		const server = createRepoTrackerMcpServer(env);
+		const server = createRepoTrackerMcpServer(env, auth.scope);
 		const transport = new WebStandardStreamableHTTPServerTransport({
 			sessionIdGenerator: undefined,
 			enableJsonResponse: true,
@@ -53,7 +54,7 @@ export async function handleMcpRequest(req: Request, env: Env): Promise<Response
 		return transport.handleRequest(req);
 	}
 
-	const modernHandler = createMcpHandler(() => createRepoTrackerMcpServer(env), {
+	const modernHandler = createMcpHandler(() => createRepoTrackerMcpServer(env, auth.scope), {
 		legacy: "reject",
 		maxSubscriptions: 0,
 	});

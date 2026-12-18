@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.15.0.0] - 2026-12-18
+
+### Added
+- **Per-Machine Job Policy & Admin Scoping (`0005_jobs_hardening_and_attention_history.sql`)**: Added `accept_jobs_from` (`"any"`, `"mcp_only"`, or machine ID allowlist) enforced on job create and cancel (machines can always cancel their own jobs), plus `role` (`admin` vs `member`, promoting `colt-shine` to `admin`) so member machines cannot call fleet admin routes or edit peer policies
+- **Remote Job Heartbeats & Late Completion (`lease_expires_at`)**: Added `POST /v1/jobs/:job_id/heartbeat` and a 60s background heartbeat in both the CLI agent and Tauri background agent, plus `completed_late` status so late results are stored instead of discarded
+- **Attention History & Delta Tool (`list_changes`, 28 MCP Tools)**: Added `first_seen_at` and `resolved_at` with diffed upserts in `attention.ts`, filtered active queries by `resolved_at IS NULL`, added 30-day retention pruning of resolved rows, exposed `GET /v1/attention/changes`, and added read-only MCP tool `list_changes(since)`
+- **GitHub App PR Sync Ready (`0006_github_sync_status.sql`)**: Added `worker/src/github_app.ts` (RS256 WebCrypto JWT with PKCS#1 to PKCS#8 DER wrapper and per-owner installation token caching), batched GraphQL PR sync in `worker/src/github_sync.ts` to eliminate subrequest starvation, and `github_sync_missing` attention items (falls back cleanly to `GITHUB_TOKEN` until App secrets are configured)
+- **Managed D1 Machine Tokens & Scoped MCP Tokens (`0007_token_auth_and_mcp_scopes.sql`)**: Added one-time `POST /v1/auth/exchange` with automatic client exchange (preferring managed local store over `REPOTRACKER_TOKEN`), direct Linux `~/.config/repotracker/credentials` loading with strict mode `0600` and UID checks, D1-managed `read` vs `write` `mcp_tokens` (CRUD UI in Settings), and an in-app 401 `AuthRepairBanner`
+
+### Fixed
+- **D1 Token Lockout Bug (`worker/src/auth.ts`)**: Removed the early `return null` when `MACHINE_TOKENS_JSON` is empty so D1 `machine_tokens` always authenticate even after retiring static env tokens
+- **Remote Job Correctness**: Fixed `pull_safe` reporting (`failed` when all repos errored, `partial` when mixed, `succeeded` only when zero errors), rejected unknown stored D1 actions instead of coercing to `pull_safe`, rejected `agent_never_seen` targets with `409`, switched UTF-8 result capping to byte length, and removed D1 writes from `GET /v1/jobs`, `GET /v1/jobs/:id`, and `list_remote_jobs` via pure read projection
+
+### Changed
+- Bumped workspace crates, Tauri app (`1.15.0` / `1.15.0.0`), Worker metadata (`1.15.0`), and MCP server version (`1.15.0`); updated skills docs and kept `ALLOW_STATIC_TOKENS = "true"` during the cutover grace period
+
 ## [1.14.1.0] - 2026-12-18
 
 ### Fixed

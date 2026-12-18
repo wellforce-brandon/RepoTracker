@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use repotracker_core::config::load_config;
-use repotracker_core::job_executor::execute_claimed_job;
-use repotracker_core::token::resolve_worker_token;
+use repotracker_core::job_executor::execute_claimed_job_with_heartbeat;
+use repotracker_core::worker_admin::ensure_managed_worker_token;
 use repotracker_core::worker_jobs::{
     cancel_remote_job, claim_next_remote_job, complete_remote_job, create_remote_job,
     get_remote_job, list_remote_jobs, CancelRemoteJobResponse, CreateRemoteJobRequest,
@@ -90,11 +90,17 @@ pub fn spawn_local_agent_loop(app: tauri::AppHandle) {
                     continue;
                 }
             };
-            let (Some(server_url), Some(token)) = (cfg.server_url.clone(), resolve_worker_token())
-            else {
+            let Some(server_url) = cfg.server_url.clone() else {
                 tokio::time::sleep(Duration::from_secs(AGENT_POLL_INTERVAL_SECS)).await;
                 continue;
             };
+            let Ok((token, notice)) = ensure_managed_worker_token(&server_url).await else {
+                tokio::time::sleep(Duration::from_secs(AGENT_POLL_INTERVAL_SECS)).await;
+                continue;
+            };
+            if let Some(msg) = notice {
+                log::info!("{msg}");
+            }
             if !cfg.allow_remote_actions {
                 tokio::time::sleep(Duration::from_secs(AGENT_POLL_INTERVAL_SECS)).await;
                 continue;
@@ -112,11 +118,20 @@ pub fn spawn_local_agent_loop(app: tauri::AppHandle) {
                                 status: None,
                             },
                         );
-                        let completion = execute_claimed_job(&cfg, &token, &job).await;
-                        let final_status = completion.status.clone();
-                        let _ =
-                            complete_remote_job(&server_url, &token, &job.job_id, &completion)
+                        let completion =
+                            execute_claimed_job_with_heartbeat(&cfg, &server_url, &token, &job)
                                 .await;
+                        let final_status = match complete_remote_job(
+                            &server_url,
+                            &token,
+                            &job.job_id,
+                            &completion,
+                        )
+                        .await
+                        {
+                            Ok(saved) => saved.job.status,
+                            Err(_) => completion.status.clone(),
+                        };
                         let _ = app.emit(
                             "remote_agent:job_finished",
                             AgentJobEvent {
@@ -132,6 +147,9 @@ pub fn spawn_local_agent_loop(app: tauri::AppHandle) {
                     }
                 }
                 Err(err) => {
+                    if err.contains("401") || err.contains("Unauthorized") {
+                        let _ = app.emit("worker:auth_error", err.clone());
+                    }
                     log::warn!("local remote agent poll error: {err}");
                     let next = backoff_secs;
                     backoff_secs = backoff_secs

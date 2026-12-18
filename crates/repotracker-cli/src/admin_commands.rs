@@ -7,22 +7,24 @@ use repotracker_core::pull_safety::review_repo_pull_safety;
 use repotracker_core::remote::slugify_machine_id;
 use repotracker_core::scanner::{run_scan, ScanRequest};
 use repotracker_core::schema::PullSafetyReport;
-use repotracker_core::token::{resolve_worker_token, store_machine_token_for_platform};
+use repotracker_core::token::store_machine_token_for_platform;
 use repotracker_core::worker_admin::{
-    create_pairing_code, redeem_pairing_code, remove_machine, revoke_machine_tokens,
-    RedeemPairingRequest,
+    create_pairing_code, ensure_managed_worker_token, redeem_pairing_code, remove_machine,
+    revoke_machine_tokens, RedeemPairingRequest,
 };
 use repotracker_core::worker_client::{fetch_machines, normalize_server_url};
 
 use crate::{MachinesAction, MachinesArgs, PairArgs, ReviewPullArgs};
 
-fn require_worker_creds() -> Result<(String, String), String> {
+async fn require_worker_creds() -> Result<(String, String), String> {
     let cfg = load_config().map_err(|e| format!("failed to load config: {e}"))?;
     let server_url = cfg
         .server_url
         .ok_or_else(|| "server_url is not configured; run `repotracker pair` or `repotracker config set --server-url`".to_string())?;
-    let token = resolve_worker_token()
-        .ok_or_else(|| "worker bearer token not configured (set REPOTRACKER_TOKEN or run `repotracker pair`)".to_string())?;
+    let (token, notice) = ensure_managed_worker_token(&server_url).await?;
+    if let Some(msg) = notice {
+        eprintln!("{msg}");
+    }
     Ok((server_url, token))
 }
 
@@ -97,12 +99,12 @@ pub async fn run_pair_cmd(args: PairArgs) -> u8 {
         redeemed.machine_id, redeemed.display_name, base_url, store_location
     );
     #[cfg(not(windows))]
-    println!("Note: set `EnvironmentFile=%h/.config/repotracker/token.env` in your systemd unit or source it before manual runs.");
+    println!("Note: credentials saved with mode 0600 at ~/.config/repotracker/credentials (auto-loaded by repotracker; no EnvironmentFile needed).");
     0
 }
 
 pub async fn run_machines_cmd(args: MachinesArgs) -> u8 {
-    let (url, token) = match require_worker_creds() {
+    let (url, token) = match require_worker_creds().await {
         Ok(v) => v,
         Err(e) => {
             eprintln!("error: {e}");

@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use repotracker_core::config::load_config;
-use repotracker_core::job_executor::execute_claimed_job;
-use repotracker_core::token::resolve_worker_token;
+use repotracker_core::job_executor::execute_claimed_job_with_heartbeat;
+use repotracker_core::worker_admin::ensure_managed_worker_token;
 use repotracker_core::worker_jobs::{
     cancel_remote_job, claim_next_remote_job, complete_remote_job, create_remote_job,
     list_remote_jobs, CreateRemoteJobRequest, RemoteJob, RemoteJobPayload,
@@ -10,16 +10,16 @@ use repotracker_core::worker_jobs::{
 
 use crate::{AgentAction, AgentArgs, JobsAction, JobsArgs};
 
-fn require_worker_creds() -> Result<(String, String), String> {
+async fn require_worker_creds() -> Result<(String, String), String> {
     let cfg = load_config().map_err(|e| format!("failed to load config: {e}"))?;
     let server_url = cfg.server_url.ok_or_else(|| {
         "server_url is not configured; run `repotracker pair` or `repotracker config set --server-url`"
             .to_string()
     })?;
-    let token = resolve_worker_token().ok_or_else(|| {
-        "worker bearer token not configured (set REPOTRACKER_TOKEN or run `repotracker pair`)"
-            .to_string()
-    })?;
+    let (token, notice) = ensure_managed_worker_token(&server_url).await?;
+    if let Some(msg) = notice {
+        eprintln!("{msg}");
+    }
     Ok((server_url, token))
 }
 
@@ -62,12 +62,16 @@ pub async fn run_agent_cmd(args: AgentArgs) -> u8 {
                 );
                 return 1;
             };
-            let Some(token) = resolve_worker_token() else {
-                eprintln!(
-                    "error: worker bearer token not configured (set REPOTRACKER_TOKEN or run `repotracker pair`)"
-                );
-                return 1;
+            let (token, notice) = match ensure_managed_worker_token(&server_url).await {
+                Ok(pair) => pair,
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    return 1;
+                }
             };
+            if let Some(msg) = notice {
+                eprintln!("{msg}");
+            }
 
             if once {
                 return match run_single_poll(&cfg, &server_url, &token).await {
@@ -90,7 +94,18 @@ pub async fn run_agent_cmd(args: AgentArgs) -> u8 {
                     .server_url
                     .clone()
                     .unwrap_or_else(|| server_url.clone());
-                let active_token = resolve_worker_token().unwrap_or_else(|| token.clone());
+                let active_token = match ensure_managed_worker_token(&active_url).await {
+                    Ok((tok, notice)) => {
+                        if let Some(msg) = notice {
+                            eprintln!("{msg}");
+                        }
+                        tok
+                    }
+                    Err(e) => {
+                        eprintln!("agent auth error: {e}");
+                        token.clone()
+                    }
+                };
 
                 let sleep_secs = match run_single_poll(&latest_cfg, &active_url, &active_token).await
                 {
@@ -140,15 +155,17 @@ async fn run_single_poll(
         "agent claimed job {} (action={}, requested_by={})",
         job.job_id, job.action, job.requested_by
     );
-    let completion = execute_claimed_job(cfg, token, &job).await;
-    let status_label = completion.status.clone();
-    complete_remote_job(server_url, token, &job.job_id, &completion).await?;
-    eprintln!("agent completed job {} -> {}", job.job_id, status_label);
+    let completion = execute_claimed_job_with_heartbeat(cfg, server_url, token, &job).await;
+    let saved = complete_remote_job(server_url, token, &job.job_id, &completion).await?;
+    eprintln!(
+        "agent completed job {} -> {}",
+        job.job_id, saved.job.status
+    );
     Ok(true)
 }
 
 pub async fn run_jobs_cmd(args: JobsArgs) -> u8 {
-    let (url, token) = match require_worker_creds() {
+    let (url, token) = match require_worker_creds().await {
         Ok(v) => v,
         Err(e) => {
             eprintln!("error: {e}");

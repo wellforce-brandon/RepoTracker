@@ -3097,7 +3097,7 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "repo-tracker"
-version = "1.14.1"
+version = "1.15.0"
 dependencies = [
  "log",
  "repotracker-core",
@@ -3116,7 +3116,7 @@ dependencies = [
 
 [[package]]
 name = "repotracker-cli"
-version = "1.14.1"
+version = "1.15.0"
 dependencies = [
  "clap",
  "repotracker-core",
@@ -3127,7 +3127,7 @@ dependencies = [
 
 [[package]]
 name = "repotracker-core"
-version = "1.14.1"
+version = "1.15.0"
 dependencies = [
  "dirs 6.0.0",
  "hostname",

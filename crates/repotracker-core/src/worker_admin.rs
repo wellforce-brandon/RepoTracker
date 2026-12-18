@@ -63,6 +63,48 @@ pub struct UpdateMachineResponse {
     pub machine_id: String,
     pub display_name: String,
     pub scan_interval_secs: i64,
+    #[serde(default)]
+    pub accept_jobs_from: Option<serde_json::Value>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExchangeTokenResponse {
+    pub machine_id: String,
+    pub token: String,
+    pub exchanged: bool,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct McpTokenSummary {
+    pub token_id: String,
+    pub label: String,
+    pub scope: String,
+    pub created_at: i64,
+    pub last_used_at: Option<i64>,
+    pub revoked_at: Option<i64>,
+    pub active: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct McpTokenCreated {
+    pub token_id: String,
+    pub token: String,
+    pub label: String,
+    pub scope: String,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct McpTokensListResponse {
+    pub tokens: Vec<McpTokenSummary>,
+    pub server_time: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RevokeMcpTokenResponse {
+    pub revoked: bool,
+    pub token_id: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -95,6 +137,14 @@ struct UpdateMachineBody<'a> {
     display_name: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     scan_interval_secs: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    accept_jobs_from: Option<&'a serde_json::Value>,
+}
+
+#[derive(Serialize)]
+struct CreateMcpTokenBody<'a> {
+    label: &'a str,
+    scope: &'a str,
 }
 
 #[derive(Deserialize)]
@@ -217,6 +267,7 @@ pub async fn update_machine(
     machine_id: &str,
     display_name: Option<&str>,
     scan_interval_secs: Option<u32>,
+    accept_jobs_from: Option<&serde_json::Value>,
 ) -> Result<UpdateMachineResponse, String> {
     let clean = machine_id.trim();
     if clean.is_empty() {
@@ -230,6 +281,7 @@ pub async fn update_machine(
         .json(&UpdateMachineBody {
             display_name,
             scan_interval_secs,
+            accept_jobs_from,
         })
         .send()
         .await
@@ -241,6 +293,132 @@ pub async fn update_machine(
     res.json::<UpdateMachineResponse>()
         .await
         .map_err(|e| format!("invalid update machine response: {e}"))
+}
+
+pub async fn exchange_static_token(
+    server_url: &str,
+    token: &str,
+) -> Result<ExchangeTokenResponse, String> {
+    let base = normalize_server_url(server_url)?;
+    let client = build_http_client()?;
+    let res = client
+        .post(format!("{base}/v1/auth/exchange"))
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|e| format!("failed to exchange static token: {e}"))?;
+    if !res.status().is_success() {
+        return Err(read_error_message(res, "POST /v1/auth/exchange").await);
+    }
+    res.json::<ExchangeTokenResponse>()
+        .await
+        .map_err(|e| format!("invalid exchange token response: {e}"))
+}
+
+/// Resolves the worker token from the managed local store (or REPOTRACKER_TOKEN env var).
+/// When authenticated only via REPOTRACKER_TOKEN, attempts a one-time exchange into the
+/// managed store (Windows Credential Manager or ~/.config/repotracker/credentials mode 0600).
+pub async fn ensure_managed_worker_token(
+    server_url: &str,
+) -> Result<(String, Option<String>), String> {
+    let Some((token, source)) = crate::token::resolve_worker_token_checked()? else {
+        return Err(
+            "worker bearer token not configured (set REPOTRACKER_TOKEN or run `repotracker pair`)"
+                .to_string(),
+        );
+    };
+    if source == "env" || !token.starts_with("rtk_") {
+        if let Ok(exchanged) = exchange_static_token(server_url, &token).await {
+            if let Ok(location) = crate::token::store_machine_token_for_platform(&exchanged.token) {
+                let notice = if source == "env" {
+                    format!(
+                        "Exchanged static machine token for managed D1 token (stored in {location}). You can now remove REPOTRACKER_TOKEN from your environment."
+                    )
+                } else {
+                    format!(
+                        "Exchanged static machine token for managed D1 token (stored in {location})."
+                    )
+                };
+                return Ok((exchanged.token, Some(notice)));
+            }
+        }
+    }
+    Ok((token, None))
+}
+
+pub async fn list_mcp_tokens(
+    server_url: &str,
+    token: &str,
+) -> Result<McpTokensListResponse, String> {
+    let base = normalize_server_url(server_url)?;
+    let client = build_http_client()?;
+    let res = client
+        .get(format!("{base}/v1/mcp-tokens"))
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|e| format!("failed to list MCP tokens: {e}"))?;
+    if !res.status().is_success() {
+        return Err(read_error_message(res, "GET /v1/mcp-tokens").await);
+    }
+    res.json::<McpTokensListResponse>()
+        .await
+        .map_err(|e| format!("invalid list MCP tokens response: {e}"))
+}
+
+pub async fn create_mcp_token(
+    server_url: &str,
+    token: &str,
+    label: &str,
+    scope: &str,
+) -> Result<McpTokenCreated, String> {
+    let clean_label = label.trim();
+    if clean_label.is_empty() {
+        return Err("MCP token label must not be empty".to_string());
+    }
+    let base = normalize_server_url(server_url)?;
+    let client = build_http_client()?;
+    let res = client
+        .post(format!("{base}/v1/mcp-tokens"))
+        .bearer_auth(token)
+        .json(&CreateMcpTokenBody {
+            label: clean_label,
+            scope: scope.trim(),
+        })
+        .send()
+        .await
+        .map_err(|e| format!("failed to create MCP token: {e}"))?;
+    if !res.status().is_success() {
+        return Err(read_error_message(res, "POST /v1/mcp-tokens").await);
+    }
+    res.json::<McpTokenCreated>()
+        .await
+        .map_err(|e| format!("invalid create MCP token response: {e}"))
+}
+
+pub async fn revoke_mcp_token(
+    server_url: &str,
+    token: &str,
+    token_id: &str,
+) -> Result<RevokeMcpTokenResponse, String> {
+    let clean = token_id.trim();
+    if clean.is_empty() {
+        return Err("token_id must not be empty".to_string());
+    }
+    let base = normalize_server_url(server_url)?;
+    let client = build_http_client()?;
+    let res = client
+        .delete(format!("{base}/v1/mcp-tokens/{}", percent_encode(clean)))
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|e| format!("failed to revoke MCP token: {e}"))?;
+    if !res.status().is_success() {
+        return Err(read_error_message(res, "DELETE /v1/mcp-tokens").await);
+    }
+    res.json::<RevokeMcpTokenResponse>()
+        .await
+        .map_err(|e| format!("invalid revoke MCP token response: {e}"))
 }
 
 pub async fn revoke_machine_tokens(

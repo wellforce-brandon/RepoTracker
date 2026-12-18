@@ -3,6 +3,7 @@ import { toInt } from "./db";
 const DAY_SECS = 86400;
 const KEEP_ALL_DAYS = 14;
 const KEEP_DAILY_DAYS = 90;
+const RESOLVED_ATTENTION_DAYS = 30;
 
 interface SnapshotRow {
 	snapshot_id: string;
@@ -14,7 +15,7 @@ interface SnapshotRow {
 export async function applyRetention(
 	db: D1Database,
 	nowSecs: number,
-): Promise<{ deletedSnapshots: number }> {
+): Promise<{ deletedSnapshots: number; deletedResolvedAttention: number }> {
 	const cutoffAll = nowSecs - KEEP_ALL_DAYS * DAY_SECS;
 	const cutoffDaily = nowSecs - KEEP_DAILY_DAYS * DAY_SECS;
 
@@ -50,23 +51,35 @@ export async function applyRetention(
 	}
 
 	const ids = Array.from(toDelete);
-	if (ids.length === 0) {
-		return { deletedSnapshots: 0 };
-	}
-
-	// Batch deletes in chunks of 25 snapshots (50 SQL statements) to avoid D1 batch limits.
-	const CHUNK_SIZE = 25;
-	for (let i = 0; i < ids.length; i += CHUNK_SIZE) {
-		const chunk = ids.slice(i, i + CHUNK_SIZE);
-		const stmts: D1PreparedStatement[] = [];
-		for (const snapshotId of chunk) {
-			stmts.push(
-				db.prepare("DELETE FROM repo_snapshots WHERE snapshot_id = ?1").bind(snapshotId),
-				db.prepare("DELETE FROM snapshots WHERE snapshot_id = ?1").bind(snapshotId),
-			);
+	if (ids.length > 0) {
+		// Batch deletes in chunks of 25 snapshots (50 SQL statements) to avoid D1 batch limits.
+		const CHUNK_SIZE = 25;
+		for (let i = 0; i < ids.length; i += CHUNK_SIZE) {
+			const chunk = ids.slice(i, i + CHUNK_SIZE);
+			const stmts: D1PreparedStatement[] = [];
+			for (const snapshotId of chunk) {
+				stmts.push(
+					db.prepare("DELETE FROM repo_snapshots WHERE snapshot_id = ?1").bind(snapshotId),
+					db.prepare("DELETE FROM snapshots WHERE snapshot_id = ?1").bind(snapshotId),
+				);
+			}
+			await db.batch(stmts);
 		}
-		await db.batch(stmts);
 	}
 
-	return { deletedSnapshots: ids.length };
+	let deletedResolvedAttention = 0;
+	try {
+		const attentionCutoff = nowSecs - RESOLVED_ATTENTION_DAYS * DAY_SECS;
+		const res = await db
+			.prepare(
+				"DELETE FROM attention_items WHERE resolved_at IS NOT NULL AND resolved_at < CAST(?1 AS INTEGER)",
+			)
+			.bind(attentionCutoff)
+			.run();
+		deletedResolvedAttention = toInt(res.meta.changes);
+	} catch {
+		// Ignore if migration 0005 has not run yet
+	}
+
+	return { deletedSnapshots: ids.length, deletedResolvedAttention };
 }

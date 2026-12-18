@@ -1,5 +1,10 @@
 import { parseMachineTokens, sha256Hex } from "./auth";
 import { toInt } from "./db";
+import {
+	type AcceptJobsFrom,
+	parseAcceptJobsFrom,
+	validateAcceptJobsFromInput,
+} from "./jobs_types";
 import type { Env } from "./types";
 
 const PAIRING_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -238,7 +243,7 @@ export async function redeemPairingCode(
 	const appVersion =
 		input.app_version && input.app_version.trim().length > 0
 			? input.app_version.trim().slice(0, 32)
-			: "1.14.0";
+			: "1.15.0";
 
 	const nowSecs = Math.floor(Date.now() / 1000);
 	const defaultInterval = Math.max(60, toInt(env.DEFAULT_SCAN_INTERVAL_SECS, 1800));
@@ -273,7 +278,10 @@ export async function redeemPairingCode(
          os = excluded.os,
          git_version = COALESCE(excluded.git_version, machines.git_version),
          app_version = excluded.app_version,
-         last_seen_at = MAX(machines.last_seen_at, excluded.last_seen_at)`,
+         last_seen_at = MAX(machines.last_seen_at, excluded.last_seen_at),
+         revoked_at = NULL,
+         revoked_reason = NULL,
+         last_auth_error = NULL`,
 		).bind(machineId, displayName, osName, gitVersion, appVersion, nowSecs, defaultInterval),
 	]);
 
@@ -288,14 +296,23 @@ export async function redeemPairingCode(
 export async function updateMachineMeta(
 	env: Env,
 	machineIdRaw: string,
-	updates: { display_name?: string | null; scan_interval_secs?: number | null },
-): Promise<{ machine_id: string; display_name: string; scan_interval_secs: number }> {
+	updates: {
+		display_name?: string | null;
+		scan_interval_secs?: number | null;
+		accept_jobs_from?: unknown;
+	},
+): Promise<{
+	machine_id: string;
+	display_name: string;
+	scan_interval_secs: number;
+	accept_jobs_from: AcceptJobsFrom;
+}> {
 	const machineId = validateMachineId(machineIdRaw);
 	const existing = await env.DB.prepare(
-		"SELECT display_name, scan_interval_secs FROM machines WHERE machine_id = ?1",
+		"SELECT display_name, scan_interval_secs, accept_jobs_from FROM machines WHERE machine_id = ?1",
 	)
 		.bind(machineId)
-		.first<{ display_name: string; scan_interval_secs: unknown }>();
+		.first<{ display_name: string; scan_interval_secs: unknown; accept_jobs_from?: unknown }>();
 	if (!existing) {
 		throw new DomainError(404, "not_found", `Machine '${machineId}' was not found.`);
 	}
@@ -303,11 +320,12 @@ export async function updateMachineMeta(
 	const hasName = updates.display_name !== undefined && updates.display_name !== null;
 	const hasInterval =
 		updates.scan_interval_secs !== undefined && updates.scan_interval_secs !== null;
-	if (!hasName && !hasInterval) {
+	const hasPolicy = updates.accept_jobs_from !== undefined && updates.accept_jobs_from !== null;
+	if (!hasName && !hasInterval && !hasPolicy) {
 		throw new DomainError(
 			400,
 			"invalid_arguments",
-			"Provide at least display_name or scan_interval_secs.",
+			"Provide at least display_name, scan_interval_secs, or accept_jobs_from.",
 		);
 	}
 
@@ -336,18 +354,24 @@ export async function updateMachineMeta(
 		nextInterval = Math.trunc(val);
 	}
 
+	let nextPolicy = parseAcceptJobsFrom(existing.accept_jobs_from);
+	if (hasPolicy) {
+		nextPolicy = validateAcceptJobsFromInput(updates.accept_jobs_from);
+	}
+
 	await env.DB.prepare(
 		`UPDATE machines
-     SET display_name = ?1, scan_interval_secs = CAST(?2 AS INTEGER)
-     WHERE machine_id = ?3`,
+     SET display_name = ?1, scan_interval_secs = CAST(?2 AS INTEGER), accept_jobs_from = ?3
+     WHERE machine_id = ?4`,
 	)
-		.bind(nextName, nextInterval, machineId)
+		.bind(nextName, nextInterval, JSON.stringify(nextPolicy), machineId)
 		.run();
 
 	return {
 		machine_id: machineId,
 		display_name: nextName,
 		scan_interval_secs: nextInterval,
+		accept_jobs_from: nextPolicy,
 	};
 }
 
@@ -364,15 +388,20 @@ export async function revokeMachineTokens(
 	const nowSecs = Math.floor(Date.now() / 1000);
 	const hasStatic = parseMachineTokens(env.MACHINE_TOKENS_JSON).has(machineId);
 
-	const res = await env.DB.prepare(
-		`UPDATE machine_tokens
-     SET revoked_at = CAST(?1 AS INTEGER)
-     WHERE machine_id = ?2 AND revoked_at IS NULL`,
-	)
-		.bind(nowSecs, machineId)
-		.run();
+	const [res] = await env.DB.batch([
+		env.DB.prepare(
+			`UPDATE machine_tokens
+       SET revoked_at = CAST(?1 AS INTEGER)
+       WHERE machine_id = ?2 AND revoked_at IS NULL`,
+		).bind(nowSecs, machineId),
+		env.DB.prepare(
+			`UPDATE machines
+       SET revoked_at = CAST(?1 AS INTEGER), revoked_reason = 'manual_revoke'
+       WHERE machine_id = ?2`,
+		).bind(nowSecs, machineId),
+	]);
 
-	const revokedCount = toInt(res.meta.changes);
+	const revokedCount = toInt(res?.meta.changes);
 	const note = hasStatic
 		? "Machine also has a static hash in Wrangler secret MACHINE_TOKENS_JSON; run scripts/rotate-token.ps1 or update the secret to disable the static token."
 		: null;

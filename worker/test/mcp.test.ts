@@ -18,11 +18,11 @@ async function seedMcpEnv(extra: Partial<Env> = {}) {
 
 	const now = Math.floor(Date.now() / 1000);
 	const insertMachine = db.sqlite.prepare(
-		`INSERT INTO machines (machine_id, display_name, os, git_version, app_version, last_seen_at, last_snapshot_id, scan_interval_secs)
-     VALUES (?, ?, ?, '2.56.1', '1.6.0', ?, ?, 1800)`,
+		`INSERT INTO machines (machine_id, display_name, os, git_version, app_version, last_seen_at, last_snapshot_id, scan_interval_secs, agent_last_seen_at, allow_remote_actions)
+     VALUES (?, ?, ?, '2.56.1', '1.15.0', ?, ?, 1800, ?, 1)`,
 	);
-	insertMachine.run("colt-shine", "Colt-Shine", "windows", now - 60, "snap-colt-1");
-	insertMachine.run("pendragon", "Pendragon", "linux", now - 120, "snap-pen-1");
+	insertMachine.run("colt-shine", "Colt-Shine", "windows", now - 60, "snap-colt-1", now - 30);
+	insertMachine.run("pendragon", "Pendragon", "linux", now - 120, "snap-pen-1", now - 30);
 
 	const manyWts = Array.from({ length: 40 }, (_, i) => ({
 		path: `/home/brandon/.cache/tcg-wt-${i}`,
@@ -237,7 +237,7 @@ describe("MCP remote endpoint", () => {
 		expect(initRes.status).toBe(200);
 		expect(initRes.headers.get("content-type")).toContain("application/json");
 		const initBody = (await initRes.json()) as { result: { serverInfo: { version: string } } };
-		expect(initBody.result.serverInfo.version).toBe("1.14.0");
+		expect(initBody.result.serverInfo.version).toBe("1.15.0");
 
 		const listRes = await mcpPost(
 			app,
@@ -262,6 +262,7 @@ describe("MCP remote endpoint", () => {
 			"get_overview",
 			"get_repo",
 			"list_attention",
+			"list_changes",
 			"list_machines",
 			"list_pairing_codes",
 			"list_pinned_repos",
@@ -300,6 +301,7 @@ describe("MCP remote endpoint", () => {
 			"get_overview",
 			"get_repo",
 			"list_attention",
+			"list_changes",
 			"list_machines",
 			"list_pairing_codes",
 			"list_pinned_repos",
@@ -997,5 +999,69 @@ describe("MCP remote endpoint", () => {
 		expect(unpinned.isError).toBe(false);
 		expect(unpinned.data.removed_count).toBe(1);
 		expect(unpinned.data.total_pinned).toBe(0);
+	});
+
+	it("exposes only read-only tools to read-scoped D1 MCP tokens and serves list_changes", async () => {
+		const app = createApp();
+		const { db, env } = await seedMcpEnv();
+		const readToken = "rtm_test_read_only_token";
+		const readHash = await sha256Hex(readToken);
+		const now = Math.floor(Date.now() / 1000);
+		db.sqlite
+			.prepare(
+				`INSERT INTO mcp_tokens (token_hash, token_id, label, scope, created_at)
+         VALUES (?, 'mcpt_read1', 'Hub Read', 'read', ?)`,
+			)
+			.run(readHash, now);
+
+		const listRes = await app.fetch(
+			new Request("https://repotracker.example.workers.dev/mcp", {
+				method: "POST",
+				headers: {
+					Authorization: `Bearer ${readToken}`,
+					"Content-Type": "application/json",
+					Accept: "application/json, text/event-stream",
+					"MCP-Protocol-Version": "2025-06-18",
+				},
+				body: JSON.stringify({ jsonrpc: "2.0", id: 80, method: "tools/list", params: {} }),
+			}),
+			env,
+		);
+		expect(listRes.status).toBe(200);
+		const listBody = (await listRes.json()) as {
+			result: { tools: Array<{ name: string; annotations?: { readOnlyHint?: boolean } }> };
+		};
+		expect(listBody.result.tools.length).toBe(17);
+		expect(listBody.result.tools.every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
+		expect(listBody.result.tools.some((t) => t.name === "list_changes")).toBe(true);
+		expect(listBody.result.tools.some((t) => t.name === "pin_repo")).toBe(false);
+		expect(listBody.result.tools.some((t) => t.name === "request_remote_pull_safe")).toBe(false);
+
+		const changesRes = await app.fetch(
+			new Request("https://repotracker.example.workers.dev/mcp", {
+				method: "POST",
+				headers: {
+					Authorization: `Bearer ${readToken}`,
+					"Content-Type": "application/json",
+					Accept: "application/json, text/event-stream",
+					"MCP-Protocol-Version": "2025-06-18",
+				},
+				body: JSON.stringify({
+					jsonrpc: "2.0",
+					id: 81,
+					method: "tools/call",
+					params: { name: "list_changes", arguments: { since: 0 } },
+				}),
+			}),
+			env,
+		);
+		expect(changesRes.status).toBe(200);
+		const changesBody = (await changesRes.json()) as {
+			result: { content: Array<{ text: string }> };
+		};
+		const parsedChanges = JSON.parse(changesBody.result.content[0]?.text ?? "{}") as {
+			appeared_count: number;
+		};
+		expect(parsedChanges.appeared_count).toBe(1);
 	});
 });

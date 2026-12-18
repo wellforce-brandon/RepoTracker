@@ -122,6 +122,27 @@ export function MachinesView({
 		}
 	}
 
+	const localMachine = useMemo(
+		() => machines.find((m) => m.machine_id === localMachineId),
+		[machines, localMachineId],
+	);
+	const isLocalAdmin = localMachine?.role === "admin";
+
+	async function handleUpdateJobPolicy(machineId: string, policy: "any" | "mcp_only" | string[]) {
+		setBusy(true);
+		setErrorMsg(null);
+		setStatusMsg(null);
+		try {
+			await workerUpdateMachine({ machineId, acceptJobsFrom: policy });
+			setStatusMsg(`Updated job policy for '${machineId}'.`);
+			await onWorkerChanged();
+		} catch (err) {
+			setErrorMsg(err instanceof Error ? err.message : String(err));
+		} finally {
+			setBusy(false);
+		}
+	}
+
 	async function handleRevokeTokens(machineId: string) {
 		setBusy(true);
 		setErrorMsg(null);
@@ -239,10 +260,12 @@ export function MachinesView({
 						key={machine.machine_id}
 						machine={machine}
 						isLocal={machine.machine_id === localMachineId}
+						canEditPolicy={isLocalAdmin || machine.machine_id === localMachineId}
 						busy={busy}
 						onViewRepos={onViewRepos}
 						onRescanMachine={(id) => void handleRescanMachine(id)}
 						onRename={handleRename}
+						onUpdateJobPolicy={handleUpdateJobPolicy}
 						onRevokeTokens={handleRevokeTokens}
 						onRemove={handleRemove}
 					/>

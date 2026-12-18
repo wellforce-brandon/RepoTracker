@@ -5,6 +5,7 @@ import {
 	evaluateRepoAttention,
 	recomputeAllAttention,
 } from "../src/attention";
+import { queryAttentionChanges } from "../src/attention_changes";
 import { syncGitHubPullRequests } from "../src/github_sync";
 import { applyRetention } from "../src/retention";
 import type { Env, RepoState } from "../src/types";
@@ -186,11 +187,7 @@ describe("attention rules, retention, and PR sync", () => {
 		const surviving = db.sqlite
 			.prepare("SELECT snapshot_id FROM snapshots ORDER BY snapshot_id ASC")
 			.all() as Array<{ snapshot_id: string }>;
-		expect(surviving.map((r) => r.snapshot_id)).toEqual([
-			"mid-new",
-			"recent-1",
-			"recent-2",
-		]);
+		expect(surviving.map((r) => r.snapshot_id)).toEqual(["mid-new", "recent-1", "recent-2"]);
 	});
 
 	it("skips GitHub PR sync without token and syncs/removes closed PRs with token", async () => {
@@ -250,5 +247,50 @@ describe("attention rules, retention, and PR sync", () => {
 			.prepare("SELECT pr_number, checks_state FROM pull_requests")
 			.all() as Array<{ pr_number: number; checks_state: string }>;
 		expect(rows).toEqual([{ pr_number: 12, checks_state: "failure" }]);
+	});
+
+	it("preserves first_seen_at, soft-resolves cleared attention items, serves list_changes, and prunes resolved rows after 30d", async () => {
+		const db = createTestD1();
+		const env: Env = { DB: db };
+		const t0 = 1_800_000_000;
+
+		db.sqlite
+			.prepare(
+				`INSERT INTO machines (machine_id, display_name, os, git_version, app_version, last_seen_at, last_snapshot_id, scan_interval_secs)
+         VALUES ('pendragon', 'Pendragon', 'linux', '2.56.1', '1.15.0', ?, 's1', 1800)`,
+			)
+			.run(t0 - 5000);
+
+		// First recompute: stale_machine appears at t0
+		await recomputeAllAttention(db, t0, 1800);
+		// Second recompute: still stale at t0 + 60, first_seen_at stays t0
+		await recomputeAllAttention(db, t0 + 60, 1800);
+		const activeRow = db.sqlite
+			.prepare(
+				"SELECT first_seen_at, resolved_at, computed_at FROM attention_items WHERE item_key = 'stale_machine:pendragon'",
+			)
+			.get() as { first_seen_at: number; resolved_at: number | null; computed_at: number };
+		expect(activeRow.first_seen_at).toBe(t0);
+		expect(activeRow.resolved_at).toBeNull();
+		expect(activeRow.computed_at).toBe(t0 + 60);
+
+		// Machine reports back in at t0 + 120 -> item resolves
+		db.sqlite
+			.prepare("UPDATE machines SET last_seen_at = ? WHERE machine_id = 'pendragon'")
+			.run(t0 + 120);
+		await recomputeAllAttention(db, t0 + 120, 1800);
+
+		const changes = await queryAttentionChanges(env, { since: t0 + 100 }, t0 + 120);
+		expect(changes.appeared_count).toBe(0);
+		expect(changes.resolved_count).toBe(1);
+		expect(changes.resolved[0]?.item_key).toBe("stale_machine:pendragon");
+		expect(changes.resolved[0]?.resolved_at).toBe(t0 + 120);
+
+		const fullChanges = await queryAttentionChanges(env, { since: t0 }, t0 + 120);
+		expect(fullChanges.resolved_count).toBe(1);
+
+		// Retention deletes resolved row older than 30 days
+		const pruneRes = await applyRetention(db, t0 + 120 + 31 * DAY);
+		expect(pruneRes.deletedResolvedAttention).toBe(1);
 	});
 });

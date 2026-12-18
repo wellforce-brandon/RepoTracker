@@ -1,11 +1,15 @@
 import { Hono } from "hono";
 import {
+	handleCreateMcpToken,
 	handleCreatePairingCode,
+	handleExchangeStaticToken,
 	handleGetAttentionConfig,
+	handleListMcpTokens,
 	handleListPairingCodes,
 	handleRedeemPairingCode,
 	handleRemoveMachine,
 	handleRevokeMachineTokens,
+	handleRevokeMcpToken,
 	handleRevokePairingCode,
 	handleUpdateAttentionConfig,
 	handleUpdateMachine,
@@ -18,12 +22,14 @@ import {
 	handleCompleteRemoteJob,
 	handleCreateRemoteJob,
 	handleGetRemoteJob,
+	handleHeartbeatRemoteJob,
 	handleListRemoteJobs,
 } from "./jobs_routes";
 import { handleMcpRequest } from "./mcp";
 import { handleGetPullSafety } from "./mcp_pull_safety";
 import { handleListPins, handlePinRepos, handleUnpinRepos } from "./pins_routes";
 import {
+	handleGetAttentionChanges,
 	handleGetHistory,
 	handleGetRepo,
 	handleListAttention,
@@ -36,6 +42,8 @@ export function createApp(): Hono<{ Bindings: Env }> {
 	const app = new Hono<{ Bindings: Env }>();
 
 	app.get("/health", (c) => c.json({ ok: true, service: "repotracker-worker" }));
+
+	app.post("/v1/auth/exchange", handleExchangeStaticToken);
 
 	app.post("/v1/snapshots/:snapshot_id/repos", handleIngestRepos);
 	app.post("/v1/snapshots/:snapshot_id/complete", handleCompleteSnapshot);
@@ -50,6 +58,7 @@ export function createApp(): Hono<{ Bindings: Env }> {
 	app.get("/v1/jobs", handleListRemoteJobs);
 	app.get("/v1/jobs/:job_id", handleGetRemoteJob);
 	app.post("/v1/jobs/:job_id/cancel", handleCancelRemoteJob);
+	app.post("/v1/jobs/:job_id/heartbeat", handleHeartbeatRemoteJob);
 	app.post("/v1/jobs/:job_id/complete", handleCompleteRemoteJob);
 
 	app.post("/v1/pairing-codes", handleCreatePairingCode);
@@ -57,9 +66,14 @@ export function createApp(): Hono<{ Bindings: Env }> {
 	app.delete("/v1/pairing-codes/:code_id", handleRevokePairingCode);
 	app.post("/v1/pairing-codes/redeem", handleRedeemPairingCode);
 
+	app.get("/v1/mcp-tokens", handleListMcpTokens);
+	app.post("/v1/mcp-tokens", handleCreateMcpToken);
+	app.delete("/v1/mcp-tokens/:token_id", handleRevokeMcpToken);
+
 	app.get("/v1/repos", handleListRepos);
 	app.get("/v1/repos/*", handleGetRepo);
 	app.get("/v1/attention", handleListAttention);
+	app.get("/v1/attention/changes", handleGetAttentionChanges);
 	app.get("/v1/attention/config", handleGetAttentionConfig);
 	app.patch("/v1/attention/config", handleUpdateAttentionConfig);
 	app.get("/v1/pull-safety", handleGetPullSafety);

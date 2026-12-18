@@ -23,16 +23,22 @@ import {
 	type WorkerReposResponse,
 } from "@/types/worker";
 import {
+	isMcpTokenCreated,
+	isMcpTokensListResponse,
 	isPairingCodeCreated,
 	isPairingCodesResponse,
 	isRemoveMachineResponse,
 	isRevokeMachineResponse,
+	isRevokeMcpTokenResponse,
 	isRevokePairingResponse,
 	isUpdateMachineResponse,
+	type McpTokenCreated,
+	type McpTokensListResponse,
 	type PairingCodeCreated,
 	type PairingCodesResponse,
 	type RemoveMachineResponse,
 	type RevokeMachineResponse,
+	type RevokeMcpTokenResponse,
 	type RevokePairingResponse,
 	type UpdateMachineResponse,
 } from "@/types/worker-admin";
@@ -307,14 +313,46 @@ export async function workerUpdateMachine(args: {
 	machineId: string;
 	displayName?: string | null;
 	scanIntervalSecs?: number | null;
+	acceptJobsFrom?: "any" | "mcp_only" | string[] | null;
 }): Promise<UpdateMachineResponse> {
 	const raw: unknown = await invoke("worker_update_machine", {
 		machineId: args.machineId,
 		displayName: args.displayName ?? null,
 		scanIntervalSecs: args.scanIntervalSecs ?? null,
+		acceptJobsFrom: args.acceptJobsFrom ?? null,
 	});
 	if (!isUpdateMachineResponse(raw)) {
 		throw new Error("Invalid response returned by worker_update_machine");
+	}
+	return raw;
+}
+
+export async function workerListMcpTokens(): Promise<McpTokensListResponse> {
+	const raw: unknown = await invoke("worker_list_mcp_tokens");
+	if (!isMcpTokensListResponse(raw)) {
+		throw new Error("Invalid response returned by worker_list_mcp_tokens");
+	}
+	return raw;
+}
+
+export async function workerCreateMcpToken(args: {
+	label: string;
+	scope: "read" | "write";
+}): Promise<McpTokenCreated> {
+	const raw: unknown = await invoke("worker_create_mcp_token", {
+		label: args.label,
+		scope: args.scope,
+	});
+	if (!isMcpTokenCreated(raw)) {
+		throw new Error("Invalid response returned by worker_create_mcp_token");
+	}
+	return raw;
+}
+
+export async function workerRevokeMcpToken(tokenId: string): Promise<RevokeMcpTokenResponse> {
+	const raw: unknown = await invoke("worker_revoke_mcp_token", { tokenId });
+	if (!isRevokeMcpTokenResponse(raw)) {
+		throw new Error("Invalid response returned by worker_revoke_mcp_token");
 	}
 	return raw;
 }

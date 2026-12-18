@@ -3,6 +3,10 @@ export interface Env {
 	MACHINE_TOKENS_JSON?: string;
 	MCP_TOKEN_HASH?: string;
 	GITHUB_TOKEN?: string;
+	GITHUB_APP_ID?: string;
+	GITHUB_APP_PRIVATE_KEY?: string;
+	ALLOW_STATIC_TOKENS?: string;
+	ADMIN_MACHINE_IDS?: string;
 	ALLOWED_HOSTNAMES?: string;
 	DEFAULT_SCAN_INTERVAL_SECS?: string;
 }
@@ -141,7 +145,8 @@ export type AttentionKind =
 	| "far_behind"
 	| "loose_plan_files"
 	| "pr_waiting"
-	| "stale_machine";
+	| "stale_machine"
+	| "github_sync_missing";
 
 export interface AttentionItem {
 	item_key: string;
@@ -153,6 +158,8 @@ export interface AttentionItem {
 	age_secs: number;
 	reason: string;
 	computed_at: number;
+	first_seen_at?: number;
+	resolved_at?: number | null;
 }
 
 export interface AttentionThresholds {

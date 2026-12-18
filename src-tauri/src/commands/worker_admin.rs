@@ -3,10 +3,11 @@ use repotracker_core::process::detect_git_version;
 use repotracker_core::remote::slugify_machine_id;
 use repotracker_core::token::store_machine_token_for_platform;
 use repotracker_core::worker_admin::{
-    create_pairing_code, list_pairing_codes, redeem_pairing_code, remove_machine,
-    revoke_machine_tokens, revoke_pairing_code, update_machine, PairingCodeCreated,
-    PairingCodesResponse, RedeemPairingRequest, RemoveMachineResponse, RevokeMachineResponse,
-    RevokePairingResponse, UpdateMachineResponse,
+    create_mcp_token, create_pairing_code, list_mcp_tokens, list_pairing_codes,
+    redeem_pairing_code, remove_machine, revoke_machine_tokens, revoke_mcp_token,
+    revoke_pairing_code, update_machine, McpTokenCreated, McpTokensListResponse,
+    PairingCodeCreated, PairingCodesResponse, RedeemPairingRequest, RemoveMachineResponse,
+    RevokeMachineResponse, RevokeMcpTokenResponse, RevokePairingResponse, UpdateMachineResponse,
 };
 use repotracker_core::worker_client::normalize_server_url;
 
@@ -90,6 +91,7 @@ pub async fn worker_update_machine(
     machine_id: String,
     display_name: Option<String>,
     scan_interval_secs: Option<u32>,
+    accept_jobs_from: Option<serde_json::Value>,
 ) -> Result<UpdateMachineResponse, String> {
     let (url, token) = require_worker_creds()?;
     update_machine(
@@ -98,8 +100,30 @@ pub async fn worker_update_machine(
         &machine_id,
         display_name.as_deref(),
         scan_interval_secs,
+        accept_jobs_from.as_ref(),
     )
     .await
+}
+
+#[tauri::command]
+pub async fn worker_list_mcp_tokens() -> Result<McpTokensListResponse, String> {
+    let (url, token) = require_worker_creds()?;
+    list_mcp_tokens(&url, &token).await
+}
+
+#[tauri::command]
+pub async fn worker_create_mcp_token(
+    label: String,
+    scope: String,
+) -> Result<McpTokenCreated, String> {
+    let (url, token) = require_worker_creds()?;
+    create_mcp_token(&url, &token, &label, &scope).await
+}
+
+#[tauri::command]
+pub async fn worker_revoke_mcp_token(token_id: String) -> Result<RevokeMcpTokenResponse, String> {
+    let (url, token) = require_worker_creds()?;
+    revoke_mcp_token(&url, &token, &token_id).await
 }
 
 #[tauri::command]

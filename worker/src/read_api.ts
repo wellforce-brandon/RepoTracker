@@ -1,5 +1,6 @@
 import type { Context } from "hono";
 import { loadThresholds } from "./attention";
+import { queryAttentionChanges } from "./attention_changes";
 import { authenticateRead, listMachineAuthSummary } from "./auth";
 import {
 	clampLimit,
@@ -9,7 +10,7 @@ import {
 	toInt,
 	toNullableInt,
 } from "./db";
-import { AGENT_ONLINE_WINDOW_SECS } from "./jobs";
+import { AGENT_ONLINE_WINDOW_SECS, parseAcceptJobsFrom } from "./jobs";
 import { isPinnedRepoKey, loadPinnedSet } from "./pins";
 import type { Env } from "./types";
 
@@ -24,6 +25,11 @@ interface MachineRow {
 	scan_interval_secs: unknown;
 	agent_last_seen_at?: unknown;
 	allow_remote_actions?: unknown;
+	accept_jobs_from?: unknown;
+	role?: unknown;
+	revoked_at?: unknown;
+	revoked_reason?: unknown;
+	last_auth_error?: unknown;
 }
 
 interface LatestRepoRow {
@@ -115,6 +121,11 @@ export async function handleListMachines(c: Context<{ Bindings: Env }>): Promise
 				agent_last_seen_at: agentLastSeen,
 				agent_online: agentOnline,
 				allow_remote_actions: toInt(m.allow_remote_actions) === 1,
+				accept_jobs_from: parseAcceptJobsFrom(m.accept_jobs_from),
+				role: m.role === "admin" ? "admin" : "member",
+				revoked_at: toNullableInt(m.revoked_at),
+				revoked_reason: typeof m.revoked_reason === "string" ? m.revoked_reason : null,
+				last_auth_error: typeof m.last_auth_error === "string" ? m.last_auth_error : null,
 				...stats,
 			};
 		});
@@ -276,7 +287,7 @@ export async function handleListAttention(c: Context<{ Bindings: Env }>): Promis
 	const limit = clampLimit(c.req.query("limit"), 50, 200);
 	const offset = decodeOffsetCursor(c.req.query("cursor"));
 
-	const where: string[] = [];
+	const where: string[] = ["resolved_at IS NULL"];
 	const binds: unknown[] = [];
 	if (machine) {
 		binds.push(machine);
@@ -291,7 +302,7 @@ export async function handleListAttention(c: Context<{ Bindings: Env }>): Promis
 		where.push(`severity >= CAST(?${binds.length} AS INTEGER)`);
 	}
 
-	const whereSql = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
+	const whereSql = `WHERE ${where.join(" AND ")}`;
 
 	try {
 		const pinnedSet = await loadPinnedSet(c.env.DB);
@@ -310,6 +321,7 @@ export async function handleListAttention(c: Context<{ Bindings: Env }>): Promis
 				age_secs: unknown;
 				reason: string;
 				computed_at: unknown;
+				first_seen_at?: unknown;
 			}>();
 
 		const filtered = pinnedOnly
@@ -317,21 +329,47 @@ export async function handleListAttention(c: Context<{ Bindings: Env }>): Promis
 			: rows.results;
 		const hasMore = filtered.length > offset + limit;
 		return c.json({
-			items: filtered.slice(offset, offset + limit).map((r) => ({
-				item_key: r.item_key,
-				kind: r.kind,
-				machine_id: r.machine_id,
-				repo_key: r.repo_key,
-				ref_name: r.ref_name,
-				severity: toInt(r.severity),
-				age_secs: toInt(r.age_secs),
-				reason: r.reason,
-				computed_at: toInt(r.computed_at),
-			})),
+			items: filtered.slice(offset, offset + limit).map((r) => {
+				const computedAt = toInt(r.computed_at);
+				return {
+					item_key: r.item_key,
+					kind: r.kind,
+					machine_id: r.machine_id,
+					repo_key: r.repo_key,
+					ref_name: r.ref_name,
+					severity: toInt(r.severity),
+					age_secs: toInt(r.age_secs),
+					reason: r.reason,
+					computed_at: computedAt,
+					first_seen_at: toInt(r.first_seen_at, computedAt),
+				};
+			}),
 			next_cursor: hasMore ? encodeOffsetCursor(offset + limit) : null,
 		});
 	} catch (err) {
 		console.error("list_attention_error", err instanceof Error ? err.name : typeof err);
+		return c.json({ error: "Internal storage error" }, 500);
+	}
+}
+
+export async function handleGetAttentionChanges(c: Context<{ Bindings: Env }>): Promise<Response> {
+	if (!(await authenticateRead(c.req.raw, c.env))) {
+		return c.json({ error: "Unauthorized" }, 401);
+	}
+	const sinceRaw = c.req.query("since")?.trim();
+	const since = sinceRaw ? Number(sinceRaw) : 0;
+	if (!Number.isFinite(since) || since < 0) {
+		return c.json({ error: "since must be a non-negative unix timestamp in seconds" }, 400);
+	}
+	const machine = c.req.query("machine")?.trim() || undefined;
+	const pinnedOnly = c.req.query("pinned_only") === "true" || c.req.query("pinned_only") === "1";
+	const limit = clampLimit(c.req.query("limit"), 50, 200);
+	try {
+		return c.json(
+			await queryAttentionChanges(c.env, { since, machine, pinned_only: pinnedOnly, limit }),
+		);
+	} catch (err) {
+		console.error("attention_changes_error", err instanceof Error ? err.name : typeof err);
 		return c.json({ error: "Internal storage error" }, 500);
 	}
 }

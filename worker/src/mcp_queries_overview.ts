@@ -8,7 +8,7 @@ import {
 	toInt,
 	toNullableInt,
 } from "./db";
-import { AGENT_ONLINE_WINDOW_SECS } from "./jobs";
+import { AGENT_ONLINE_WINDOW_SECS, parseAcceptJobsFrom } from "./jobs";
 import { isPinnedRepoKey, loadPinnedSet } from "./pins";
 import type { Env } from "./types";
 
@@ -63,6 +63,11 @@ export async function queryMachines(env: Env, limitRaw: unknown, cursorRaw: unkn
 			agent_last_seen_at: agentLastSeen,
 			agent_online: agentOnline,
 			allow_remote_actions: toInt(m.allow_remote_actions) === 1,
+			accept_jobs_from: parseAcceptJobsFrom(m.accept_jobs_from),
+			role: m.role === "admin" ? "admin" : "member",
+			revoked_at: toNullableInt(m.revoked_at),
+			revoked_reason: typeof m.revoked_reason === "string" ? m.revoked_reason : null,
+			last_auth_error: typeof m.last_auth_error === "string" ? m.last_auth_error : null,
 		};
 	});
 
@@ -118,9 +123,9 @@ export async function queryOverview(env: Env, machine?: string, pinnedOnly?: boo
 			if (toInt(r.has_error) === 1) cur.errors = toInt(cur.errors) + 1;
 			repoMap.set(id, cur);
 		}
-		const attRows = await env.DB.prepare("SELECT machine_id, repo_key FROM attention_items").all<
-			Record<string, unknown>
-		>();
+		const attRows = await env.DB.prepare(
+			"SELECT machine_id, repo_key FROM attention_items WHERE resolved_at IS NULL",
+		).all<Record<string, unknown>>();
 		for (const a of attRows.results) {
 			if (!isPinnedRepoKey(pinnedSet, String(a.repo_key ?? ""))) continue;
 			const id = String(a.machine_id ?? "");
@@ -149,7 +154,7 @@ export async function queryOverview(env: Env, machine?: string, pinnedOnly?: boo
 			repoMap.set(String(r.machine_id ?? ""), r);
 		}
 		const attStats = await env.DB.prepare(
-			"SELECT machine_id, COUNT(*) AS attention_items FROM attention_items GROUP BY machine_id",
+			"SELECT machine_id, COUNT(*) AS attention_items FROM attention_items WHERE resolved_at IS NULL GROUP BY machine_id",
 		).all<Record<string, unknown>>();
 		for (const r of attStats.results) {
 			attMap.set(String(r.machine_id ?? ""), toInt(r.attention_items));
@@ -206,7 +211,7 @@ export async function queryAttention(
 	const limit = clampLimit(filters.limit, 25, 100);
 	const offset = decodeOffsetCursor(filters.cursor);
 	const pinnedSet = await loadPinnedSet(env.DB);
-	const where: string[] = [];
+	const where: string[] = ["resolved_at IS NULL"];
 	const binds: unknown[] = [];
 
 	if (filters.machine) {
@@ -222,7 +227,7 @@ export async function queryAttention(
 		where.push(`severity >= CAST(?${binds.length} AS INTEGER)`);
 	}
 
-	const whereSql = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
+	const whereSql = `WHERE ${where.join(" AND ")}`;
 	const rows = await env.DB.prepare(
 		`SELECT * FROM attention_items ${whereSql}
      ORDER BY severity DESC, age_secs DESC, item_key ASC`,
@@ -233,6 +238,7 @@ export async function queryAttention(
 	const mapped = rows.results
 		.map((r) => {
 			const repoKey = String(r.repo_key ?? "");
+			const computedAt = toInt(r.computed_at);
 			return {
 				item_key: String(r.item_key ?? ""),
 				kind: String(r.kind ?? ""),
@@ -242,7 +248,8 @@ export async function queryAttention(
 				severity: toInt(r.severity),
 				age_secs: toInt(r.age_secs),
 				reason: String(r.reason ?? ""),
-				computed_at: toInt(r.computed_at),
+				computed_at: computedAt,
+				first_seen_at: toInt(r.first_seen_at, computedAt),
 				pinned: isPinnedRepoKey(pinnedSet, repoKey),
 			};
 		})

@@ -4,7 +4,9 @@ export type RemoteJobStatus =
 	| "pending"
 	| "running"
 	| "succeeded"
+	| "partial"
 	| "failed"
+	| "completed_late"
 	| "cancelled"
 	| "expired";
 
@@ -84,7 +86,9 @@ const VALID_STATUSES = new Set<string>([
 	"pending",
 	"running",
 	"succeeded",
+	"partial",
 	"failed",
+	"completed_late",
 	"cancelled",
 	"expired",
 ]);
