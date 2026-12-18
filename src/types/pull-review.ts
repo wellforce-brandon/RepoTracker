@@ -55,6 +55,7 @@ const BUCKET_PRIORITY: Record<PullReviewBucket, number> = {
 export interface PullReviewItem {
 	machineId: string;
 	machineName: string;
+	machineOs?: string;
 	isLocal: boolean;
 	repo: RepoRow;
 	bucket: PullReviewBucket;
@@ -167,6 +168,7 @@ export function buildPullReviewItems(
 			items.push({
 				machineId: machine.machineId,
 				machineName: machine.displayName,
+				machineOs: machine.os,
 				isLocal,
 				repo,
 				bucket,

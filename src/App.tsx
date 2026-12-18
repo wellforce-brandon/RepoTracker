@@ -131,6 +131,7 @@ export function App() {
 					machines.push({
 						machineId: m.machine_id,
 						displayName: m.display_name,
+						os: m.os,
 						repos: enrichedLocalRepos,
 					});
 				} else {
@@ -140,6 +141,7 @@ export function App() {
 					machines.push({
 						machineId: m.machine_id,
 						displayName: m.display_name,
+						os: m.os,
 						repos: rows,
 					});
 				}
@@ -148,6 +150,7 @@ export function App() {
 				machines.unshift({
 					machineId: localId,
 					displayName: localDisplay,
+					os: localSnapshot?.machine.os,
 					repos: enrichedLocalRepos,
 				});
 			}
@@ -155,15 +158,28 @@ export function App() {
 		}
 		if (remoteSnapshot) {
 			return [
-				{ machineId: localId, displayName: localDisplay, repos: enrichedLocalRepos },
+				{
+					machineId: localId,
+					displayName: localDisplay,
+					os: localSnapshot?.machine.os,
+					repos: enrichedLocalRepos,
+				},
 				{
 					machineId: remoteSnapshot.machine.machine_id,
 					displayName: remoteSnapshot.machine.display_name || sshHost,
+					os: remoteSnapshot.machine.os,
 					repos: remoteRepos,
 				},
 			];
 		}
-		return [{ machineId: localId, displayName: localDisplay, repos: enrichedLocalRepos }];
+		return [
+			{
+				machineId: localId,
+				displayName: localDisplay,
+				os: localSnapshot?.machine.os,
+				repos: enrichedLocalRepos,
+			},
+		];
 	}, [
 		workerConfig,
 		workerConfigured,

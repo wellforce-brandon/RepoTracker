@@ -23,6 +23,8 @@ const EMPTY_REDACTED_REPOS: string[] = [];
 interface RepoDetailDrawerProps {
 	repo: RepoRow | null;
 	machineId?: string;
+	machineName?: string;
+	machineOs?: string;
 	workerConfigured?: boolean;
 	globalRedactSubjects?: boolean;
 	redactedRepos?: string[];
@@ -35,6 +37,8 @@ interface RepoDetailDrawerProps {
 export function RepoDetailDrawer({
 	repo,
 	machineId,
+	machineName,
+	machineOs,
 	workerConfigured = false,
 	globalRedactSubjects = false,
 	redactedRepos = EMPTY_REDACTED_REPOS,
@@ -252,6 +256,9 @@ export function RepoDetailDrawer({
 					<PullSafetyPanel
 						key={repo.localPath ?? repo.repoKey ?? String(repo.id)}
 						repo={repo}
+						machineId={machineId}
+						machineName={machineName}
+						machineOs={machineOs}
 						onReload={onReload}
 						onBusyChange={onPullBusyChange}
 					/>

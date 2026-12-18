@@ -1,5 +1,6 @@
 pub mod config;
 pub mod discovery;
+pub mod handoff;
 pub mod outbox;
 pub mod probe;
 pub mod probe_parse;

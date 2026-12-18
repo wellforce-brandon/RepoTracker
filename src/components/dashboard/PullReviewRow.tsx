@@ -3,6 +3,7 @@ import type { RepoRow } from "@/hooks/useRepos";
 import { cn } from "@/lib/cn";
 import type { PullReviewItem } from "@/types/pull-review";
 import { getVerdictMeta, type VerdictTone } from "@/types/pull-safety";
+import { PullHandoffBar } from "./PullHandoffBar";
 
 interface PullReviewRowProps {
 	item: PullReviewItem;
@@ -110,6 +111,15 @@ export function PullReviewRow({
 
 				<IconChevronRight size={15} className="mt-0.5 shrink-0 text-muted-foreground" />
 			</button>
+			{item.bucket !== "safe_fast_forward" && (
+				<PullHandoffBar
+					compact
+					repo={item.repo}
+					machineId={item.machineId}
+					machineName={item.machineName}
+					machineOs={item.machineOs}
+				/>
+			)}
 		</div>
 	);
 }

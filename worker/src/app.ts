@@ -10,6 +10,7 @@ import {
 	handleUpdateAttentionConfig,
 	handleUpdateMachine,
 } from "./enrollment_routes";
+import { handleGetHandoff } from "./handoff";
 import { handleCompleteSnapshot, handleIngestRepos } from "./ingest";
 import { handleMcpRequest } from "./mcp";
 import { handleGetPullSafety } from "./mcp_pull_safety";
@@ -46,6 +47,7 @@ export function createApp(): Hono<{ Bindings: Env }> {
 	app.get("/v1/attention/config", handleGetAttentionConfig);
 	app.patch("/v1/attention/config", handleUpdateAttentionConfig);
 	app.get("/v1/pull-safety", handleGetPullSafety);
+	app.get("/v1/handoff", handleGetHandoff);
 	app.get("/v1/history", handleGetHistory);
 
 	app.all("/mcp", (c) => handleMcpRequest(c.req.raw, c.env));

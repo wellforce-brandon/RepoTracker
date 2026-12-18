@@ -7,6 +7,7 @@ import {
 import { useEffect, useState } from "react";
 import type { RepoRow } from "@/hooks/useRepos";
 import { cn } from "@/lib/cn";
+import { needsResolutionHandoff } from "@/lib/repo-handoff";
 import {
 	reviewRepoPullSafety,
 	safeFastForwardRepo,
@@ -18,11 +19,15 @@ import {
 	type SafePullOutcome,
 	type VerdictTone,
 } from "@/types/pull-safety";
+import { PullHandoffBar } from "./PullHandoffBar";
 import { PullSafetyActions } from "./PullSafetyActions";
 import { PullSafetyFileList } from "./PullSafetyFileList";
 
 interface PullSafetyPanelProps {
 	repo: RepoRow;
+	machineId?: string;
+	machineName?: string;
+	machineOs?: string;
 	onReload?: () => Promise<void> | void;
 	onBusyChange?: (label: string | null) => void;
 }
@@ -34,7 +39,14 @@ const VERDICT_BADGE_CLASSES: Record<VerdictTone, string> = {
 	muted: "bg-muted text-muted-foreground",
 };
 
-export function PullSafetyPanel({ repo, onReload, onBusyChange }: PullSafetyPanelProps) {
+export function PullSafetyPanel({
+	repo,
+	machineId,
+	machineName,
+	machineOs,
+	onReload,
+	onBusyChange,
+}: PullSafetyPanelProps) {
 	const [overrideReport, setOverrideReport] = useState<PullSafetyReport | null>(null);
 	const [busyAction, setBusyAction] = useState<"recheck" | "ff" | "stash" | null>(null);
 	const [confirmMode, setConfirmMode] = useState<"ff" | "stash" | null>(null);
@@ -218,6 +230,15 @@ export function PullSafetyPanel({ repo, onReload, onBusyChange }: PullSafetyPane
 						}}
 					/>
 				</>
+			)}
+
+			{(report !== null || needsResolutionHandoff(repo)) && (
+				<PullHandoffBar
+					repo={report ? { ...repo, pullSafety: report } : repo}
+					machineId={machineId}
+					machineName={machineName}
+					machineOs={machineOs}
+				/>
 			)}
 
 			{outcomeBanner && (

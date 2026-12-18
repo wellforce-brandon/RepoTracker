@@ -22,14 +22,15 @@ Wellforce MCP Hub / Claude <------------------+
 - **Attention Radar**: Highlights unpushed commits, dirty default branches, old stashes, idle or prunable worktrees, far-behind default branches, loose `tasks/*.md` / `plans/**/*.md` files, waiting PRs, and stale machines.
 - **Pull Safety Review, Batch View, & Safe Local Pull**: Classifies behind or out-of-sync repositories before pulling (showing local dirty/untracked files, incoming files/commits, exact path collisions, and simulated in-memory `git merge-tree` conflicts), offers a dedicated **Pull Review** tab grouped by verdict with confirmation-guarded local **Fast-Forward Safe Repos** batch execution (`pull_safety:batch_progress`), drawer **Fast-Forward** and **Safety Stash & Fast-Forward** actions, CLI `repotracker review-pull` / `repotracker pull-safe`, and MCP inspection.
 - **Per-repo & global redaction**: Toggle `redact_subjects` globally or per `repo_key` so commit and stash subjects are stripped before snapshots leave the machine.
-- **Remote MCP with full parity (`/mcp`)**: Exposes 19 tools (13 read-only queries including `list_machines`, `get_overview`, `list_attention`, `list_repos`, `get_repo`, `list_worktrees`, `list_stashes`, `compare_machines`, `list_prs`, `get_history`, `list_pairing_codes`, `get_attention_config`, and `review_pull_safety`; plus 6 management/config tools: `create_pairing_code`, `revoke_pairing_code`, `update_machine`, `revoke_machine_tokens`, `remove_machine`, and `update_attention_config`), paired with workflow skills under `skills/`.
+- **AI Handoff Template ("AI handoff to resolve")**: One-click clipboard button (with inline preview) in the Repo Drawer and **Pull Review** view generates a deterministic, zero-LLM Markdown handoff brief for any stuck or dirty repo (with verdict playbook, exact file/plan/stash/worktree evidence, redaction support, and hard safety guardrails).
+- **Remote MCP with full parity (`/mcp`)**: Exposes 20 tools (14 read-only queries including `list_machines`, `get_overview`, `list_attention`, `list_repos`, `get_repo`, `list_worktrees`, `list_stashes`, `compare_machines`, `list_prs`, `get_history`, `list_pairing_codes`, `get_attention_config`, `review_pull_safety`, and `generate_repo_handoff`; plus 6 management/config tools: `create_pairing_code`, `revoke_pairing_code`, `update_machine`, `revoke_machine_tokens`, `remove_machine`, and `update_attention_config`), paired with workflow skills under `skills/`.
 - **Fast launch & background animations**: Launches straight into the dashboard from SQLite cache when recently synced (`skip_sync_hours` default 3 hours) while showing live background activity bars (`ActivityBar`, header pill, progress bars).
 - **Signed in-place updater**: Windows NSIS builds include signed update manifests (`latest.json`) checked from Settings (`Check for Updates` / `Update Now`).
 
 ## Repository Layout
 
 - `crates/repotracker-core/`: Shared Rust library (repo discovery, Git probes, Serde snapshot model, outbox, Worker client, SHA-256 token utilities).
-- `crates/repotracker-cli/`: Headless `repotracker` CLI binary (`scan`, `review-pull`, `pull-safe`, `outbox`, `config`, `token`, `pair`, `machines`, `schema`).
+- `crates/repotracker-cli/`: Headless `repotracker` CLI binary (`scan`, `review-pull`, `pull-safe`, `handoff`, `outbox`, `config`, `token`, `pair`, `machines`, `schema`).
 - `src/`: React + TypeScript + Tailwind desktop frontend (5-step first-run wizard including Worker Sync pairing, Dashboard, Pull Review batch queue, Radar, Machines, Compare, Repo detail + Pull Safety panel + history chart, Settings, Updater).
 - `src-tauri/`: Tauri 2 Rust backend, SQLite migrations, capability permissions, and application icons.
 - `worker/`: Cloudflare Worker (`Hono` + `Zod` + `@modelcontextprotocol/server`), D1 SQL migrations, attention engine, GitHub PR sync, retention cron, and Vitest suite.
@@ -72,6 +73,7 @@ repotracker scan --repo /path/to/repo --fetch
 repotracker review-pull --only-behind --fetch --json
 repotracker pull-safe --fetch
 repotracker pull-safe --apply
+repotracker handoff --repo /path/to/repo
 repotracker outbox list
 repotracker outbox flush
 repotracker config show

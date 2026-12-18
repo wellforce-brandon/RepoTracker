@@ -1,5 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { queryRepoHandoff } from "./handoff";
 import { registerAdminMcpTools } from "./mcp_admin_tools";
 import {
 	normBool,
@@ -33,7 +34,7 @@ import type { Env } from "./types";
 export function createRepoTrackerMcpServer(env: Env): McpServer {
 	const server = new McpServer({
 		name: "repotracker",
-		version: "1.11.0",
+		version: "1.12.0",
 	});
 
 	server.registerTool(
@@ -305,6 +306,31 @@ export function createRepoTrackerMcpServer(env: Env): McpServer {
 					cursor: normStr(args.cursor),
 				}),
 			),
+	);
+
+	server.registerTool(
+		"generate_repo_handoff",
+		{
+			title: "RepoTracker: Generate AI Resolution Handoff",
+			description:
+				"RepoTracker handoff template: generate a deterministic, paste-ready Markdown handoff brief for resolving a stuck or dirty repository without calling an LLM or modifying any repo.",
+			inputSchema: z.object({
+				repo_key: z.string().min(1),
+				machine: optString(),
+			}),
+			annotations: READ_ONLY_ANNOTATIONS,
+		},
+		(args) =>
+			wrapTool(() => {
+				const repoKey = normStr(args.repo_key);
+				if (!repoKey) {
+					throw new ToolRefusalError("invalid_arguments", "repo_key is required.");
+				}
+				return queryRepoHandoff(env, {
+					repo_key: repoKey,
+					machine: normStr(args.machine),
+				});
+			}),
 	);
 
 	registerAdminMcpTools(server, env);

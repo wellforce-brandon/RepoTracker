@@ -3,6 +3,23 @@ interface ActivityBarProps {
 	label?: string | null;
 }
 
+export function computeBackgroundActivityLabel(args: {
+	updaterStatus: string;
+	localSnapshotLoading: boolean;
+	remoteLoading: boolean;
+	attentionLoading: boolean;
+	machinesBusy: boolean;
+	pullBusyLabel: string | null;
+}): string | null {
+	if (args.updaterStatus === "downloading") return "Downloading update...";
+	if (args.updaterStatus === "checking") return "Checking for updates...";
+	if (args.localSnapshotLoading) return "Refreshing local status...";
+	if (args.remoteLoading) return "Syncing remote machine...";
+	if (args.attentionLoading) return "Refreshing Radar...";
+	if (args.machinesBusy) return "Updating connected machines...";
+	return args.pullBusyLabel;
+}
+
 export function ActivityBar({ active, label }: ActivityBarProps) {
 	return (
 		<output

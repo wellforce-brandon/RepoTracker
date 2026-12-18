@@ -237,7 +237,7 @@ describe("MCP remote endpoint", () => {
 		expect(initRes.status).toBe(200);
 		expect(initRes.headers.get("content-type")).toContain("application/json");
 		const initBody = (await initRes.json()) as { result: { serverInfo: { version: string } } };
-		expect(initBody.result.serverInfo.version).toBe("1.11.0");
+		expect(initBody.result.serverInfo.version).toBe("1.12.0");
 
 		const listRes = await mcpPost(
 			app,
@@ -256,6 +256,7 @@ describe("MCP remote endpoint", () => {
 		};
 		const readOnlyTools = new Set([
 			"compare_machines",
+			"generate_repo_handoff",
 			"get_attention_config",
 			"get_history",
 			"get_overview",
@@ -290,6 +291,7 @@ describe("MCP remote endpoint", () => {
 		expect(listBody.result.tools.map((t) => t.name).sort()).toEqual([
 			"compare_machines",
 			"create_pairing_code",
+			"generate_repo_handoff",
 			"get_attention_config",
 			"get_history",
 			"get_overview",
@@ -763,5 +765,55 @@ describe("MCP remote endpoint", () => {
 		const restJson = (await restRes.json()) as { items: Array<{ verdict: string }> };
 		expect(restJson.items).toHaveLength(1);
 		expect(restJson.items[0]?.verdict).toBe("blocked_collision");
+
+		// MCP tool #20 generate_repo_handoff + REST GET /v1/handoff
+		const handoffMcpRes = await mcpPost(
+			app,
+			env,
+			{
+				jsonrpc: "2.0",
+				id: 50,
+				method: "tools/call",
+				params: {
+					name: "generate_repo_handoff",
+					arguments: { repo_key: "github.com/boardpandas/tcg", machine: "pendragon" },
+				},
+			},
+			{ "MCP-Protocol-Version": "2025-06-18" },
+		);
+		expect(handoffMcpRes.status).toBe(200);
+		const handoffMcpBody = (await handoffMcpRes.json()) as {
+			result: { content: Array<{ text: string }> };
+		};
+		const handoffData = JSON.parse(handoffMcpBody.result.content[0]?.text ?? "{}") as {
+			count: number;
+			items: Array<{ machine_id: string; verdict: string; markdown: string }>;
+		};
+		expect(handoffData.count).toBe(1);
+		expect(handoffData.items[0]?.machine_id).toBe("pendragon");
+		expect(handoffData.items[0]?.verdict).toBe("diverged_unpushed");
+		expect(handoffData.items[0]?.markdown).toContain("# AI Resolution Handoff: tcg");
+		expect(handoffData.items[0]?.markdown).toContain("bash -lc");
+		expect(handoffData.items[0]?.markdown).toContain("tasks/plan.md");
+		expect(handoffData.items[0]?.markdown).toContain("Hard Safety Guardrails");
+
+		const handoffRestRes = await app.fetch(
+			new Request(
+				"https://worker.test/v1/handoff?repo_key=github.com/boardpandas/tcg&machine=pendragon",
+				{ headers: { Authorization: `Bearer ${MCP_TOKEN}` } },
+			),
+			env,
+		);
+		expect(handoffRestRes.status).toBe(200);
+		const handoffRestJson = (await handoffRestRes.json()) as { count: number };
+		expect(handoffRestJson.count).toBe(1);
+
+		const handoff400 = await app.fetch(
+			new Request("https://worker.test/v1/handoff", {
+				headers: { Authorization: `Bearer ${MCP_TOKEN}` },
+			}),
+			env,
+		);
+		expect(handoff400.status).toBe(400);
 	});
 });

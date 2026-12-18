@@ -7,7 +7,7 @@ import type { MachineReposInput } from "@/types/compare";
 import { buildPullReviewItems } from "@/types/pull-review";
 import type { Snapshot } from "@/types/snapshot";
 import type { WorkerAttentionItem, WorkerConfig, WorkerMachineSummary } from "@/types/worker";
-import { ActivityBar } from "./ActivityBar";
+import { ActivityBar, computeBackgroundActivityLabel } from "./ActivityBar";
 import { DashboardHeader, type DashboardView } from "./DashboardHeader";
 import { DashboardRemoteBody } from "./DashboardRemoteBody";
 import { DashboardSidebar } from "./DashboardSidebar";
@@ -146,20 +146,15 @@ export function DashboardShell({
 	const footerLabel =
 		activeMachine === "all" ? `${compareMachines.length} machines` : `${activeRepos.length} repos`;
 
-	const backgroundActivityLabel =
-		updater.status === "downloading"
-			? "Downloading update..."
-			: updater.status === "checking"
-				? "Checking for updates..."
-				: localSnapshotLoading
-					? "Refreshing local status..."
-					: remoteLoading
-						? "Syncing remote machine..."
-						: attentionLoading
-							? "Refreshing Radar..."
-							: machinesBusy
-								? "Updating connected machines..."
-								: pullBusyLabel;
+	const backgroundActivityLabel = computeBackgroundActivityLabel({
+		updaterStatus: updater.status,
+		localSnapshotLoading,
+		remoteLoading,
+		attentionLoading,
+		machinesBusy,
+		pullBusyLabel,
+	});
+	const drawerMachineMeta = compareMachines.find((m) => m.machineId === drawerMachineId);
 
 	const pullReviewCount = useMemo(
 		() => buildPullReviewItems(compareMachines, localMachineId).counts.total,
@@ -282,6 +277,8 @@ export function DashboardShell({
 			<RepoDetailDrawer
 				repo={drawerRepo}
 				machineId={drawerMachineId}
+				machineName={drawerMachineMeta?.displayName}
+				machineOs={drawerMachineMeta?.os}
 				workerConfigured={workerConfigured}
 				globalRedactSubjects={workerConfig?.redact_subjects ?? false}
 				redactedRepos={workerConfig?.redacted_repos ?? EMPTY_REDACTED_REPOS}

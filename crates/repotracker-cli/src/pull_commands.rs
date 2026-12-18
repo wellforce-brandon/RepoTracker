@@ -1,12 +1,13 @@
 use std::path::PathBuf;
 
 use repotracker_core::config::load_config;
-use repotracker_core::probe::ProbeOptions;
+use repotracker_core::handoff::{build_repo_handoff_markdown, HandoffContext};
+use repotracker_core::probe::{probe_repo, ProbeOptions};
 use repotracker_core::pull_actions::batch_safe_fast_forward_repos;
 use repotracker_core::scanner::{run_scan, ScanRequest};
 use repotracker_core::schema::PullSafetyVerdict;
 
-use crate::PullSafeArgs;
+use crate::{HandoffArgs, PullSafeArgs};
 
 struct CandidateEntry {
     name: String,
@@ -171,4 +172,69 @@ pub async fn run_pull_safe_cmd(args: PullSafeArgs) -> u8 {
     } else {
         0
     }
+}
+
+pub async fn run_handoff_cmd(args: HandoffArgs) -> u8 {
+    if !args.repo.is_dir() {
+        eprintln!(
+            "error: repository directory does not exist: {}",
+            args.repo.display()
+        );
+        return 1;
+    }
+
+    let cfg = match load_config() {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return 1;
+        }
+    };
+
+    let repo = probe_repo(
+        &args.repo,
+        &cfg.machine_id,
+        &ProbeOptions {
+            fetch: args.fetch,
+            redact_subjects: cfg.redact_subjects || args.redact_subjects,
+            redacted_repos: cfg.redacted_repos,
+            allow_safe_directory: args.safe_directory,
+            ..ProbeOptions::default()
+        },
+    )
+    .await;
+
+    let ctx = HandoffContext {
+        machine_id: &cfg.machine_id,
+        machine_name: &cfg.display_name,
+        machine_os: std::env::consts::OS,
+        is_remote: false,
+    };
+    let markdown = build_repo_handoff_markdown(&ctx, &repo);
+
+    if args.json {
+        let verdict = repo
+            .pull_safety
+            .as_ref()
+            .map(|r| r.verdict)
+            .unwrap_or(PullSafetyVerdict::Unknown);
+        let payload = serde_json::json!({
+            "repo_key": repo.repo_key,
+            "name": repo.name,
+            "path": repo.path,
+            "verdict": verdict,
+            "markdown": markdown,
+        });
+        match serde_json::to_string_pretty(&payload) {
+            Ok(s) => println!("{s}"),
+            Err(e) => {
+                eprintln!("error: failed to serialize JSON: {e}");
+                return 1;
+            }
+        }
+    } else {
+        print!("{markdown}");
+    }
+
+    if repo.error.is_some() { 2 } else { 0 }
 }

@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.12.0.0] - 2026-12-18
+
+### Added
+- **Deterministic "AI handoff to resolve" Clipboard Template**: Added zero-LLM, paste-ready Markdown resolution briefs generated directly from RepoTracker snapshot evidence (machine/OS access note, verdict-specific safe playbook, capped colliding/conflict/modified/untracked/incoming/plan/stash/worktree/branch lists honoring subject redaction, and hard read-only-first safety guardrails) across Rust (`crates/repotracker-core/src/handoff.rs`), CLI (`repotracker handoff --repo <PATH>`), Worker REST (`GET /v1/handoff`), MCP tool #20 (`generate_repo_handoff`), and Desktop frontend (`src/lib/repo-handoff.ts`)
+- **One-Click Copy & Preview UI**: Added `PullHandoffBar` with the **`AI handoff to resolve`** clipboard button and inline **Preview** toggle inside `PullSafetyPanel` (local and remote machines) plus compact copy buttons on non-safe rows in `PullReviewRow`
+
+### Changed
+- Extracted `computeBackgroundActivityLabel` into `src/components/dashboard/ActivityBar.tsx` to keep `DashboardShell.tsx` strictly under 300 lines
+- Bumped workspace crates, Tauri app (`1.12.0` / `1.12.0.0`), Worker metadata (`1.12.0`), and MCP server version (`1.12.0`) and updated `skills/review-pull-safety.md`
+
 ## [1.11.0.0] - 2026-12-18
 
 ### Added

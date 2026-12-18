@@ -4,6 +4,7 @@ import { workingTreeDirtyCount } from "@/types/snapshot";
 export interface MachineReposInput {
 	machineId: string;
 	displayName: string;
+	os?: string;
 	repos: RepoRow[];
 }
 

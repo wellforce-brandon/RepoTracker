@@ -33,6 +33,8 @@ enum Commands {
     ReviewPull(ReviewPullArgs),
     /// Fast-forward cleanly eligible behind repositories (dry-run unless --apply is set)
     PullSafe(PullSafeArgs),
+    /// Print a deterministic AI resolution handoff brief for a repository
+    Handoff(HandoffArgs),
     /// Print the snapshot JSON Schema to stdout
     Schema,
 }
@@ -231,6 +233,25 @@ pub struct PullSafeArgs {
     pub safe_directory: bool,
 }
 
+#[derive(Args)]
+pub struct HandoffArgs {
+    /// Repository path to inspect and format into an AI handoff template
+    #[arg(long, value_name = "PATH")]
+    pub repo: PathBuf,
+    /// Run git fetch --quiet before probing (off by default)
+    #[arg(long)]
+    pub fetch: bool,
+    /// Omit commit and stash subjects from the handoff output
+    #[arg(long)]
+    pub redact_subjects: bool,
+    /// Output JSON containing metadata and markdown instead of raw markdown
+    #[arg(long)]
+    pub json: bool,
+    /// Pass -c safe.directory=* to git (off by default)
+    #[arg(long)]
+    pub safe_directory: bool,
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
     let cli = Cli::parse();
@@ -243,6 +264,7 @@ async fn main() -> ExitCode {
         Commands::Machines(args) => admin_commands::run_machines_cmd(args).await,
         Commands::ReviewPull(args) => admin_commands::run_review_pull_cmd(args).await,
         Commands::PullSafe(args) => pull_commands::run_pull_safe_cmd(args).await,
+        Commands::Handoff(args) => pull_commands::run_handoff_cmd(args).await,
         Commands::Schema => match serde_json::to_string_pretty(&snapshot_json_schema()) {
             Ok(json) => {
                 println!("{json}");
