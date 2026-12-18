@@ -33,6 +33,6 @@ Ship the combined Track A (worktree triage, stash previews, and guarded local cl
 - `AppScannerConfig.auto_fetch_repos` and `auto_fetch_interval_hours` (default 24h) wired into CLI, Tauri, and Worker Settings UI (`AutoFetchReposList.tsx`).
 - Redaction parity on plans and stash file lists across Rust, Worker, MCP, and UI.
 
-### Phase 4: Ship (`v1.16.0`)
-- Run full Rust, Worker, and Frontend verification gates.
-- Apply `0008_snooze_and_plans.sql` to personal D1 (`4d6f253ea9728a32ddb670e8289f7e2b`), deploy Worker `1.16.0`, bump version to `1.16.0` / `1.16.0.0`, push to `main` for signed Windows release, rebuild Colt-Shine and Pendragon CLIs, verify live endpoints, and update `tasks/HANDOFF.md`.
+### Phase 4: Ship (`v1.16.0`) - Complete
+- Passed full verification gates: Rust (`34` workspace tests, zero Clippy warnings, zero new crates), Worker (`29` tests, `tsc` clean, dry-run bundle `1573.38 KiB`), Frontend (Biome clean on all 40 touched files, `69` total Vitest tests, Vite production build ok, all React components under 300 lines).
+- Applied `0008_snooze_and_plans.sql` to personal D1 (`4d6f253ea9728a32ddb670e8289f7e2b`, `3` commands, `0.93ms`), deployed Worker `1.16.0` (Version ID `1e60689c-31aa-4304-87f4-debd040ca61e`), pushed `a85632a` to `main` (CI run `50408806878`), rebuilt Colt-Shine and Pendragon CLIs at `1.16.0`, verified live `/v1/plans` (`183` open-task plans) and `/v1/attention/snooze` roundtrip, and updated `tasks/HANDOFF.md`.

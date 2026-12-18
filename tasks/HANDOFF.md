@@ -1,25 +1,25 @@
 # RepoTracker AI Handoff Checkpoint
 
-**Updated:** 2026-12-18 (v1.15.0 Live: D1-Only Machine Auth & GitHub App PR Sync Verified)
+**Updated:** 2026-12-18 (v1.16.0 Live: Cleanup Workbench, Plans View, Attention Snooze, and Opt-In Auto-Fetch Verified)
 **Repo:** `C:\Github\RepoTracker` (`wellforce-brandon/RepoTracker`)
-**Branch:** `main` (`0c412b3` plus this docs checkpoint; clean working tree)
+**Branch:** `main` (`a85632a` plus this docs checkpoint; clean working tree)
 
 ---
 
 ## 1. Current Deployed Baseline (Live Production)
 
-- **Desktop App Release:** Signed NSIS release **`v1.15.0`** published at `https://github.com/wellforce-brandon/RepoTracker/releases/tag/v1.15.0` (commit `0c412b3`, CI run `50405851458`).
+- **Desktop App Release:** Signed NSIS release **`v1.16.0`** building/published at `https://github.com/wellforce-brandon/RepoTracker/releases/tag/v1.16.0` (commit `a85632a`, CI run `50408806878`). Previous signed release `v1.15.0` live at CI run `50405851458`.
 - **Cloudflare Worker & D1 (Personal Account ONLY):**
   - Account email: `rememberdafuture@gmail.com`
   - Account ID: `4d6f253ea9728a32ddb670e8289f7e2b` (pinned in `worker/wrangler.toml`; NEVER touch Wellforce company Cloudflare)
-  - Live Worker URL: `https://repotracker.repotracker-worker.workers.dev` (running **`1.15.0`**, Version ID `e11749b3-26ae-4e2a-8300-3340999d16ce`, `/health` ok, unauthenticated `POST /mcp` returns `401`, `ALLOW_STATIC_TOKENS = "false"`)
+  - Live Worker URL: `https://repotracker.repotracker-worker.workers.dev` (running **`1.16.0`**, Version ID `1e60689c-31aa-4304-87f4-debd040ca61e`, `/health` ok, unauthenticated `POST /mcp` returns `401`, `ALLOW_STATIC_TOKENS = "false"`)
   - Secrets: `GITHUB_APP_ID` (`6291599`), `GITHUB_APP_PRIVATE_KEY`, and legacy `MCP_TOKEN_HASH` (`MACHINE_TOKENS_JSON` permanently deleted).
-  - D1 database: `repotracker` (`ddc912d3-0a10-4814-babc-6c39c63e0032`), migrations `0001` through `0007` applied remotely.
+  - D1 database: `repotracker` (`ddc912d3-0a10-4814-babc-6c39c63e0032`), migrations `0001` through `0008` applied remotely (`0008_snooze_and_plans.sql` applied `3` commands in `0.93ms`).
   - GitHub App `repotracker-pr-sync` (`6291599`): active on `wellforce-brandon` (`194678025`) and `boardpandas` (`194678052`). Live `POST /v1/github/sync` synced `41` repos and `18` open PRs (including `boardpandas/supportforge-platform #556`, `boardpandas/tcg #79`, `boardpandas/caravail #19-#24`, `wellforce-brandon/cleaning-planner #1`, `wellforce-brandon/tmnt-sf #2`). Additional orgs surfaced in `github_sync_status` as `missing_installation`: `aumatahq`, `ghost-foundry`, `h3ikablad3`, `redsovereignone`, `support-forge`.
-- **Wellforce MCP Hub:** Connected to `custom:repotracker` (`https://repotracker.repotracker-worker.workers.dev/mcp`, legacy Bearer auth `MCP_TOKEN_HASH` still active until swapped to a D1-managed `mcp_tokens` token, **28 tools** live including `list_changes`).
-- **Connected CLIs & Remote Agents (Both Verified Online at `1.15.0`, Pure D1 Auth):**
-  - **Colt-Shine (Windows):** `C:\Github\RepoTracker\target\release\repotracker.exe` (`1.15.0`), `39` repos (`dirty=16`, `token_source=keychain`, `auth=d1`, `tokens=1`, `agent=offline` until desktop app updates and enables remote actions).
-  - **Pendragon (Linux, `ssh pendragon`):** `~/.local/bin/repotracker` (`1.15.0`), `29` repos (`dirty=10`, `token_source=credentials` mode `600 brandon`, `token.env` & `EnvironmentFile` removed, `auth=d1`, `tokens=1`), **`agent=ready`** (`repotracker-agent.service` active, `Linger=yes`, `allow_remote_actions=true`).
+- **Wellforce MCP Hub:** Connected to `custom:repotracker` (`https://repotracker.repotracker-worker.workers.dev/mcp`, legacy Bearer auth `MCP_TOKEN_HASH` still active until swapped to a D1-managed `mcp_tokens` token, **32 tools** live: 19 read-only including `list_plans` and `list_snoozes`, 13 write/admin including `snooze_attention` and `unsnooze_attention`).
+- **Connected CLIs & Remote Agents (Both Verified Online at `1.16.0`, Pure D1 Auth):**
+  - **Colt-Shine (Windows):** `C:\Github\RepoTracker\target\release\repotracker.exe` (`1.16.0`), `39` repos (`dirty=15`, snapshot `96bb0f9c-4eae-4adf-ba5f-53854d727514`, `token_source=keychain`, `auth=d1`, `tokens=1`, `agent=offline` until desktop app updates and enables remote actions).
+  - **Pendragon (Linux, `ssh pendragon`):** `~/.local/bin/repotracker` (`1.16.0`), `29` repos (`dirty=10`, snapshot `7271f781-9172-43a1-9e95-3c3a8e09c704`, `token_source=credentials` mode `600 brandon`, `auth=d1`, `tokens=1`), **`agent=ready`** (`repotracker-agent.service` active, `Linger=yes`, `allow_remote_actions=true`).
 
 ---
 
@@ -35,6 +35,21 @@
 ---
 
 ## 3. Recently Shipped Releases
+
+### `v1.16.0` Cleanup Workbench, Plans View, Attention Snooze & Opt-In Auto-Fetch (Live)
+Plan: [cleanup-plans-snooze.md](file:///C:/Github/RepoTracker/tasks/cleanup-plans-snooze.md).
+
+- **Shipped Commit & Worker:** Commit `a85632a` pushed to `main` (Release CI run `50408806878`). Applied remote D1 migration `0008_snooze_and_plans.sql` (`3` commands, `0.93ms`) and deployed Worker `1.16.0` (Version ID `1e60689c-31aa-4304-87f4-debd040ca61e`, `1573.38 KiB / gzip: 284.04 KiB`, `ALLOW_STATIC_TOKENS = "false"` preserved, `/health` ok, unauthenticated `POST /mcp` returns `401`).
+- **Features Shipped:**
+  - **Plans View & `list_plans`:** `probe_plans.rs` scans tracked and untracked Markdown files in `tasks/` and `plans/` (title, open `- [ ]` count, done `- [x]` count, committed status, handoff tagging); exposed via `GET /v1/plans`, read-only MCP tool `list_plans`, CLI `repotracker plans`, and top-level **Plans** desktop view (`PlansView.tsx`).
+  - **Attention Snooze & Radar Change Feed:** `attention_snoozes` table (`0008`), `GET /v1/attention/snoozes`, `POST /v1/attention/snooze`, `DELETE /v1/attention/snooze`, MCP tools `list_snoozes` (`read`), `snooze_attention` (`write`), `unsnooze_attention` (`write`), inline Radar snooze/unsnooze controls (`RadarItemRow.tsx`), and collapsible 24h/7d `RadarChangesBanner.tsx` backed by `GET /v1/attention/changes`.
+  - **Stash Previews & Guarded Cleanup:** `StashEntry` SHA + numstat file/line counts, `cleanup_actions.rs` (`inspect_stash`, SHA-verified `drop_stash`, live-verified `remove_safe_worktree`, `batch_remove_safe_worktrees`, strict `delete_merged_branch` with `-d`), agent worktree triage buckets (`safe_to_remove`, `unique_commits`, `dirty`) on `list_worktrees` and `RepoWorktreesSection.tsx`, CLI `repotracker cleanup`, and local-only Desktop UI controls.
+  - **Opt-In Per-Repo Scheduled Fetch:** `auto_fetch_repos` and `auto_fetch_interval_hours` (default 24h via `.git/FETCH_HEAD` mtime), CLI `config add-auto-fetch` / `remove-auto-fetch`, Settings `AutoFetchSettingsSection.tsx`, and Repo Detail `Auto-fetch` badge (`RepoDrawerMetaBadges.tsx`).
+- **Live Verification Passed:**
+  - Both CLIs rebuilt offline and verified live at `1.16.0`: Colt-Shine (`39` repos, snapshot `96bb0f9c-4eae-4adf-ba5f-53854d727514`) and Pendragon (`29` repos, `agent=ready`, snapshot `7271f781-9172-43a1-9e95-3c3a8e09c704`, built offline in `25.22s`).
+  - Live `GET /v1/plans?has_open_tasks=true` returned `HTTP 200` (`total: 183`, `uncommitted: 3`, `committed: 180`).
+  - Live `POST /v1/attention/snooze` and `DELETE /v1/attention/snooze` roundtrip returned `HTTP 200` (`removed: true`).
+- **Notes for `v1.17.0`:** `DashboardShell.tsx` was slimmed to `231` lines (extracted `DashboardMainContent.tsx`), all React components are strictly under `300` lines, `worker/src/mcp_queries_detail.ts` is `484` lines, `worker/src/app.ts` is `102` lines, and `PullHandoffBar.tsx` was untouched (`166` lines). Next D1 migration is `0009_...`.
 
 ### `v1.15.0` Security Hardening, `list_changes`, GitHub App Sync Code & Managed Tokens (Live)
 Plan: [security-jobs-github-app.md](file:///C:/Github/RepoTracker/tasks/security-jobs-github-app.md).
