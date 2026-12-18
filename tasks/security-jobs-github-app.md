@@ -47,6 +47,13 @@ Deliver the combined security and low-maintenance upgrade across Phases 1, 2 (Wo
   - Verified personal Cloudflare account (`rememberdafuture@gmail.com` / `4d6f253ea9728a32ddb670e8289f7e2b`).
   - Applied remote D1 migrations `0005` (`10` commands, `2.30ms`), `0006` (`2` commands, `0.43ms`), and `0007` (`7` commands, `1.40ms`).
   - Deployed Worker `1.15.0` (Version ID `dd334b22-f947-4de1-aeda-df64e6cbeda9`), `/health` returned `{"ok":true,"service":"repotracker-worker"}`, unauthenticated `POST /mcp` returned `401`.
+- Milestone 3 (CLI cutover & live E2E verification) complete:
+  - Pushed `0c412b3` to `origin/main` (Release CI run `50405851458`).
+  - Colt-Shine CLI `1.15.0` auto-exchanged static token into Windows Credential Manager (`token_source=keychain`, `auth=both`, `tokens=2`, `39` repos, `dirty=15`).
+  - Pendragon CLI `1.15.0` built offline (`22.20s`), installed atomically, auto-exchanged into `~/.config/repotracker/credentials` (`600 brandon`, `token_source=credentials`, `auth=both`, `tokens=2`), `repotracker-agent.service` restarted (`active`, `agent=ready`).
+  - Live `GET /v1/attention/changes?since=0&limit=2` returned `HTTP 200` (`appeared_count: 113`, `resolved_count: 1`).
+  - Live member isolation verified: Pendragon `POST /v1/pairing-codes` returned `HTTP 403`.
+  - Live remote `rescan` job `9beb5605-8490-4c71-929f-08606662e5c0` completed (`succeeded`, snapshot `52b7f794-c1b2-4981-ba87-d8bb57739a3b`, `29` repos, `0` errors).
 
 ## Lessons Learned / Gotchas
 - Fixing the empty `MACHINE_TOKENS_JSON` early return in `worker/src/auth.ts` before retiring static tokens prevents locking out every D1-paired machine.
