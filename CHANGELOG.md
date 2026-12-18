@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.13.1.0] - 2026-12-18
+
+### Added
+- **Hide GitHub-only Toggle on `All` View**: Added **`Hide GitHub only (N)`** filter toggle in `CompareView` (defaulting to on, persisted in `localStorage`) using `countGithubOnlyRepos` and `filterMachinesForCompare` so uncloned `remote_only` entries stay out of diff counts while cloned copies on other machines remain visible
+- **Pin / Favorite Repos to Top**: Added shared `usePinnedRepos` store (`localStorage` + SQLite `pinned_repos` config) and reusable `PinRepoButton` across `RepoTable` (leading star column, row tint, and **`Pinned (N)`** quick filter), `CompareView` (card header star and pinned-first ordering), and `RepoDetailDrawer`
+
+### Changed
+- Extracted `src/components/dashboard/repo-table-columns.tsx` to keep `RepoTable.tsx` strictly under 300 lines
+- Bumped workspace crates and Tauri desktop app to `1.13.1` / `1.13.1.0` (Worker and CLI remain protocol-compatible at `1.13.0`)
+
 ## [1.13.0.0] - 2026-12-18
 
 ### Added

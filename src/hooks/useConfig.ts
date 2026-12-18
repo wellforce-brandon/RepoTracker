@@ -13,7 +13,8 @@ export type ConfigKey =
 	| "ssh_remote_host"
 	| "scan_interval_minutes"
 	| "skip_sync_hours"
-	| "handoff_dir";
+	| "handoff_dir"
+	| "pinned_repos";
 
 const DEFAULTS: Partial<Record<ConfigKey, string>> = {
 	theme: "dark",
@@ -24,6 +25,7 @@ const DEFAULTS: Partial<Record<ConfigKey, string>> = {
 	scan_interval_minutes: "30",
 	skip_sync_hours: "3",
 	handoff_dir: "tasks/handoffs",
+	pinned_repos: "[]",
 };
 
 export async function getConfig(key: ConfigKey): Promise<string | null> {

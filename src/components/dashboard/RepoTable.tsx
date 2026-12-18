@@ -1,16 +1,11 @@
 import {
-	IconAlertTriangle,
-	IconArchive,
 	IconArrowDown,
 	IconArrowsSort,
 	IconArrowUp,
-	IconFileText,
-	IconGitFork,
-	IconMessageCircle,
 	IconSearch,
+	IconStarFilled,
 } from "@tabler/icons-react";
 import {
-	type ColumnDef,
 	flexRender,
 	getCoreRowModel,
 	getFilteredRowModel,
@@ -19,8 +14,11 @@ import {
 	useReactTable,
 } from "@tanstack/react-table";
 import { useMemo, useState } from "react";
+import { usePinnedRepos } from "@/hooks/usePinnedRepos";
 import type { RepoRow } from "@/hooks/useRepos";
-import { StatusBadge } from "./StatusBadge";
+import { cn } from "@/lib/cn";
+import { partitionPinned } from "@/lib/pinned-repos";
+import { buildRepoTableColumns } from "./repo-table-columns";
 
 interface RepoTableProps {
 	repos: RepoRow[];
@@ -29,182 +27,26 @@ interface RepoTableProps {
 
 const EMPTY_REPOS: RepoRow[] = [];
 
-function timeAgo(dateStr: string | null): string {
-	if (!dateStr) return "n/a";
-	const date = new Date(dateStr);
-	const now = new Date();
-	const seconds = Math.floor((now.getTime() - date.getTime()) / 1000);
-
-	if (seconds < 60) return "just now";
-	const minutes = Math.floor(seconds / 60);
-	if (minutes < 60) return `${minutes}m ago`;
-	const hours = Math.floor(minutes / 60);
-	if (hours < 24) return `${hours}h ago`;
-	const days = Math.floor(hours / 24);
-	if (days < 30) return `${days}d ago`;
-	const months = Math.floor(days / 30);
-	return `${months}mo ago`;
-}
-
 export function RepoTable({ repos, onRowClick }: RepoTableProps) {
 	const [sorting, setSorting] = useState<SortingState>([]);
 	const [globalFilter, setGlobalFilter] = useState("");
-	const tableData = repos.length > 0 ? repos : EMPTY_REPOS;
+	const [onlyPinned, setOnlyPinned] = useState(false);
+	const { isRepoPinned, toggleRepoPin } = usePinnedRepos();
 
-	const columns = useMemo<ColumnDef<RepoRow>[]>(
-		() => [
-			{
-				accessorKey: "name",
-				header: "Name",
-				size: 190,
-				cell: ({ row }) => (
-					<div className="flex items-center gap-1.5">
-						<span className="font-medium">{row.original.name}</span>
-						{row.original.probeError && (
-							<span title={row.original.probeError} className="text-destructive">
-								<IconAlertTriangle size={14} />
-							</span>
-						)}
-					</div>
-				),
-			},
-			{
-				id: "notes",
-				header: "",
-				size: 32,
-				enableSorting: false,
-				cell: ({ row }) =>
-					row.original.notes ? (
-						<span title={row.original.notes.substring(0, 80)} className="text-muted-foreground">
-							<IconMessageCircle size={14} />
-						</span>
-					) : null,
-			},
-			{
-				accessorKey: "localPath",
-				header: "Path",
-				size: 230,
-				cell: ({ row }) => (
-					<span className="block max-w-[230px] truncate font-mono text-xs text-muted-foreground">
-						{row.original.localPath ?? "GitHub only"}
-					</span>
-				),
-			},
-			{
-				accessorKey: "currentBranch",
-				header: "Branch",
-				size: 120,
-				cell: ({ row }) => (
-					<span className="block max-w-[120px] truncate font-mono text-xs">
-						{row.original.currentBranch ?? "n/a"}
-					</span>
-				),
-			},
-			{
-				accessorKey: "syncStatus",
-				header: "Status",
-				size: 120,
-				cell: ({ row }) => (
-					<StatusBadge
-						status={row.original.syncStatus}
-						aheadCount={row.original.aheadCount}
-						behindCount={row.original.behindCount}
-					/>
-				),
-			},
-			{
-				id: "signals",
-				header: "Signals",
-				size: 150,
-				enableSorting: false,
-				cell: ({ row }) => {
-					const wtCount = row.original.worktrees?.length ?? 0;
-					const stashCount = row.original.stashes?.length ?? 0;
-					const planCount = row.original.workingTree?.plan_files.length ?? 0;
-					if (wtCount <= 1 && stashCount === 0 && planCount === 0) return null;
-					return (
-						<div className="flex flex-wrap items-center gap-1 text-[10px]">
-							{wtCount > 1 && (
-								<span
-									className="inline-flex items-center gap-0.5 rounded bg-muted px-1.5 py-0.5 text-muted-foreground"
-									title={`${wtCount} worktrees`}
-								>
-									<IconGitFork size={11} />
-									{wtCount}
-								</span>
-							)}
-							{stashCount > 0 && (
-								<span
-									className="inline-flex items-center gap-0.5 rounded bg-warning/15 px-1.5 py-0.5 text-warning"
-									title={`${stashCount} stash(es)`}
-								>
-									<IconArchive size={11} />
-									{stashCount}
-								</span>
-							)}
-							{planCount > 0 && (
-								<span
-									className="inline-flex items-center gap-0.5 rounded bg-primary/15 px-1.5 py-0.5 text-primary"
-									title={`${planCount} loose plan file(s)`}
-								>
-									<IconFileText size={11} />
-									{planCount}
-								</span>
-							)}
-						</div>
-					);
-				},
-			},
-			{
-				id: "tags",
-				header: "Tags",
-				size: 130,
-				enableSorting: false,
-				cell: ({ row }) => {
-					const tags = row.original.tags;
-					if (!tags.length) return null;
-					const visible = tags.slice(0, 3);
-					const extra = tags.length - 3;
-					return (
-						<div className="flex items-center gap-1">
-							{visible.map((t) => (
-								<span
-									key={t.id}
-									className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium"
-									style={{ backgroundColor: `${t.color}20`, color: t.color }}
-								>
-									{t.name}
-								</span>
-							))}
-							{extra > 0 && <span className="text-[10px] text-muted-foreground">+{extra}</span>}
-						</div>
-					);
-				},
-			},
-			{
-				accessorKey: "lastCommitDate",
-				header: "Last Commit",
-				size: 110,
-				cell: ({ row }) => (
-					<span className="text-sm text-muted-foreground">
-						{timeAgo(row.original.lastCommitDate)}
-					</span>
-				),
-			},
-			{
-				accessorKey: "hasUncommitted",
-				header: "Dirty",
-				size: 56,
-				cell: ({ row }) =>
-					row.original.hasUncommitted ? (
-						<span
-							className="inline-block h-2.5 w-2.5 rounded-full bg-warning"
-							title="Uncommitted changes"
-						/>
-					) : null,
-			},
-		],
-		[],
+	const pinnedInViewCount = useMemo(
+		() => repos.filter((repo) => isRepoPinned(repo)).length,
+		[repos, isRepoPinned],
+	);
+	const showOnlyPinned = onlyPinned && pinnedInViewCount > 0;
+	const tableData = useMemo(() => {
+		if (repos.length === 0) return EMPTY_REPOS;
+		if (showOnlyPinned) return repos.filter((repo) => isRepoPinned(repo));
+		return repos;
+	}, [repos, showOnlyPinned, isRepoPinned]);
+
+	const columns = useMemo(
+		() => buildRepoTableColumns({ isPinned: isRepoPinned, onTogglePin: toggleRepoPin }),
+		[isRepoPinned, toggleRepoPin],
 	);
 
 	const table = useReactTable({
@@ -218,9 +60,13 @@ export function RepoTable({ repos, onRowClick }: RepoTableProps) {
 		getFilteredRowModel: getFilteredRowModel(),
 	});
 
+	const orderedRows = partitionPinned(table.getRowModel().rows, (row) =>
+		isRepoPinned(row.original),
+	);
+
 	return (
 		<div className="flex h-full flex-col">
-			<div className="mb-4 flex items-center gap-2">
+			<div className="mb-4 flex flex-wrap items-center gap-2">
 				<div className="relative flex-1">
 					<IconSearch
 						size={16}
@@ -234,6 +80,22 @@ export function RepoTable({ repos, onRowClick }: RepoTableProps) {
 						className="w-full rounded-lg border border-border bg-card py-2 pl-9 pr-4 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary"
 					/>
 				</div>
+				{pinnedInViewCount > 0 && (
+					<button
+						type="button"
+						aria-pressed={showOnlyPinned}
+						onClick={() => setOnlyPinned((prev) => !prev)}
+						className={cn(
+							"inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors",
+							showOnlyPinned
+								? "border-warning/50 bg-warning/15 text-warning"
+								: "border-border bg-card text-muted-foreground hover:text-foreground",
+						)}
+					>
+						<IconStarFilled size={13} />
+						Pinned ({pinnedInViewCount})
+					</button>
+				)}
 			</div>
 
 			<div className="flex-1 overflow-auto rounded-lg border border-border">
@@ -244,39 +106,52 @@ export function RepoTable({ repos, onRowClick }: RepoTableProps) {
 								{headerGroup.headers.map((header) => (
 									<th
 										key={header.id}
-										className="cursor-pointer select-none border-b border-border px-3 py-3 text-left text-xs font-medium uppercase tracking-wider text-muted-foreground"
+										className={cn(
+											"select-none border-b border-border px-3 py-3 text-left text-xs font-medium uppercase tracking-wider text-muted-foreground",
+											header.column.getCanSort() && "cursor-pointer",
+										)}
 										style={{ width: header.getSize() }}
 										onClick={header.column.getToggleSortingHandler()}
 									>
-										<div className="flex items-center gap-1">
-											{flexRender(header.column.columnDef.header, header.getContext())}
-											{{
-												asc: <IconArrowUp size={14} />,
-												desc: <IconArrowDown size={14} />,
-											}[header.column.getIsSorted() as string] ?? (
-												<IconArrowsSort size={14} className="opacity-30" />
-											)}
-										</div>
+										{header.column.getCanSort() ? (
+											<div className="flex items-center gap-1">
+												{flexRender(header.column.columnDef.header, header.getContext())}
+												{{
+													asc: <IconArrowUp size={14} />,
+													desc: <IconArrowDown size={14} />,
+												}[header.column.getIsSorted() as string] ?? (
+													<IconArrowsSort size={14} className="opacity-30" />
+												)}
+											</div>
+										) : (
+											flexRender(header.column.columnDef.header, header.getContext())
+										)}
 									</th>
 								))}
 							</tr>
 						))}
 					</thead>
 					<tbody>
-						{table.getRowModel().rows.map((row) => (
-							<tr
-								key={row.id}
-								onClick={() => onRowClick(row.original)}
-								className="cursor-pointer border-b border-border transition-colors hover:bg-card"
-							>
-								{row.getVisibleCells().map((cell) => (
-									<td key={cell.id} className="px-3 py-2.5">
-										{flexRender(cell.column.columnDef.cell, cell.getContext())}
-									</td>
-								))}
-							</tr>
-						))}
-						{table.getRowModel().rows.length === 0 && (
+						{orderedRows.map((row) => {
+							const pinned = isRepoPinned(row.original);
+							return (
+								<tr
+									key={row.id}
+									onClick={() => onRowClick(row.original)}
+									className={cn(
+										"cursor-pointer border-b border-border transition-colors hover:bg-card",
+										pinned && "bg-warning/[0.04]",
+									)}
+								>
+									{row.getVisibleCells().map((cell) => (
+										<td key={cell.id} className="px-3 py-2.5">
+											{flexRender(cell.column.columnDef.cell, cell.getContext())}
+										</td>
+									))}
+								</tr>
+							);
+						})}
+						{orderedRows.length === 0 && (
 							<tr>
 								<td
 									colSpan={columns.length}

@@ -8,8 +8,10 @@ import {
 	IconX,
 } from "@tabler/icons-react";
 import { useState } from "react";
+import { usePinnedRepos } from "@/hooks/usePinnedRepos";
 import type { RepoRow } from "@/hooks/useRepos";
 import { cn } from "@/lib/cn";
+import { PinRepoButton } from "./PinRepoButton";
 import { PullSafetyPanel } from "./PullSafetyPanel";
 import { RepoBranchesSection } from "./RepoBranchesSection";
 import { RepoHistoryChart } from "./RepoHistoryChart";
@@ -49,6 +51,7 @@ export function RepoDetailDrawer({
 }: RepoDetailDrawerProps) {
 	const [copied, setCopied] = useState(false);
 	const [redactionBusy, setRedactionBusy] = useState(false);
+	const { isRepoPinned, toggleRepoPin } = usePinnedRepos();
 
 	if (!repo) return null;
 
@@ -100,14 +103,22 @@ export function RepoDetailDrawer({
 							<div className="truncate font-mono text-xs text-muted-foreground">{repo.repoKey}</div>
 						)}
 					</div>
-					<button
-						type="button"
-						onClick={onClose}
-						aria-label="Close"
-						className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-					>
-						<IconX size={20} />
-					</button>
+					<div className="flex shrink-0 items-center gap-1">
+						<PinRepoButton
+							pinned={isRepoPinned(repo)}
+							repoName={repo.name}
+							size={18}
+							onToggle={() => toggleRepoPin(repo)}
+						/>
+						<button
+							type="button"
+							onClick={onClose}
+							aria-label="Close"
+							className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+						>
+							<IconX size={20} />
+						</button>
+					</div>
 				</div>
 
 				<div className="flex-1 space-y-4 overflow-auto pr-1">

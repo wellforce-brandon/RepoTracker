@@ -1,4 +1,5 @@
 import type { RepoRow } from "@/hooks/useRepos";
+import { getRepoPinKey, partitionPinned } from "@/lib/pinned-repos";
 import { workingTreeDirtyCount } from "@/types/snapshot";
 
 export interface MachineReposInput {
@@ -41,6 +42,48 @@ function effectiveCompareKey(machineId: string, repo: RepoRow): string {
 		return repo.repoKey;
 	}
 	return `local:${machineId}:${repo.localPath ?? repo.name}`;
+}
+
+export function isGithubOnlyRepo(repo: RepoRow): boolean {
+	return repo.syncStatus === "remote_only";
+}
+
+export function countGithubOnlyRepos(machines: MachineReposInput[]): number {
+	let count = 0;
+	for (const machine of machines) {
+		for (const repo of machine.repos) {
+			if (isGithubOnlyRepo(repo)) count += 1;
+		}
+	}
+	return count;
+}
+
+export function filterMachinesForCompare(
+	machines: MachineReposInput[],
+	hideGithubOnly: boolean,
+): MachineReposInput[] {
+	if (!hideGithubOnly) return machines;
+	return machines.map((machine) => ({
+		...machine,
+		repos: machine.repos.filter((repo) => !isGithubOnlyRepo(repo)),
+	}));
+}
+
+export function isCompareGroupPinned(
+	group: CompareGroup,
+	pinnedKeys: ReadonlySet<string>,
+): boolean {
+	if (pinnedKeys.size === 0) return false;
+	if (pinnedKeys.has(group.repoKey.trim().toLowerCase())) return true;
+	return group.entries.some((entry) => pinnedKeys.has(getRepoPinKey(entry.repo)));
+}
+
+export function sortCompareGroupsWithPins(
+	groups: readonly CompareGroup[],
+	pinnedKeys: ReadonlySet<string>,
+): CompareGroup[] {
+	if (pinnedKeys.size === 0) return [...groups];
+	return partitionPinned(groups, (group) => isCompareGroupPinned(group, pinnedKeys));
 }
 
 export function buildCompareGroups(machines: MachineReposInput[]): CompareGroup[] {

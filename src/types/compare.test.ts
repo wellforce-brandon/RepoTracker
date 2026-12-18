@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { RepoRow } from "@/hooks/useRepos";
-import { buildCompareGroups } from "./compare";
+import {
+	buildCompareGroups,
+	countGithubOnlyRepos,
+	filterMachinesForCompare,
+	sortCompareGroupsWithPins,
+} from "./compare";
 
 function makeRepo(overrides: Partial<RepoRow> = {}): RepoRow {
 	return {
@@ -88,5 +93,75 @@ describe("buildCompareGroups", () => {
 
 		const clean = groups[2];
 		expect(clean?.differs).toBe(false);
+	});
+
+	it("counts and filters GitHub-only entries while preserving cloned repos on other machines", () => {
+		const machines = [
+			{
+				machineId: "colt-shine",
+				displayName: "Colt-Shine",
+				repos: [
+					makeRepo({
+						name: "gh-only",
+						repoKey: "github.com/org/gh-only",
+						syncStatus: "remote_only",
+					}),
+					makeRepo({ name: "shared", repoKey: "github.com/org/shared", syncStatus: "remote_only" }),
+					makeRepo({
+						name: "local-win",
+						repoKey: "github.com/org/local-win",
+						syncStatus: "synced",
+					}),
+				],
+			},
+			{
+				machineId: "pendragon",
+				displayName: "Pendragon",
+				repos: [
+					makeRepo({ name: "shared", repoKey: "github.com/org/shared", syncStatus: "synced" }),
+				],
+			},
+		];
+
+		expect(countGithubOnlyRepos(machines)).toBe(2);
+		expect(filterMachinesForCompare(machines, false)).toBe(machines);
+
+		const filtered = filterMachinesForCompare(machines, true);
+		expect(filtered[0]?.repos.map((r) => r.name)).toEqual(["local-win"]);
+		expect(filtered[1]?.repos.map((r) => r.name)).toEqual(["shared"]);
+
+		const groups = buildCompareGroups(filtered);
+		expect(groups.map((g) => g.name)).toEqual(["local-win", "shared"]);
+	});
+
+	it("floats pinned compare groups to the top while preserving relative ordering", () => {
+		const groups = buildCompareGroups([
+			{
+				machineId: "colt-shine",
+				displayName: "Colt-Shine",
+				repos: [
+					makeRepo({ name: "clean-b", repoKey: "github.com/org/clean-b" }),
+					makeRepo({ name: "clean-a", repoKey: "github.com/org/clean-a" }),
+					makeRepo({
+						name: "diff-z",
+						repoKey: "github.com/org/diff-z",
+						hasUncommitted: true,
+					}),
+				],
+			},
+			{
+				machineId: "pendragon",
+				displayName: "Pendragon",
+				repos: [
+					makeRepo({ name: "clean-b", repoKey: "github.com/org/clean-b" }),
+					makeRepo({ name: "clean-a", repoKey: "github.com/org/clean-a" }),
+					makeRepo({ name: "diff-z", repoKey: "github.com/org/diff-z" }),
+				],
+			},
+		]);
+
+		expect(groups.map((g) => g.name)).toEqual(["diff-z", "clean-a", "clean-b"]);
+		const pinned = sortCompareGroupsWithPins(groups, new Set(["github.com/org/clean-b"]));
+		expect(pinned.map((g) => g.name)).toEqual(["clean-b", "diff-z", "clean-a"]);
 	});
 });
