@@ -23,6 +23,13 @@ Let Brandon launch an AI resolution handoff thread directly inside **T3 Code** f
 
 ## Progress Checkpoints
 - Plan created: 2026-12-18 (starting cleanly on `v1.16.0` baseline `e9fb8d8` after handoff from sibling thread `0bd41d36`).
+- Ship checkpoint: 2026-12-18 (`v1.17.0` shipped live and verified).
+  - Code commit pushed to `origin/main`: `62082ab` (`feat(v1.17.0): add one-click T3 Code handoff launcher for local and remote machines`).
+  - Worker `1.17.0` deployed on personal account `4d6f253ea9728a32ddb670e8289f7e2b`: Version ID `fe6fa0f9-ac23-4410-9472-946d6bcf221f` (`ALLOW_STATIC_TOKENS = "false"`, `/health` ok, unauthenticated `POST /mcp` returns `401`, 33 MCP tools: 19 read-only and 14 write/admin including `request_remote_t3_handoff`; no D1 migration beyond `0008_snooze_and_plans.sql`).
+  - Release CI run `50410090856` (`https://github.com/wellforce-brandon/RepoTracker/actions/runs/50410090856`) completed with `success`; signed assets live at `https://github.com/wellforce-brandon/RepoTracker/releases/tag/v1.17.0` (`RepoTracker_1.17.0_x64-setup.exe` 6443350 bytes, `RepoTracker_1.17.0_x64-setup.exe.sig` 444 bytes, `latest.json` 1455 bytes).
+  - Colt-Shine CLI `1.17.0`: pushed snapshot `78a865db-8e18-4962-a137-822d14a3102b` (`repos=39`, `dirty=15`, `auth=d1`, `agent=offline`); `t3 status --json` reported `available: true`, `source: "t3_home"`, `binary_path: "C:\\Users\\B_StL\\.t3\\bin\\t3.cmd"`, `version: "t3 v0.1.17-nightly.20261218.6418"`.
+  - Pendragon CLI `1.17.0`: built offline in 24.76s, `repotracker-agent.service` restarted (`active`, `agent=ready`), pushed snapshot `3380c57d-352a-41b8-b4aa-66baf936691a` (`repos=29`, `dirty=10`, `auth=d1`); `t3 status --json` reported `available: true`, `source: "runtime_versions"`, `binary_path: "/home/brandon/.t3/runtime/versions/0.1.17-nightly.20261218.6418/t3"`, `version: "t3 v0.1.17-nightly.20261218.6418"`.
+  - File-limit headroom for next work: `crates/repotracker-cli/src/main.rs` (`495` lines), `worker/src/jobs_types.ts` (`486` lines), `crates/repotracker-core/src/t3_launcher.rs` (`475` lines), `src/components/dashboard/PullReviewView.tsx` (`291` lines).
 
 ## Lessons Learned / Gotchas
 - On Pendragon, `t3` is not in `PATH` or `~/.t3/bin`; the running server binary lives under `~/.t3/runtime/versions/<version>/t3`, so scanning `runtime/versions/*/t3` by mtime keeps launcher discovery resilient across T3 updates.

@@ -1,25 +1,25 @@
 # RepoTracker AI Handoff Checkpoint
 
-**Updated:** 2026-12-18 (v1.16.0 Live: Cleanup Workbench, Plans View, Attention Snooze, and Opt-In Auto-Fetch Verified)
+**Updated:** 2026-12-18 (v1.17.0 Live: One-Click T3 Code Handoff Launcher for Colt-Shine and Pendragon Verified)
 **Repo:** `C:\Github\RepoTracker` (`wellforce-brandon/RepoTracker`)
-**Branch:** `main` (`a85632a` plus this docs checkpoint; clean working tree)
+**Branch:** `main` (`62082ab` plus this docs checkpoint; clean working tree)
 
 ---
 
 ## 1. Current Deployed Baseline (Live Production)
 
-- **Desktop App Release:** Signed NSIS release **`v1.16.0`** building/published at `https://github.com/wellforce-brandon/RepoTracker/releases/tag/v1.16.0` (commit `a85632a`, CI run `50408806878`). Previous signed release `v1.15.0` live at CI run `50405851458`.
+- **Desktop App Release:** Signed NSIS release **`v1.17.0`** live at `https://github.com/wellforce-brandon/RepoTracker/releases/tag/v1.17.0` (commit `62082ab`, CI run `50410090856`, assets: `RepoTracker_1.17.0_x64-setup.exe`, `.sig`, `latest.json`). Previous signed releases: `v1.16.0` (CI run `50408806878`) and `v1.15.0` (CI run `50405851458`).
 - **Cloudflare Worker & D1 (Personal Account ONLY):**
   - Account email: `rememberdafuture@gmail.com`
   - Account ID: `4d6f253ea9728a32ddb670e8289f7e2b` (pinned in `worker/wrangler.toml`; NEVER touch Wellforce company Cloudflare)
-  - Live Worker URL: `https://repotracker.repotracker-worker.workers.dev` (running **`1.16.0`**, Version ID `1e60689c-31aa-4304-87f4-debd040ca61e`, `/health` ok, unauthenticated `POST /mcp` returns `401`, `ALLOW_STATIC_TOKENS = "false"`)
+  - Live Worker URL: `https://repotracker.repotracker-worker.workers.dev` (running **`1.17.0`**, Version ID `fe6fa0f9-ac23-4410-9472-946d6bcf221f`, `/health` ok, unauthenticated `POST /mcp` returns `401`, `ALLOW_STATIC_TOKENS = "false"`)
   - Secrets: `GITHUB_APP_ID` (`6291599`), `GITHUB_APP_PRIVATE_KEY`, and legacy `MCP_TOKEN_HASH` (`MACHINE_TOKENS_JSON` permanently deleted).
-  - D1 database: `repotracker` (`ddc912d3-0a10-4814-babc-6c39c63e0032`), migrations `0001` through `0008` applied remotely (`0008_snooze_and_plans.sql` applied `3` commands in `0.93ms`).
+  - D1 database: `repotracker` (`ddc912d3-0a10-4814-babc-6c39c63e0032`), migrations `0001` through `0008` applied remotely (`0008_snooze_and_plans.sql` applied `3` commands in `0.93ms`; no migration needed for `v1.17.0`, next migration is `0009_...`).
   - GitHub App `repotracker-pr-sync` (`6291599`): active on `wellforce-brandon` (`194678025`) and `boardpandas` (`194678052`). Live `POST /v1/github/sync` synced `41` repos and `18` open PRs (including `boardpandas/supportforge-platform #556`, `boardpandas/tcg #79`, `boardpandas/caravail #19-#24`, `wellforce-brandon/cleaning-planner #1`, `wellforce-brandon/tmnt-sf #2`). Additional orgs surfaced in `github_sync_status` as `missing_installation`: `aumatahq`, `ghost-foundry`, `h3ikablad3`, `redsovereignone`, `support-forge`.
-- **Wellforce MCP Hub:** Connected to `custom:repotracker` (`https://repotracker.repotracker-worker.workers.dev/mcp`, legacy Bearer auth `MCP_TOKEN_HASH` still active until swapped to a D1-managed `mcp_tokens` token, **32 tools** live: 19 read-only including `list_plans` and `list_snoozes`, 13 write/admin including `snooze_attention` and `unsnooze_attention`).
-- **Connected CLIs & Remote Agents (Both Verified Online at `1.16.0`, Pure D1 Auth):**
-  - **Colt-Shine (Windows):** `C:\Github\RepoTracker\target\release\repotracker.exe` (`1.16.0`), `39` repos (`dirty=15`, snapshot `96bb0f9c-4eae-4adf-ba5f-53854d727514`, `token_source=keychain`, `auth=d1`, `tokens=1`, `agent=offline` until desktop app updates and enables remote actions).
-  - **Pendragon (Linux, `ssh pendragon`):** `~/.local/bin/repotracker` (`1.16.0`), `29` repos (`dirty=10`, snapshot `7271f781-9172-43a1-9e95-3c3a8e09c704`, `token_source=credentials` mode `600 brandon`, `auth=d1`, `tokens=1`), **`agent=ready`** (`repotracker-agent.service` active, `Linger=yes`, `allow_remote_actions=true`).
+- **Wellforce MCP Hub:** Connected to `custom:repotracker` (`https://repotracker.repotracker-worker.workers.dev/mcp`, legacy Bearer auth `MCP_TOKEN_HASH` still active until swapped to a D1-managed `mcp_tokens` token, **33 tools** live: 19 read-only including `list_plans` and `list_snoozes`, 14 write/admin including `snooze_attention`, `unsnooze_attention`, and `request_remote_t3_handoff`).
+- **Connected CLIs & Remote Agents (Both Verified Online at `1.17.0`, Pure D1 Auth, T3 Detected):**
+  - **Colt-Shine (Windows):** `C:\Github\RepoTracker\target\release\repotracker.exe` (`1.17.0`), `39` repos (`dirty=15`, snapshot `78a865db-8e18-4962-a137-822d14a3102b`, `token_source=keychain`, `auth=d1`, `agent=offline` until desktop app updates and enables remote actions), T3 detected (`source=t3_home`, `C:\Users\B_StL\.t3\bin\t3.cmd`, `t3 v0.1.17-nightly.20261218.6418`).
+  - **Pendragon (Linux, `ssh pendragon`):** `~/.local/bin/repotracker` (`1.17.0`), `29` repos (`dirty=10`, snapshot `3380c57d-352a-41b8-b4aa-66baf936691a`, `token_source=credentials` mode `600 brandon`, `auth=d1`), **`agent=ready`** (`repotracker-agent.service` active, `Linger=yes`, `allow_remote_actions=true`), T3 detected (`source=runtime_versions`, `/home/brandon/.t3/runtime/versions/0.1.17-nightly.20261218.6418/t3`, `t3 v0.1.17-nightly.20261218.6418`).
 
 ---
 
@@ -35,6 +35,20 @@
 ---
 
 ## 3. Recently Shipped Releases
+
+### `v1.17.0` One-Click T3 Code Handoff Launcher (Live)
+Plan: [t3code-handoff-launcher.md](file:///C:/Github/RepoTracker/tasks/t3code-handoff-launcher.md).
+
+- **Shipped Commit, Worker & Release:** Commit `62082ab` pushed to `main` (Release CI run `50410090856`, `completed` / `success`). Signed assets live at `https://github.com/wellforce-brandon/RepoTracker/releases/tag/v1.17.0` (`RepoTracker_1.17.0_x64-setup.exe` 6443350 bytes, `RepoTracker_1.17.0_x64-setup.exe.sig` 444 bytes, `latest.json` 1455 bytes). Deployed Worker `1.17.0` (Version ID `fe6fa0f9-ac23-4410-9472-946d6bcf221f`, `1579.23 KiB / gzip: 285.08 KiB`, `ALLOW_STATIC_TOKENS = "false"`, `/health` ok, unauthenticated `POST /mcp` returns `401`, no D1 migration needed beyond `0008_snooze_and_plans.sql`).
+- **Features Shipped:**
+  - **Shared Rust T3 Launcher (`crates/repotracker-core/src/t3_launcher.rs`):** Auto-discovers `t3` via `T3_BIN`, `~/.t3/bin/t3.cmd` or `t3`, `PATH`, or newest `~/.t3/runtime/versions/*/t3` by mtime; invokes `.cmd`/`.bat` via `cmd /C` with `CREATE_NO_WINDOW`; validates paired `provider`/`model` slugs; pipes prompt over stdin; auto-runs `t3 project add` once on missing project; optionally saves handoff into `<repo>/<handoff_dir>/`; focuses T3 locally via `t3 app`.
+  - **CLI & Remote Agent Execution:** Added `repotracker t3 status [--json]` (`t3_commands.rs`) and `launch_t3_handoff` job handler (`job_executor.rs`) that re-scans configured `scan_roots` without fetch, refuses unknown `repo_key`, generates a fresh live handoff on the target machine, and launches T3 with `focus_app: false`.
+  - **Worker & MCP Tool #33:** Added strict allowlisted `launch_t3_handoff` action validation (`jobs_types.ts`) and write-scope MCP tool `request_remote_t3_handoff` (`mcp_job_tools.ts`, enforcing `accept_jobs_from` and `McpScope`).
+  - **Desktop UI & Settings:** Added `AiLauncherSettings.tsx` under Settings (`t3_provider`, `t3_model`, `t3_auto_save_handoff`) and **`Run in T3 Code`** buttons next to **`AI handoff to resolve`** in `PullHandoffBar.tsx`, `PullReviewRow.tsx`, and `PullReviewView.tsx`, with live banner status and clickable **`Open in T3 Code`** / **`Open thread`** links in `RemotePullJobsBanner.tsx`.
+- **Live Verification Passed:**
+  - Colt-Shine CLI `1.17.0`: `t3 status --json` returned `available: true`, `source: "t3_home"`, `C:\Users\B_StL\.t3\bin\t3.cmd`, `t3 v0.1.17-nightly.20261218.6418`; pushed snapshot `78a865db-8e18-4962-a137-822d14a3102b` (`repos=39`, `dirty=15`, `auth=d1`).
+  - Pendragon CLI `1.17.0`: built offline in `24.76s`, `repotracker-agent.service` active (`agent=ready`), `t3 status --json` returned `available: true`, `source: "runtime_versions"`, `/home/brandon/.t3/runtime/versions/0.1.17-nightly.20261218.6418/t3`, `t3 v0.1.17-nightly.20261218.6418`; pushed snapshot `3380c57d-352a-41b8-b4aa-66baf936691a` (`repos=29`, `dirty=10`, `auth=d1`).
+- **Next Actions:** Update Colt-Shine Desktop App to signed `v1.17.0` via Settings > Updates and test clicking **`Run in T3 Code`** on both a local Colt-Shine repo and a Pendragon repo. File-limit headroom to watch: `crates/repotracker-cli/src/main.rs` (`495` lines), `worker/src/jobs_types.ts` (`486` lines), `crates/repotracker-core/src/t3_launcher.rs` (`475` lines), and `src/components/dashboard/PullReviewView.tsx` (`291` lines).
 
 ### `v1.16.0` Cleanup Workbench, Plans View, Attention Snooze & Opt-In Auto-Fetch (Live)
 Plan: [cleanup-plans-snooze.md](file:///C:/Github/RepoTracker/tasks/cleanup-plans-snooze.md).
