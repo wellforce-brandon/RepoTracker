@@ -164,4 +164,80 @@ describe("buildCompareGroups", () => {
 		const pinned = sortCompareGroupsWithPins(groups, new Set(["github.com/org/clean-b"]));
 		expect(pinned.map((g) => g.name)).toEqual(["clean-b", "diff-z", "clean-a"]);
 	});
+
+	it("merges remote_only githubUrl entries with cloned repos without bogus branch diffs", () => {
+		const groups = buildCompareGroups([
+			{
+				machineId: "colt-shine",
+				displayName: "Colt-Shine",
+				repos: [
+					makeRepo({
+						name: "caravail",
+						repoKey: undefined,
+						localPath: null,
+						githubUrl: "https://github.com/BoardPandas/caravail",
+						currentBranch: null,
+						lastCommitSha: null,
+						syncStatus: "remote_only",
+					}),
+				],
+			},
+			{
+				machineId: "pendragon",
+				displayName: "Pendragon",
+				repos: [
+					makeRepo({
+						name: "caravail",
+						repoKey: "github.com/boardpandas/caravail",
+						localPath: "/home/brandon/Repos/caravail",
+						githubUrl: "https://github.com/BoardPandas/caravail",
+						currentBranch: "design/app-icon",
+						hasUncommitted: true,
+						syncStatus: "synced",
+					}),
+				],
+			},
+		]);
+
+		expect(groups).toHaveLength(1);
+		const caravail = groups[0];
+		expect(caravail?.repoKey).toBe("github.com/boardpandas/caravail");
+		expect(caravail?.entries).toHaveLength(2);
+		expect(caravail?.missingMachines).toEqual(["Colt-Shine"]);
+		expect(caravail?.diffReasons).toContain("dirty");
+		expect(caravail?.diffReasons).toContain("missing");
+		expect(caravail?.diffReasons).not.toContain("branch");
+	});
+
+	it("treats purely uncloned remote_only repos as non-diffing with no missing machines", () => {
+		const groups = buildCompareGroups([
+			{
+				machineId: "colt-shine",
+				displayName: "Colt-Shine",
+				repos: [
+					makeRepo({
+						name: "uncloned",
+						repoKey: undefined,
+						localPath: null,
+						githubUrl: "https://github.com/BoardPandas/uncloned",
+						currentBranch: null,
+						lastCommitSha: null,
+						syncStatus: "remote_only",
+					}),
+				],
+			},
+			{
+				machineId: "pendragon",
+				displayName: "Pendragon",
+				repos: [],
+			},
+		]);
+
+		expect(groups).toHaveLength(1);
+		const uncloned = groups[0];
+		expect(uncloned?.repoKey).toBe("github.com/boardpandas/uncloned");
+		expect(uncloned?.differs).toBe(false);
+		expect(uncloned?.diffReasons).toEqual([]);
+		expect(uncloned?.missingMachines).toEqual([]);
+	});
 });

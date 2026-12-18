@@ -1,5 +1,5 @@
 import type { RepoRow } from "@/hooks/useRepos";
-import { getRepoPinKey, partitionPinned } from "@/lib/pinned-repos";
+import { getRepoPinKey, normalizeGithubUrlToKey, partitionPinned } from "@/lib/pinned-repos";
 import { workingTreeDirtyCount } from "@/types/snapshot";
 
 export interface MachineReposInput {
@@ -38,8 +38,13 @@ function repoDirtyCount(repo: RepoRow): number {
 }
 
 function effectiveCompareKey(machineId: string, repo: RepoRow): string {
-	if (repo.repoKey && repo.repoKey.trim().length > 0) {
-		return repo.repoKey;
+	const explicit = repo.repoKey?.trim().toLowerCase();
+	if (explicit) {
+		return explicit;
+	}
+	const fromUrl = normalizeGithubUrlToKey(repo.githubUrl ?? repo.cloneUrl);
+	if (fromUrl) {
+		return fromUrl;
 	}
 	return `local:${machineId}:${repo.localPath ?? repo.name}`;
 }
@@ -112,28 +117,33 @@ export function buildCompareGroups(machines: MachineReposInput[]): CompareGroup[
 
 	const groups: CompareGroup[] = [];
 	for (const [repoKey, group] of grouped.entries()) {
-		const presentIds = new Set(group.entries.map((e) => e.machineId));
-		const missingMachines = machines
-			.filter((m) => !presentIds.has(m.machineId))
-			.map((m) => m.displayName);
-
-		const branches = new Set(group.entries.map((e) => e.repo.currentBranch ?? ""));
-		const shas = new Set(
-			group.entries
-				.map((e) => e.repo.lastCommitSha ?? null)
-				.filter((s): s is string => s !== null && s.length > 0),
-		);
-		const hasUnpushed = group.entries.some((e) => e.repo.aheadCount > 0);
-		const hasDirty = group.entries.some((e) => e.dirtyCount > 0);
-		const hasStashes = group.entries.some((e) => e.stashCount > 0);
-
+		const clonedEntries = group.entries.filter((e) => !isGithubOnlyRepo(e.repo));
 		const diffReasons: CompareDiffReason[] = [];
-		if (branches.size > 1) diffReasons.push("branch");
-		if (shas.size > 1) diffReasons.push("commit");
-		if (hasUnpushed) diffReasons.push("unpushed");
-		if (hasDirty) diffReasons.push("dirty");
-		if (hasStashes) diffReasons.push("stashes");
-		if (machines.length > 1 && missingMachines.length > 0) diffReasons.push("missing");
+		let missingMachines: string[] = [];
+
+		if (clonedEntries.length > 0) {
+			const clonedIds = new Set(clonedEntries.map((e) => e.machineId));
+			missingMachines = machines
+				.filter((m) => !clonedIds.has(m.machineId))
+				.map((m) => m.displayName);
+
+			const branches = new Set(clonedEntries.map((e) => e.repo.currentBranch ?? ""));
+			const shas = new Set(
+				clonedEntries
+					.map((e) => e.repo.lastCommitSha ?? null)
+					.filter((s): s is string => s !== null && s.length > 0),
+			);
+			const hasUnpushed = clonedEntries.some((e) => e.repo.aheadCount > 0);
+			const hasDirty = clonedEntries.some((e) => e.dirtyCount > 0);
+			const hasStashes = clonedEntries.some((e) => e.stashCount > 0);
+
+			if (branches.size > 1) diffReasons.push("branch");
+			if (shas.size > 1) diffReasons.push("commit");
+			if (hasUnpushed) diffReasons.push("unpushed");
+			if (hasDirty) diffReasons.push("dirty");
+			if (hasStashes) diffReasons.push("stashes");
+			if (machines.length > 1 && missingMachines.length > 0) diffReasons.push("missing");
+		}
 
 		groups.push({
 			repoKey,

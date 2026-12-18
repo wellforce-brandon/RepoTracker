@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.14.1.0] - 2026-12-18
+
+### Fixed
+- **Duplicate `All` View Cards for `remote_only` Repos**: `effectiveCompareKey()` in `src/types/compare.ts` now normalizes `githubUrl` (falling back to `cloneUrl`) before `local:<machine>:<name>`, so uncloned GitHub-only rows merge into the same card as clones on other machines instead of showing duplicate cards with false `absent on <machine>` labels
+- **False Diffs for Uncloned Repos**: `buildCompareGroups()` now computes `missingMachines`, branch, SHA, unpushed, dirty, and stash diffs from cloned entries only, so purely uncloned `remote_only` rows stay out of `Differences` and a single-clone repo paired with a `remote_only` row no longer triggers a bogus `branch differs` tag
+
+### Added
+- **Clearer `GitHub only` Toggle & `Pinned (N)` Filter on `All` View**: Updated `CompareView` toggle text to show explicit state (`GitHub only: Hidden (N)` vs `GitHub only: Shown (N)`), added matching `Pinned (N)` filter button to `All`, and preferred a cloned entry when toggling a group pin
+
 ## [1.14.0.0] - 2026-12-18
 
 ### Added
