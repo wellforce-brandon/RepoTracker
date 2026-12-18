@@ -144,6 +144,56 @@ export function registerJobMcpTools(server: McpServer, env: Env, scope: McpScope
 					});
 				}),
 		);
+
+		server.registerTool(
+			"request_remote_t3_handoff",
+			{
+				title: "RepoTracker: Launch Remote T3 Code Handoff",
+				description:
+					"RepoTracker remote jobs: queue a T3 Code handoff thread launch on a paired machine for a specific repo_key. The target machine builds the fresh handoff locally inside its configured scan roots and opens a T3 thread.",
+				inputSchema: z.object({
+					machine_id: z.string().min(1),
+					repo_key: z.string().min(1),
+					title: optString(),
+					handoff_dir: optString(),
+					save_handoff_file: optBool(),
+					provider: optString(),
+					model: optString(),
+					ttl_minutes: optInt(),
+				}),
+				annotations: WRITE_ANNOTATIONS,
+			},
+			(args) =>
+				wrapDomain(() => {
+					const machineId = normStr(args.machine_id);
+					const repoKey = normStr(args.repo_key);
+					if (!machineId || !repoKey) {
+						throw new ToolRefusalError(
+							"invalid_arguments",
+							"machine_id and repo_key are required.",
+						);
+					}
+					const payload: Record<string, unknown> = { repo_key: repoKey };
+					const title = normStr(args.title);
+					if (title) payload.title = title;
+					const handoffDir = normStr(args.handoff_dir);
+					if (handoffDir) payload.handoff_dir = handoffDir;
+					const saveFile = normBool(args.save_handoff_file);
+					if (saveFile !== undefined) payload.save_handoff_file = saveFile;
+					const provider = normStr(args.provider);
+					if (provider) payload.provider = provider;
+					const model = normStr(args.model);
+					if (model) payload.model = model;
+					return createRemoteJob(env, {
+						machineId,
+						action: "launch_t3_handoff",
+						payload,
+						requestedBy: "mcp",
+						caller: { kind: "mcp", scope: "write", tokenId: null },
+						ttlMinutes: normOptionalInt(args.ttl_minutes) ?? null,
+					});
+				}),
+		);
 	}
 
 	server.registerTool(

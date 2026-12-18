@@ -1,5 +1,6 @@
 import { IconChevronRight, IconServer } from "@tabler/icons-react";
 import type { RepoRow } from "@/hooks/useRepos";
+import type { QueueRemoteT3HandoffArgs } from "@/hooks/useT3HandoffLaunch";
 import { cn } from "@/lib/cn";
 import type { PullReviewItem } from "@/types/pull-review";
 import { getVerdictMeta, type VerdictTone } from "@/types/pull-safety";
@@ -13,6 +14,7 @@ interface PullReviewRowProps {
 	disabled: boolean;
 	onToggleSelect: (key: string) => void;
 	onInspect: (repo: RepoRow, machineId: string) => void;
+	onQueueRemoteT3Handoff?: (args: QueueRemoteT3HandoffArgs) => Promise<unknown>;
 }
 
 export function pullReviewSelectionKey(item: PullReviewItem): string {
@@ -34,6 +36,7 @@ export function PullReviewRow({
 	disabled,
 	onToggleSelect,
 	onInspect,
+	onQueueRemoteT3Handoff,
 }: PullReviewRowProps) {
 	const meta = getVerdictMeta(item.verdict);
 	const report = item.repo.pullSafety;
@@ -125,6 +128,7 @@ export function PullReviewRow({
 					machineId={item.machineId}
 					machineName={item.machineName}
 					machineOs={item.machineOs}
+					onQueueRemoteT3Handoff={onQueueRemoteT3Handoff}
 				/>
 			)}
 		</div>

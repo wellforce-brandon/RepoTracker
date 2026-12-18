@@ -68,6 +68,8 @@ pub fn run() {
             commands::pull_safety::safe_stash_and_fast_forward_repo_cmd,
             commands::pull_safety::batch_safe_fast_forward_repos_cmd,
             commands::pull_safety::save_repo_handoff_file_cmd,
+            commands::t3_launcher::detect_t3_launcher_cmd,
+            commands::t3_launcher::launch_t3_handoff_cmd,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

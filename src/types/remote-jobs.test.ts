@@ -5,6 +5,7 @@ import {
 	isRemoteJob,
 	isRemoteJobsListResponse,
 	parsePullSafeResult,
+	parseT3HandoffResult,
 	type RemoteJob,
 } from "./remote-jobs";
 
@@ -57,5 +58,25 @@ describe("remote-jobs type guards", () => {
 		});
 		expect(parsed?.summary?.pulled_count).toBe(1);
 		expect(parsePullSafeResult({ action: "rescan" })).toBeNull();
+	});
+
+	it("validates launch_t3_handoff jobs and parses T3 handoff results", () => {
+		const t3Job: RemoteJob = {
+			...baseJob,
+			action: "launch_t3_handoff",
+			payload: { repo_key: "github.com/boardpandas/tcg", save_handoff_file: true },
+			status: "succeeded",
+		};
+		expect(isRemoteJob(t3Job)).toBe(true);
+		const parsed = parseT3HandoffResult({
+			action: "launch_t3_handoff",
+			repo_key: "github.com/boardpandas/tcg",
+			repo_name: "tcg",
+			thread_id: "thr-1",
+			link: "https://app.t3.codes/threads/env/thr-1",
+		});
+		expect(parsed?.thread_id).toBe("thr-1");
+		expect(parsed?.link).toBe("https://app.t3.codes/threads/env/thr-1");
+		expect(parseT3HandoffResult({ action: "rescan" })).toBeNull();
 	});
 });

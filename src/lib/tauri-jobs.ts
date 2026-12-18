@@ -16,6 +16,12 @@ export async function workerCreateRemoteJob(args: {
 	action: RemoteJobAction;
 	repoKeys?: string[];
 	fetch?: boolean;
+	repoKey?: string;
+	title?: string;
+	handoffDir?: string;
+	saveHandoffFile?: boolean;
+	provider?: string;
+	model?: string;
 	ttlMinutes?: number;
 }): Promise<CreateRemoteJobResponse> {
 	const raw: unknown = await invoke("worker_create_remote_job", {
@@ -23,6 +29,12 @@ export async function workerCreateRemoteJob(args: {
 		action: args.action,
 		repoKeys: args.repoKeys ?? null,
 		fetch: args.fetch ?? null,
+		repoKey: args.repoKey ?? null,
+		title: args.title ?? null,
+		handoffDir: args.handoffDir ?? null,
+		saveHandoffFile: args.saveHandoffFile ?? null,
+		provider: args.provider ?? null,
+		model: args.model ?? null,
 		ttlMinutes: args.ttlMinutes ?? null,
 	});
 	if (!isCreateRemoteJobResponse(raw)) {

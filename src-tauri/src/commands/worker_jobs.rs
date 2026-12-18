@@ -25,18 +25,31 @@ struct AgentJobEvent {
     status: Option<String>,
 }
 
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn worker_create_remote_job(
     machine_id: String,
     action: String,
     repo_keys: Option<Vec<String>>,
     fetch: Option<bool>,
+    repo_key: Option<String>,
+    title: Option<String>,
+    handoff_dir: Option<String>,
+    save_handoff_file: Option<bool>,
+    provider: Option<String>,
+    model: Option<String>,
     ttl_minutes: Option<u32>,
 ) -> Result<CreateRemoteJobResponse, String> {
     let (url, token) = require_worker_creds()?;
     let payload = RemoteJobPayload {
         repo_keys: repo_keys.filter(|v| !v.is_empty()),
         fetch,
+        repo_key: repo_key.filter(|s| !s.trim().is_empty()),
+        title: title.filter(|s| !s.trim().is_empty()),
+        handoff_dir: handoff_dir.filter(|s| !s.trim().is_empty()),
+        save_handoff_file,
+        provider: provider.filter(|s| !s.trim().is_empty()),
+        model: model.filter(|s| !s.trim().is_empty()),
     };
     let req = CreateRemoteJobRequest {
         action,

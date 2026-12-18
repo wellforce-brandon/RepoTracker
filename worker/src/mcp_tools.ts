@@ -39,7 +39,7 @@ import type { Env } from "./types";
 export function createRepoTrackerMcpServer(env: Env, scope: McpScope = "write"): McpServer {
 	const server = new McpServer({
 		name: "repotracker",
-		version: "1.16.0",
+		version: "1.17.0",
 	});
 
 	server.registerTool(

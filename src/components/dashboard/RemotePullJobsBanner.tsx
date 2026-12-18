@@ -1,5 +1,11 @@
-import { IconCheck, IconLoader2, IconX } from "@tabler/icons-react";
-import { parsePullSafeResult, parseRescanResult, type RemoteJob } from "@/types/remote-jobs";
+import { IconCheck, IconExternalLink, IconLoader2, IconX } from "@tabler/icons-react";
+import { openT3Link } from "@/lib/tauri-t3";
+import {
+	parsePullSafeResult,
+	parseRescanResult,
+	parseT3HandoffResult,
+	type RemoteJob,
+} from "@/types/remote-jobs";
 
 interface RemotePullJobsBannerProps {
 	activeJobs: RemoteJob[];
@@ -25,6 +31,11 @@ function summarizeJobResult(job: RemoteJob): string {
 		return job.error_message
 			? `${latePrefix}${partialPrefix}${job.error_message}`
 			: `${latePrefix}${partialPrefix}Safe fast-forward job completed.`;
+	}
+	if (job.action === "launch_t3_handoff") {
+		const parsed = parseT3HandoffResult(job.result);
+		const label = parsed?.repo_name ?? job.payload.repo_key ?? "repository";
+		return `${latePrefix}Opened T3 Code thread for ${label}.`;
 	}
 	const rescan = parseRescanResult(job.result);
 	if (rescan && typeof rescan.repo_count === "number") {
@@ -54,7 +65,9 @@ export function RemotePullJobsBanner({
 						? repoCount
 							? `Safe fast-forward (${repoCount} repo${repoCount === 1 ? "" : "s"})`
 							: "Safe fast-forward (all clean)"
-						: "Remote rescan";
+						: job.action === "launch_t3_handoff"
+							? `T3 Code handoff (${job.payload.repo_key ?? "repo"})`
+							: "Remote rescan";
 				const statusText =
 					job.status === "running"
 						? `Running on ${job.machine_id}...`
@@ -93,6 +106,8 @@ export function RemotePullJobsBanner({
 
 			{recentDoneJobs.map((job) => {
 				const pullParsed = job.action === "pull_safe" ? parsePullSafeResult(job.result) : null;
+				const t3Parsed =
+					job.action === "launch_t3_handoff" ? parseT3HandoffResult(job.result) : null;
 				const ok = job.status === "succeeded";
 				const isWarn = job.status === "partial" || job.status === "completed_late";
 				return (
@@ -134,6 +149,16 @@ export function RemotePullJobsBanner({
 									</li>
 								))}
 							</ul>
+						)}
+						{t3Parsed?.link && (
+							<button
+								type="button"
+								onClick={() => void openT3Link(t3Parsed.link ?? "")}
+								className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
+							>
+								<IconExternalLink size={12} />
+								Open in T3 Code
+							</button>
 						)}
 					</div>
 				);

@@ -66,7 +66,11 @@ export async function createRemoteJob(
 	const machineId = validateMachineId(opts.machineId);
 	const rawAction = opts.action.trim();
 	if (!VALID_ACTIONS.has(rawAction as RemoteJobAction)) {
-		throw new DomainError(400, "invalid_arguments", "action must be 'pull_safe' or 'rescan'.");
+		throw new DomainError(
+			400,
+			"invalid_arguments",
+			"action must be 'pull_safe', 'rescan', or 'launch_t3_handoff'.",
+		);
 	}
 	const action = rawAction as RemoteJobAction;
 	const payload = normalizePayload(action, opts.payload);

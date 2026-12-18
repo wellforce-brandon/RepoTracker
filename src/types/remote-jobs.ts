@@ -1,4 +1,4 @@
-export type RemoteJobAction = "pull_safe" | "rescan";
+export type RemoteJobAction = "pull_safe" | "rescan" | "launch_t3_handoff";
 
 export type RemoteJobStatus =
 	| "pending"
@@ -13,6 +13,12 @@ export type RemoteJobStatus =
 export interface RemoteJobPayload {
 	repo_keys?: string[];
 	fetch?: boolean;
+	repo_key?: string;
+	title?: string;
+	handoff_dir?: string;
+	save_handoff_file?: boolean;
+	provider?: string;
+	model?: string;
 }
 
 export interface RemoteJob {
@@ -81,7 +87,18 @@ export interface RemoteRescanResult {
 	pushed?: boolean;
 }
 
-const VALID_ACTIONS = new Set<string>(["pull_safe", "rescan"]);
+export interface RemoteT3HandoffResult {
+	action: "launch_t3_handoff";
+	repo_key?: string;
+	repo_name?: string;
+	thread_id?: string;
+	project_id?: string | null;
+	link?: string | null;
+	title?: string | null;
+	saved_relative_path?: string | null;
+}
+
+const VALID_ACTIONS = new Set<string>(["pull_safe", "rescan", "launch_t3_handoff"]);
 const VALID_STATUSES = new Set<string>([
 	"pending",
 	"running",
@@ -170,4 +187,9 @@ export function parsePullSafeResult(result: unknown): RemotePullSafeResult | nul
 export function parseRescanResult(result: unknown): RemoteRescanResult | null {
 	if (!isRecord(result) || result.action !== "rescan") return null;
 	return result as unknown as RemoteRescanResult;
+}
+
+export function parseT3HandoffResult(result: unknown): RemoteT3HandoffResult | null {
+	if (!isRecord(result) || result.action !== "launch_t3_handoff") return null;
+	return result as unknown as RemoteT3HandoffResult;
 }

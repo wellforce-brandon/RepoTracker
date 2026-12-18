@@ -4,6 +4,7 @@ mod cleanup_commands;
 mod commands;
 mod pins_commands;
 mod pull_commands;
+mod t3_commands;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -48,6 +49,8 @@ enum Commands {
     Plans(PlansArgs),
     /// Inspect stashes or safely clean up merged worktrees, branches, and stashes (dry-run by default)
     Cleanup(CleanupArgs),
+    /// Inspect local T3 Code CLI integration status
+    T3(t3_commands::T3Args),
     /// Print the snapshot JSON Schema to stdout
     Schema,
 }
@@ -476,6 +479,7 @@ async fn main() -> ExitCode {
         Commands::Handoff(args) => pull_commands::run_handoff_cmd(args).await,
         Commands::Plans(args) => cleanup_commands::run_plans_cmd(args).await,
         Commands::Cleanup(args) => cleanup_commands::run_cleanup_cmd(args).await,
+        Commands::T3(args) => t3_commands::run_t3_cmd(args).await,
         Commands::Schema => match serde_json::to_string_pretty(&snapshot_json_schema()) {
             Ok(json) => {
                 println!("{json}");

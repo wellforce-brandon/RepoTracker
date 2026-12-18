@@ -1,8 +1,9 @@
 import type { AuthenticatedCaller } from "./auth";
 import { toInt, toNullableInt } from "./db";
 import { DomainError, validateMachineId } from "./enrollment";
+import { sanitizeHandoffDir } from "./handoff";
 
-export type RemoteJobAction = "pull_safe" | "rescan";
+export type RemoteJobAction = "pull_safe" | "rescan" | "launch_t3_handoff";
 export type RemoteJobStatus =
 	| "pending"
 	| "running"
@@ -18,6 +19,12 @@ export type AcceptJobsFrom = "any" | "mcp_only" | string[];
 export interface RemoteJobPayload {
 	repo_keys?: string[];
 	fetch?: boolean;
+	repo_key?: string;
+	title?: string;
+	handoff_dir?: string;
+	save_handoff_file?: boolean;
+	provider?: string;
+	model?: string;
 }
 
 export interface RemoteJobRecord {
@@ -65,10 +72,13 @@ export const JOB_RETENTION_DAYS = 14;
 export const MAX_ERROR_MESSAGE_CHARS = 1000;
 
 const MAX_REPO_KEYS = 100;
+const MAX_TITLE_CHARS = 160;
+const MAX_SLUG_CHARS = 100;
+const SLUG_RE = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}$/;
 const MAX_RESULT_JSON_BYTES = 65536;
 const UTF8_ENCODER = new TextEncoder();
 
-export const VALID_ACTIONS = new Set<RemoteJobAction>(["pull_safe", "rescan"]);
+export const VALID_ACTIONS = new Set<RemoteJobAction>(["pull_safe", "rescan", "launch_t3_handoff"]);
 export const VALID_STATUSES = new Set<RemoteJobStatus>([
 	"pending",
 	"running",
@@ -256,7 +266,130 @@ export function validateJobId(raw: string): string {
 	return id;
 }
 
+function hasControlChars(raw: string): boolean {
+	for (let i = 0; i < raw.length; i += 1) {
+		const code = raw.charCodeAt(i);
+		if (code < 0x20 || code === 0x7f) return true;
+	}
+	return false;
+}
+
+function normalizeOptionalSlug(field: string, raw: unknown): string | undefined {
+	if (raw === undefined || raw === null) return undefined;
+	if (typeof raw !== "string") {
+		throw new DomainError(400, "invalid_arguments", `payload.${field} must be a string.`);
+	}
+	const trimmed = raw.trim();
+	if (!trimmed) return undefined;
+	if (trimmed.length > MAX_SLUG_CHARS || !SLUG_RE.test(trimmed)) {
+		throw new DomainError(
+			400,
+			"invalid_arguments",
+			`payload.${field} must match [A-Za-z0-9._:/-] (max ${MAX_SLUG_CHARS} chars).`,
+		);
+	}
+	return trimmed;
+}
+
+function normalizeLaunchT3Payload(obj: Record<string, unknown>): RemoteJobPayload {
+	const allowedKeys = new Set([
+		"repo_key",
+		"title",
+		"handoff_dir",
+		"save_handoff_file",
+		"provider",
+		"model",
+	]);
+	for (const key of Object.keys(obj)) {
+		if (!allowedKeys.has(key)) {
+			throw new DomainError(
+				400,
+				"invalid_arguments",
+				`Unsupported payload field '${key}' for action 'launch_t3_handoff'.`,
+			);
+		}
+	}
+	if (typeof obj.repo_key !== "string") {
+		throw new DomainError(400, "invalid_arguments", "payload.repo_key is required.");
+	}
+	const repoKey = obj.repo_key.trim().toLowerCase();
+	if (!repoKey || repoKey.length > 300 || hasControlChars(repoKey)) {
+		throw new DomainError(
+			400,
+			"invalid_arguments",
+			"payload.repo_key must be a non-empty string (max 300 chars).",
+		);
+	}
+	const out: RemoteJobPayload = { repo_key: repoKey };
+	if (obj.title !== undefined && obj.title !== null) {
+		if (typeof obj.title !== "string" || hasControlChars(obj.title)) {
+			throw new DomainError(
+				400,
+				"invalid_arguments",
+				"payload.title must be a string without control characters.",
+			);
+		}
+		const cleanTitle = obj.title.trim();
+		if (cleanTitle.length > MAX_TITLE_CHARS) {
+			throw new DomainError(
+				400,
+				"invalid_arguments",
+				`payload.title exceeds max of ${MAX_TITLE_CHARS} chars.`,
+			);
+		}
+		if (cleanTitle) out.title = cleanTitle;
+	}
+	if (obj.handoff_dir !== undefined && obj.handoff_dir !== null) {
+		if (typeof obj.handoff_dir !== "string") {
+			throw new DomainError(400, "invalid_arguments", "payload.handoff_dir must be a string.");
+		}
+		const sanitized = sanitizeHandoffDir(obj.handoff_dir);
+		if (!sanitized) {
+			throw new DomainError(
+				400,
+				"invalid_arguments",
+				"payload.handoff_dir must be a safe relative folder.",
+			);
+		}
+		out.handoff_dir = sanitized;
+	}
+	if (obj.save_handoff_file !== undefined && obj.save_handoff_file !== null) {
+		if (typeof obj.save_handoff_file !== "boolean") {
+			throw new DomainError(
+				400,
+				"invalid_arguments",
+				"payload.save_handoff_file must be a boolean.",
+			);
+		}
+		out.save_handoff_file = obj.save_handoff_file;
+	}
+	const provider = normalizeOptionalSlug("provider", obj.provider);
+	const model = normalizeOptionalSlug("model", obj.model);
+	if ((provider && !model) || (!provider && model)) {
+		throw new DomainError(
+			400,
+			"invalid_arguments",
+			"payload.provider and payload.model must both be set or both omitted.",
+		);
+	}
+	if (provider && model) {
+		out.provider = provider;
+		out.model = model;
+	}
+	return out;
+}
+
 export function normalizePayload(action: RemoteJobAction, raw: unknown): RemoteJobPayload {
+	if (action === "launch_t3_handoff") {
+		if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+			throw new DomainError(
+				400,
+				"invalid_arguments",
+				"payload with repo_key is required for launch_t3_handoff.",
+			);
+		}
+		return normalizeLaunchT3Payload(raw as Record<string, unknown>);
+	}
 	if (raw === undefined || raw === null) {
 		return {};
 	}

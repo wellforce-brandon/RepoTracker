@@ -277,6 +277,7 @@ export function PullReviewView({
 											disabled={batchRunning}
 											onToggleSelect={toggleKey}
 											onInspect={onSelectRepo}
+											onQueueRemoteT3Handoff={remoteJobs.queueT3Handoff}
 										/>
 									);
 								})}

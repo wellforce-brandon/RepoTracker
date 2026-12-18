@@ -237,7 +237,7 @@ describe("MCP remote endpoint", () => {
 		expect(initRes.status).toBe(200);
 		expect(initRes.headers.get("content-type")).toContain("application/json");
 		const initBody = (await initRes.json()) as { result: { serverInfo: { version: string } } };
-		expect(initBody.result.serverInfo.version).toBe("1.16.0");
+		expect(initBody.result.serverInfo.version).toBe("1.17.0");
 
 		const listRes = await mcpPost(
 			app,
@@ -318,6 +318,7 @@ describe("MCP remote endpoint", () => {
 			"remove_machine",
 			"request_remote_pull_safe",
 			"request_remote_rescan",
+			"request_remote_t3_handoff",
 			"review_pull_safety",
 			"revoke_machine_tokens",
 			"revoke_pairing_code",
@@ -1042,6 +1043,7 @@ describe("MCP remote endpoint", () => {
 		expect(listBody.result.tools.some((t) => t.name === "list_changes")).toBe(true);
 		expect(listBody.result.tools.some((t) => t.name === "pin_repo")).toBe(false);
 		expect(listBody.result.tools.some((t) => t.name === "request_remote_pull_safe")).toBe(false);
+		expect(listBody.result.tools.some((t) => t.name === "request_remote_t3_handoff")).toBe(false);
 
 		const changesRes = await app.fetch(
 			new Request("https://repotracker.example.workers.dev/mcp", {

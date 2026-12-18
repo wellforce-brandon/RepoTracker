@@ -5,11 +5,14 @@ use std::time::Duration;
 use serde_json::json;
 
 use crate::config::{default_outbox_dir, AppScannerConfig};
+use crate::handoff::{build_repo_handoff_markdown, utc_today_ymd, HandoffContext};
+use crate::handoff_fs::{sanitize_handoff_dir, DEFAULT_HANDOFF_DIR};
 use crate::outbox::write_snapshot;
 use crate::probe::ProbeOptions;
 use crate::pull_actions::{batch_safe_fast_forward_repos, BatchPullItemResult};
 use crate::scanner::{run_scan, ScanRequest};
 use crate::schema::{PullSafetyVerdict, Snapshot};
+use crate::t3_launcher::{launch_t3_handoff, T3LaunchRequest};
 use crate::worker_client::{flush_outbox, push_snapshot, DEFAULT_BATCH_SIZE};
 use crate::worker_jobs::{heartbeat_remote_job, CompleteJobRequest, RemoteJob};
 
@@ -135,6 +138,7 @@ pub async fn execute_claimed_job_with_outbox(
     match job.action.as_str() {
         "rescan" => run_rescan_job(cfg, server_url, token, job, outbox_override).await,
         "pull_safe" => run_pull_safe_job(cfg, server_url, token, job, outbox_override).await,
+        "launch_t3_handoff" => run_launch_t3_handoff_job(cfg, job).await,
         other => failed(format!("Unsupported remote job action '{other}'.")),
     }
 }
@@ -266,5 +270,83 @@ async fn run_pull_safe_job(
         status: status.to_string(),
         result: Some(payload),
         error_message,
+    }
+}
+
+async fn run_launch_t3_handoff_job(cfg: &AppScannerConfig, job: &RemoteJob) -> CompleteJobRequest {
+    let Some(raw_key) = job
+        .payload
+        .repo_key
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    else {
+        return failed("launch_t3_handoff requires payload.repo_key.");
+    };
+    let wanted_key = raw_key.to_ascii_lowercase();
+
+    let requested_dir = job
+        .payload
+        .handoff_dir
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or(&cfg.handoff_dir);
+    let effective_dir = match sanitize_handoff_dir(requested_dir) {
+        Ok(dir) => dir,
+        Err(_) => DEFAULT_HANDOFF_DIR.to_string(),
+    };
+
+    let snapshot = run_scan(build_scan_request(cfg, false)).await;
+    let Some(repo) = snapshot
+        .repos
+        .iter()
+        .find(|r| r.repo_key.eq_ignore_ascii_case(&wanted_key))
+    else {
+        return failed(format!(
+            "Repository '{wanted_key}' was not found in configured scan roots."
+        ));
+    };
+
+    let date_ymd = utc_today_ymd();
+    let prompt = build_repo_handoff_markdown(
+        &HandoffContext {
+            machine_id: &cfg.machine_id,
+            machine_name: &cfg.display_name,
+            machine_os: std::env::consts::OS,
+            is_remote: false,
+            handoff_dir: &effective_dir,
+            date_ymd: &date_ymd,
+        },
+        repo,
+    );
+
+    let launch_req = T3LaunchRequest {
+        repo_path: PathBuf::from(&repo.path),
+        repo_name: repo.name.clone(),
+        title: job.payload.title.clone(),
+        prompt,
+        save_handoff_file: job.payload.save_handoff_file.unwrap_or(false),
+        handoff_dir: Some(effective_dir),
+        provider: job.payload.provider.clone(),
+        model: job.payload.model.clone(),
+        focus_app: false,
+    };
+
+    match launch_t3_handoff(&launch_req).await {
+        Ok(res) => CompleteJobRequest {
+            status: "succeeded".to_string(),
+            result: Some(json!({
+                "action": "launch_t3_handoff",
+                "repo_key": repo.repo_key,
+                "repo_name": repo.name,
+                "thread_id": res.thread_id,
+                "project_id": res.project_id,
+                "link": res.link,
+                "title": res.title,
+                "saved_relative_path": res.saved_relative_path,
+            })),
+            error_message: None,
+        },
+        Err(err) => failed(err),
     }
 }

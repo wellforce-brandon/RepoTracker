@@ -387,4 +387,77 @@ describe("remote jobs API and domain", () => {
 		const pruneRes = await pruneOldRemoteJobs(db, now + 15 * 86400);
 		expect(pruneRes.deletedJobs).toBe(4);
 	});
+
+	it("validates launch_t3_handoff payload strictly", async () => {
+		const app = createApp();
+		const { db, env, now } = await seedJobsEnv();
+		db.sqlite
+			.prepare(
+				"UPDATE machines SET agent_last_seen_at = ?, allow_remote_actions = 1 WHERE machine_id = 'pendragon'",
+			)
+			.run(now);
+
+		const missingKey = await app.fetch(
+			req("/v1/machines/pendragon/jobs", {
+				method: "POST",
+				token: COLT_TOKEN,
+				body: { action: "launch_t3_handoff", payload: {} },
+			}),
+			env,
+		);
+		expect(missingKey.status).toBe(400);
+
+		const unpairedProvider = await app.fetch(
+			req("/v1/machines/pendragon/jobs", {
+				method: "POST",
+				token: COLT_TOKEN,
+				body: {
+					action: "launch_t3_handoff",
+					payload: { repo_key: "github.com/boardpandas/tcg", provider: "antigravity" },
+				},
+			}),
+			env,
+		);
+		expect(unpairedProvider.status).toBe(400);
+
+		const badDir = await app.fetch(
+			req("/v1/machines/pendragon/jobs", {
+				method: "POST",
+				token: COLT_TOKEN,
+				body: {
+					action: "launch_t3_handoff",
+					payload: { repo_key: "github.com/boardpandas/tcg", handoff_dir: "../escape" },
+				},
+			}),
+			env,
+		);
+		expect(badDir.status).toBe(400);
+
+		const validRes = await app.fetch(
+			req("/v1/machines/pendragon/jobs", {
+				method: "POST",
+				token: COLT_TOKEN,
+				body: {
+					action: "launch_t3_handoff",
+					payload: {
+						repo_key: "GitHub.com/BoardPandas/tcg",
+						title: "Resolve tcg blockers",
+						handoff_dir: "tasks/handoffs",
+						save_handoff_file: true,
+						provider: "antigravity",
+						model: "gemini-pro:high",
+					},
+				},
+			}),
+			env,
+		);
+		expect(validRes.status).toBe(201);
+		const created = (await validRes.json()) as {
+			job: { action: string; payload: Record<string, unknown> };
+		};
+		expect(created.job.action).toBe("launch_t3_handoff");
+		expect(created.job.payload.repo_key).toBe("github.com/boardpandas/tcg");
+		expect(created.job.payload.save_handoff_file).toBe(true);
+		expect(created.job.payload.provider).toBe("antigravity");
+	});
 });

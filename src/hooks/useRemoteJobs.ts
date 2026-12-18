@@ -133,6 +133,45 @@ export function useRemoteJobs({ enabled, machineId, onJobCompleted }: UseRemoteJ
 		}
 	}, []);
 
+	const queueT3Handoff = useCallback(
+		async (args: {
+			targetMachineId: string;
+			repoKey: string;
+			title?: string;
+			handoffDir?: string;
+			saveHandoffFile?: boolean;
+			provider?: string;
+			model?: string;
+		}) => {
+			setQueueing(true);
+			setError(null);
+			setWarning(null);
+			try {
+				const res = await workerCreateRemoteJob({
+					machineId: args.targetMachineId,
+					action: "launch_t3_handoff",
+					repoKey: args.repoKey,
+					title: args.title,
+					handoffDir: args.handoffDir,
+					saveHandoffFile: args.saveHandoffFile,
+					provider: args.provider,
+					model: args.model,
+				});
+				if (res.warning) setWarning(res.warning);
+				prevActiveIdsRef.current.add(res.job.job_id);
+				setJobs((prev) => [res.job, ...prev.filter((j) => j.job_id !== res.job.job_id)]);
+				return res.job;
+			} catch (err) {
+				const msg = err instanceof Error ? err.message : String(err);
+				setError(msg);
+				throw err;
+			} finally {
+				setQueueing(false);
+			}
+		},
+		[],
+	);
+
 	const cancelJob = useCallback(
 		async (jobId: string) => {
 			setError(null);
@@ -158,7 +197,12 @@ export function useRemoteJobs({ enabled, machineId, onJobCompleted }: UseRemoteJ
 		if (queueing) return "Queueing remote job...";
 		const first = activeJobs[0];
 		if (!first) return null;
-		const verb = first.action === "pull_safe" ? "safe pull" : "rescan";
+		const verb =
+			first.action === "pull_safe"
+				? "safe pull"
+				: first.action === "launch_t3_handoff"
+					? "T3 handoff"
+					: "rescan";
 		const state = first.status === "running" ? "Running" : "Waiting for agent";
 		return `${state}: ${verb} on ${first.machine_id}${activeJobs.length > 1 ? ` (+${activeJobs.length - 1})` : ""}...`;
 	}, [queueing, activeJobs]);
@@ -171,6 +215,7 @@ export function useRemoteJobs({ enabled, machineId, onJobCompleted }: UseRemoteJ
 		warning,
 		queuePullSafe,
 		queueRescan,
+		queueT3Handoff,
 		cancelJob,
 		dismissJob,
 		refreshJobs,

@@ -14,7 +14,10 @@ export type ConfigKey =
 	| "scan_interval_minutes"
 	| "skip_sync_hours"
 	| "handoff_dir"
-	| "pinned_repos";
+	| "pinned_repos"
+	| "t3_provider"
+	| "t3_model"
+	| "t3_auto_save_handoff";
 
 const DEFAULTS: Partial<Record<ConfigKey, string>> = {
 	theme: "dark",
@@ -26,6 +29,9 @@ const DEFAULTS: Partial<Record<ConfigKey, string>> = {
 	skip_sync_hours: "3",
 	handoff_dir: "tasks/handoffs",
 	pinned_repos: "[]",
+	t3_provider: "",
+	t3_model: "",
+	t3_auto_save_handoff: "false",
 };
 
 export async function getConfig(key: ConfigKey): Promise<string | null> {

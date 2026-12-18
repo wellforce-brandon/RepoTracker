@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.17.0.0] - 2026-12-18
+
+### Added
+- **One-Click T3 Code Handoff Launcher (Colt-Shine + Pendragon)**: Added `crates/repotracker-core/src/t3_launcher.rs` (auto-detecting `T3_BIN`, `~/.t3/bin`, `PATH`, and newest `~/.t3/runtime/versions/*/t3` so Pendragon works without `PATH` changes), CLI `repotracker t3 status [--json]`, Tauri IPC commands `detect_t3_launcher_cmd` and `launch_t3_handoff_cmd`, and **Settings -> AI Launcher** (`AiLauncherSettings.tsx`) for detected `t3` status, auto-save toggle, and optional paired Provider/Model override
+- **Remote `launch_t3_handoff` Job Action & MCP Tool (33 Tools Total)**: Extended `remote_jobs` allowlist with `launch_t3_handoff` (strict payload validation for `repo_key`, `title`, `handoff_dir`, `save_handoff_file`, `provider`, `model`, zero D1 migration needed); target machine builds the fresh handoff locally inside configured `scan_roots` and returns the thread link. Registered write-scope MCP tool `request_remote_t3_handoff`
+- **`Run in T3 Code` UI Buttons & Thread Links**: Added **`Run in T3 Code`** next to **`AI handoff to resolve`** in Pull Review rows (`PullReviewRow.tsx`) and Repo Detail Drawer (`PullHandoffBar.tsx`), plus live progress and clickable **`Open in T3 Code`** links in `RemotePullJobsBanner.tsx`
+
+### Changed
+- Bumped workspace crates, Tauri app (`1.17.0` / `1.17.0.0`), Worker metadata (`1.17.0`), and MCP server version (`1.17.0`, 33 tools total: 19 read-only, 14 write/admin)
+
 ## [1.16.0.0] - 2026-12-18
 
 ### Added

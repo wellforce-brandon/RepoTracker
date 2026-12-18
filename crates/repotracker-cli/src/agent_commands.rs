@@ -235,6 +235,7 @@ pub async fn run_jobs_cmd(args: JobsArgs) -> u8 {
                     None
                 },
                 fetch: if fetch { Some(true) } else { None },
+                ..Default::default()
             };
             let req = CreateRemoteJobRequest {
                 action: norm_action,
