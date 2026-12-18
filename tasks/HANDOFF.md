@@ -1,29 +1,29 @@
 # RepoTracker AI Handoff Checkpoint
 
-**Updated:** 2026-12-18 (v1.11.0 Checkpoint 1: Milestone 1 Complete & Verified Locally)
+**Updated:** 2026-12-18 (v1.11.0 Shipped & Verified)
 **Repo:** `C:\Github\RepoTracker` (`wellforce-brandon/RepoTracker`)
-**Branch:** `main` (`21eec77`, uncommitted working tree holds `v1.11.0` Milestone 1 Batch Pull Safety Review View, `repotracker pull-safe` CLI, `PullSafetyPanel` header polish, and `1.11.0` / `1.11.0.0` version bump)
+**Branch:** `main` (`8520208`, clean working tree once this handoff commit lands)
 
 ---
 
-## 1. Current Deployed Baseline (Live Production at `v1.10.0`)
+## 1. Current Deployed Baseline (Live Production at `v1.11.0`)
 
-- **Desktop App Release:** Signed NSIS release **`v1.10.0`** published at `https://github.com/wellforce-brandon/RepoTracker/releases/tag/v1.10.0` (CI run `50359353998`, verified live by Brandon on Colt-Shine).
+- **Desktop App Release:** Signed NSIS release **`v1.11.0`** published at `https://github.com/wellforce-brandon/RepoTracker/releases/tag/v1.11.0` (CI run `50377979467`, assets `RepoTracker_1.11.0_x64-setup.exe`, `.sig`, and `latest.json`). Installed Windows builds update in-place via **Settings -> Updates -> Update Now**.
 - **Cloudflare Worker & D1 (Personal Account ONLY):**
   - Account email: `rememberdafuture@gmail.com`
   - Account ID: `4d6f253ea9728a32ddb670e8289f7e2b` (pinned in `worker/wrangler.toml`; NEVER touch Wellforce company Cloudflare)
-  - Live Worker URL: `https://repotracker.repotracker-worker.workers.dev` (running **`1.10.0`**, Version ID `52cd8c85-b57c-4c17-9a4e-ceb48da06abd`, `/health` ok, `/v1/pull-safety` verified)
-  - D1 database: `repotracker` (`ddc912d3-0a10-4814-babc-6c39c63e0032`), migrations `0001_initial.sql` and `0002_machine_enrollment.sql` applied (no new migration needed for `1.11.0`).
-- **Wellforce MCP Hub:** Connected to `custom:repotracker` (`https://repotracker.repotracker-worker.workers.dev/mcp`, Bearer auth `MCP_TOKEN_HASH`, 19 tools).
-- **Connected CLIs (Both Verified Online at `1.10.0`):**
-  - **Colt-Shine (Windows):** `C:\Github\RepoTracker\target\release\repotracker.exe` (`1.10.0`), `39` repos.
-  - **Pendragon (Linux, `ssh pendragon`):** `~/.local/bin/repotracker` (`1.10.0`), `28` repos.
+  - Live Worker URL: `https://repotracker.repotracker-worker.workers.dev` (running **`1.11.0`**, Version ID `c9532c1b-1f56-4a59-9537-419ea18caf83`, `/health` HTTP `200`)
+  - D1 database: `repotracker` (`ddc912d3-0a10-4814-babc-6c39c63e0032`), migrations `0001_initial.sql` and `0002_machine_enrollment.sql` applied.
+- **Wellforce MCP Hub:** Connected to `custom:repotracker` (`https://repotracker.repotracker-worker.workers.dev/mcp`, Bearer auth `MCP_TOKEN_HASH`, 19 tools including `review_pull_safety`).
+- **Connected CLIs (Both Verified Online at `1.11.0`):**
+  - **Colt-Shine (Windows):** `C:\Github\RepoTracker\target\release\repotracker.exe` (`1.11.0`), `39` repos (`dirty=15`, `auth=env_secret`, `tokens=1`), scheduled via Task Scheduler `RepoTrackerScan` (30m).
+  - **Pendragon (Linux, `ssh pendragon`):** `~/.local/bin/repotracker` (`1.11.0`), `28` repos (`dirty=10`, `auth=env_secret`, `tokens=1`), scheduled via systemd user timer `repotracker-scan.timer` (30m). Built offline via `git archive` + `scp` + `cargo build --release --offline` while `github.com:443` was unreachable from Pendragon (`workers.dev` remained `HTTP/2 200`).
 
 ---
 
 ## 2. Active Product Principles & Guardrails
 
-1. **Batch Safe Fast-Forward Invariant:** Batch pull (`batch_safe_fast_forward_repos` and `repotracker pull-safe --apply`) MUST re-check each repo immediately and run strict `--ff-only <resolved_sha>` ONLY when `SafeFastForward && safe_to_ff && ahead == 0 && behind > 0 && zero overlaps && zero conflicts`. It never stashes, resets, cleans, or touches remote machines.
+1. **Batch Safe Fast-Forward Invariant:** Batch pull (`batch_safe_fast_forward_repos` and `repotracker pull-safe --apply`) re-checks each repo immediately and runs strict `--ff-only <resolved_sha>` ONLY when `SafeFastForward && safe_to_ff && ahead == 0 && behind > 0 && zero overlaps && zero conflicts`. It never stashes, resets, cleans, or touches remote machines.
 2. **Always-Visible Background Feedback:** Long-running batch pulls emit `"pull_safety:batch_progress"` to drive both the in-view progress bar (`PullReviewBatchBar`) and the header `ActivityBar`.
 3. **Hard Operational Guardrails:**
    - Ask Brandon first before running `wrangler deploy`, remote D1 commands, `wrangler secret put`, `git commit`, `git push`, or Pendragon writes.
@@ -34,41 +34,20 @@
 
 ---
 
-## 3. Active Work: `v1.11.0` Batch Pull Safety Review (Milestone 1 Complete, Paused at Checkpoint 1)
+## 3. Summary of Completed Releases
 
-### Uncommitted Changes Ready to Ship (at HEAD `21eec77`)
-- **Plan & Docs:** `tasks/batch-pull-safety.md`, `skills/review-pull-safety.md`, `CHANGELOG.md` (`1.11.0.0`), `README.md`
-- **Rust Core, CLI, & Tauri IPC:**
-  - `crates/repotracker-core/src/pull_actions.rs` (`328` lines: `BatchPullItemResult`, `BatchSafePullSummary`, `process_single_batch_ff_repo`, `batch_safe_fast_forward_repos`)
-  - `crates/repotracker-core/tests/pull_safety_integration.rs` (5 integration tests including 3-repo batch safety test)
-  - `crates/repotracker-cli/src/pull_commands.rs` (`174` lines) & `crates/repotracker-cli/src/main.rs` (`repotracker pull-safe`)
-  - `src-tauri/src/commands/pull_safety.rs` (`BatchPullProgressPayload`, `batch_safe_fast_forward_repos_cmd`) & `src-tauri/src/lib.rs`
-- **Frontend Types, Pull Review View, & Header Polish:**
-  - `src/types/pull-safety.ts` & `pull-safety.test.ts` (5 tests; added `BatchPullItemResult`, `BatchSafePullSummary`, `BatchPullProgressPayload`, `isBatchSafePullSummary`)
-  - `src/types/pull-review.ts` (`203` lines) & `pull-review.test.ts` (2 tests)
-  - `src/lib/tauri.ts` (`batchSafeFastForwardRepos`), `src/hooks/useMachineSnapshots.ts` (`refreshLocalSnapshot({ fetch })`)
-  - `src/components/dashboard/PullReviewRow.tsx` (`115` lines), `PullReviewBatchBar.tsx` (`172` lines), `PullReviewView.tsx` (`295` lines)
-  - `src/components/dashboard/PullSafetyPanel.tsx` (`246` lines; unwrapped 2-row header fix)
-  - `src/components/dashboard/DashboardSidebar.tsx` (`138` lines), `DashboardHeader.tsx` (`244` lines), `DashboardShell.tsx` (`298` lines), `src/App.tsx`
-- **Version Bump (`1.11.0` / `1.11.0.0`):** `Cargo.toml`, `Cargo.lock`, `package.json`, `src-tauri/tauri.conf.json`, `worker/package.json`, `worker/src/mcp_tools.ts`, `worker/src/enrollment.ts`, `worker/test/mcp.test.ts`
-
-### Verified Local Gates at Checkpoint 1
-- **Rust:** `cargo test --workspace --all-targets` passed `24` tests (`app_lib`: 3, `cli_exit_codes`: 1, `repotracker_core`: 7, `pull_safety_integration`: 5, `push_outbox`: 1, `scanner_integration`: 6, `schema_parity`: 1); `cargo clippy --workspace --all-targets -- -D warnings` passed with `0` warnings.
-- **Live dry-run:** `cargo run -q -p repotracker-cli -- pull-safe --json` found `9` clean fast-forwardable repos and safely skipped `8` blocked/dirty/diverged repos on Colt-Shine.
-- **Worker:** `typecheck` passed, `vitest run` (`4` files, `17` tests), Wrangler dry-run `bundle ok` (`1456.37 KiB / gzip 257.97 KiB`).
-- **Root Frontend:** Biome `--error-on-warnings` clean, `tsc --noEmit` exit `0`, `vitest run` (`12` files, `42` tests), `tsc -b && vite build` succeeded.
-
-### Next Milestone: Milestone 2 (`v1.11.0` Ship, Pending Brandon's Explicit Approval)
-1. Verify `CLOUDFLARE_ACCOUNT_ID=4d6f253ea9728a32ddb670e8289f7e2b` and `npx wrangler whoami`, deploy Worker `1.11.0`, and verify `/health`.
-2. Commit and push `v1.11.0` to `origin/main` (triggers `.github/workflows/release.yml` signed Windows NSIS release `v1.11.0`).
-3. Rebuild and install `repotracker 1.11.0` on Colt-Shine and Pendragon (`/tmp/repotracker-build`), then run `scan --push` on both hosts.
+- **`v1.8.1` (`76e0d98`, `4c1653c`):** Windows `.gitignore` `Icon?` fix, `repotracker token hash`, `scripts/rotate-token.ps1`, chunked D1 retention, `StepWorker`.
+- **`v1.8.2` (`636bc69`):** Launch recent-sync skip (`skip_sync_hours`), parallel directory scans, `ActivityBar`, `SyncScreen` progress animations.
+- **`v1.9.0` (`0112022`, `63c41e9`):** D1 `0002_machine_enrollment.sql`, **Machines** tab, `RT-XXXX-XXXX-XXXX` pairing codes, CLI `pair`/`machines`, 18-tool MCP parity.
+- **`v1.10.0` (`ee1b617`, CI `50359353998`, Worker `52cd8c85-b57c-4c17-9a4e-ceb48da06abd`):** Read-only Pull Safety analyzer (`repotracker review-pull`), Worker `GET /v1/pull-safety` + 19th MCP tool `review_pull_safety`, Desktop Drawer `PullSafetyPanel` with safe local **Fast-Forward** and **Safety Stash & Fast-Forward**.
+- **`v1.11.0` (`8520208`, CI `50377979467`, Worker `c9532c1b-1f56-4a59-9537-419ea18caf83`):** Cross-machine **Pull Review** batch view (`PullReviewView`, `PullReviewBatchBar`, `PullReviewRow`), live `pull_safety:batch_progress` bar, dry-run-by-default `repotracker pull-safe` CLI (`--apply` for safe fast-forwards), and `PullSafetyPanel` 2-row unwrapped header polish. Both Colt-Shine (`9` safe, `8` skipped in dry-run) and Pendragon (`12` safe, `6` skipped in dry-run) verified live at `1.11.0`.
 
 ---
 
 ## 4. Key Gotchas & Quick Reference
 
 - **Pendragon uses `fish` shell:** Always wrap compound commands in `ssh pendragon 'bash -lc "..."'`.
-- **Pendragon builds in `/tmp/repotracker-build`:** Clone shallow `main`, build `--release -p repotracker-cli`, install atomically to `~/.local/bin/repotracker`, remove `/tmp/repotracker-build`.
+- **Pendragon offline CLI deploy fallback:** When `github.com:443` is unreachable from Pendragon and no new Cargo crates were added, run `git archive --format=tar.gz HEAD` -> `scp` -> `cargo build --release --offline -p repotracker-cli` in `/tmp/repotracker-build` -> atomic install to `~/.local/bin/repotracker` -> delete `/tmp/repotracker-build`.
 - **Quick local verification suite:**
   - Worker: `pnpm --dir worker run typecheck && pnpm --dir worker test && pnpm --dir worker run check-bundle`
   - Root frontend + Worker Vitest: `pnpm exec tsc --noEmit && pnpm test && pnpm run build`
