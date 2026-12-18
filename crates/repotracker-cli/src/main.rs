@@ -1,6 +1,7 @@
 mod admin_commands;
 mod agent_commands;
 mod commands;
+mod pins_commands;
 mod pull_commands;
 
 use std::path::PathBuf;
@@ -34,6 +35,8 @@ enum Commands {
     Agent(AgentArgs),
     /// List, trigger, or cancel remote jobs across paired machines
     Jobs(JobsArgs),
+    /// List, add, or remove synced pinned/favorite repositories
+    Pins(PinsArgs),
     /// Review out-of-sync repositories read-only to check whether pulling is safe
     ReviewPull(ReviewPullArgs),
     /// Fast-forward cleanly eligible behind repositories (dry-run unless --apply is set)
@@ -258,6 +261,35 @@ pub enum JobsAction {
 }
 
 #[derive(Args)]
+pub struct PinsArgs {
+    #[command(subcommand)]
+    pub action: PinsAction,
+}
+
+#[derive(Subcommand)]
+pub enum PinsAction {
+    /// List all synced pinned repositories
+    List {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Pin one or more repositories by repo_key
+    Add {
+        #[arg(required = true)]
+        repo_keys: Vec<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Unpin one or more repositories by repo_key
+    Remove {
+        #[arg(required = true)]
+        repo_keys: Vec<String>,
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Args)]
 pub struct ReviewPullArgs {
     /// Review a single repository path instead of configured scan roots
     #[arg(long, value_name = "PATH")]
@@ -338,6 +370,7 @@ async fn main() -> ExitCode {
         Commands::Machines(args) => admin_commands::run_machines_cmd(args).await,
         Commands::Agent(args) => agent_commands::run_agent_cmd(args).await,
         Commands::Jobs(args) => agent_commands::run_jobs_cmd(args).await,
+        Commands::Pins(args) => pins_commands::run_pins_cmd(args).await,
         Commands::ReviewPull(args) => admin_commands::run_review_pull_cmd(args).await,
         Commands::PullSafe(args) => pull_commands::run_pull_safe_cmd(args).await,
         Commands::Handoff(args) => pull_commands::run_handoff_cmd(args).await,

@@ -18,3 +18,4 @@ pub mod token;
 pub mod worker_admin;
 pub mod worker_client;
 pub mod worker_jobs;
+pub mod worker_pins;

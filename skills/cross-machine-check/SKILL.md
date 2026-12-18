@@ -18,7 +18,7 @@ Compare repository state across Brandon's machines using read-only RepoTracker M
 
 1. Call `list_machines` first and note if either machine is `stale: true` (if one machine is stale, state the age of its snapshot up front because local edits may exist since then).
 2. If a single repository was named without a full `repo_key`, look it up via `list_repos`.
-3. Call `compare_machines` with `only_diff: true` (or `repo_key` if scoped to one repo), `limit: 50`, paging through `next_cursor` until all differing repos are loaded.
+3. Call `compare_machines` with `only_diff: true` (or `repo_key` if scoped to one repo, or `pinned_only: true` if Brandon asks only about pinned/favorite repos), `limit: 50`, paging through `next_cursor` until all differing repos are loaded. Note: Worker snapshots already exclude uncloned GitHub-only rows.
 4. For high-risk diverged repos (different commit SHAs, both machines ahead, or dirty working trees on both sides), call `get_repo` without a `machine` filter to inspect `ahead`, `behind`, `default_behind_origin`, `working_tree`, and `plan_files` side by side.
 
 ## Reporting Format

@@ -7,3 +7,4 @@ pub mod snapshot;
 pub mod worker;
 pub mod worker_admin;
 pub mod worker_jobs;
+pub mod worker_pins;

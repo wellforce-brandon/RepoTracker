@@ -237,7 +237,7 @@ describe("MCP remote endpoint", () => {
 		expect(initRes.status).toBe(200);
 		expect(initRes.headers.get("content-type")).toContain("application/json");
 		const initBody = (await initRes.json()) as { result: { serverInfo: { version: string } } };
-		expect(initBody.result.serverInfo.version).toBe("1.13.0");
+		expect(initBody.result.serverInfo.version).toBe("1.14.0");
 
 		const listRes = await mcpPost(
 			app,
@@ -264,6 +264,7 @@ describe("MCP remote endpoint", () => {
 			"list_attention",
 			"list_machines",
 			"list_pairing_codes",
+			"list_pinned_repos",
 			"list_prs",
 			"list_remote_jobs",
 			"list_repos",
@@ -301,17 +302,20 @@ describe("MCP remote endpoint", () => {
 			"list_attention",
 			"list_machines",
 			"list_pairing_codes",
+			"list_pinned_repos",
 			"list_prs",
 			"list_remote_jobs",
 			"list_repos",
 			"list_stashes",
 			"list_worktrees",
+			"pin_repo",
 			"remove_machine",
 			"request_remote_pull_safe",
 			"request_remote_rescan",
 			"review_pull_safety",
 			"revoke_machine_tokens",
 			"revoke_pairing_code",
+			"unpin_repo",
 			"update_attention_config",
 			"update_machine",
 		]);
@@ -904,5 +908,94 @@ describe("MCP remote endpoint", () => {
 		});
 		expect(cancelled.isError).toBe(false);
 		expect(cancelled.data.cancelled).toBe(true);
+	});
+
+	it("supports pin_repo, list_pinned_repos, unpin_repo, and pinned_only across all 9 MCP tools", async () => {
+		const app = createApp();
+		const { env } = await seedMcpEnv();
+
+		const callRaw = async (name: string, args: Record<string, unknown>) => {
+			const res = await mcpPost(
+				app,
+				env,
+				{ jsonrpc: "2.0", id: 70, method: "tools/call", params: { name, arguments: args } },
+				{ "MCP-Protocol-Version": "2025-06-18" },
+			);
+			expect(res.status).toBe(200);
+			const body = (await res.json()) as {
+				result: { isError?: boolean; content: Array<{ text: string }> };
+			};
+			return {
+				isError: Boolean(body.result.isError),
+				data: JSON.parse(body.result.content[0]?.text ?? "{}"),
+			};
+		};
+
+		// Empty pins: pinned_only filters return 0 and request_remote_pull_safe refuses cleanly
+		const emptyOverview = await callRaw("get_overview", { pinned_only: true });
+		expect(emptyOverview.isError).toBe(false);
+		expect(emptyOverview.data.pinned_only).toBe(true);
+		expect(emptyOverview.data.pinned_repo_count).toBe(0);
+		expect(emptyOverview.data.open_prs).toBe(0);
+
+		const refusedPull = await callRaw("request_remote_pull_safe", {
+			machine_id: "pendragon",
+			pinned_only: true,
+		});
+		expect(refusedPull.isError).toBe(true);
+		expect(refusedPull.data.error).toBe("no_pinned_repos");
+
+		// Pin tcg via MCP and verify all 9 tools honor pinned_only
+		const pinned = await callRaw("pin_repo", { repo_key: "GitHub.com/BoardPandas/TCG" });
+		expect(pinned.isError).toBe(false);
+		expect(pinned.data.pinned).toEqual(["github.com/boardpandas/tcg"]);
+
+		const listPins = await callRaw("list_pinned_repos", {});
+		expect(listPins.data.repo_keys).toEqual(["github.com/boardpandas/tcg"]);
+
+		const ov = await callRaw("get_overview", { pinned_only: "true" });
+		expect(ov.data.pinned_repo_count).toBe(1);
+		expect(ov.data.open_prs).toBe(1);
+
+		const repos = await callRaw("list_repos", { pinned_only: true });
+		expect(repos.data.repos).toHaveLength(2);
+		expect(repos.data.repos[0].pinned).toBe(true);
+
+		const detail = await callRaw("get_repo", { repo_key: "github.com/boardpandas/tcg" });
+		expect(detail.data.pinned).toBe(true);
+
+		const att = await callRaw("list_attention", { pinned_only: true });
+		expect(att.data.items).toHaveLength(1);
+		expect(att.data.items[0].pinned).toBe(true);
+
+		const wts = await callRaw("list_worktrees", { pinned_only: true });
+		expect(wts.data.total).toBe(41);
+
+		const stashes = await callRaw("list_stashes", { pinned_only: true });
+		expect(stashes.data.total).toBe(1);
+
+		const cmp = await callRaw("compare_machines", { pinned_only: true });
+		expect(cmp.data.comparisons).toHaveLength(1);
+		expect(cmp.data.comparisons[0].pinned).toBe(true);
+
+		const prs = await callRaw("list_prs", { pinned_only: true });
+		expect(prs.data.pull_requests).toHaveLength(1);
+		expect(prs.data.pull_requests[0].pinned).toBe(true);
+
+		const safety = await callRaw("review_pull_safety", { only_behind: false, pinned_only: true });
+		expect(safety.data.items).toHaveLength(2);
+		expect(safety.data.items[0].pinned).toBe(true);
+
+		const pinnedPull = await callRaw("request_remote_pull_safe", {
+			machine_id: "pendragon",
+			pinned_only: true,
+		});
+		expect(pinnedPull.isError).toBe(false);
+		expect(pinnedPull.data.job.payload.repo_keys).toEqual(["github.com/boardpandas/tcg"]);
+
+		const unpinned = await callRaw("unpin_repo", { repo_keys: ["github.com/boardpandas/tcg"] });
+		expect(unpinned.isError).toBe(false);
+		expect(unpinned.data.removed_count).toBe(1);
+		expect(unpinned.data.total_pinned).toBe(0);
 	});
 });

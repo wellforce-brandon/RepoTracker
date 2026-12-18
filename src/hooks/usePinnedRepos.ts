@@ -7,6 +7,7 @@ import {
 	parsePinnedReposJson,
 	togglePinnedKey,
 } from "@/lib/pinned-repos";
+import { workerListPinnedRepos, workerPinRepos, workerUnpinRepos } from "@/lib/tauri-pins";
 
 function readInitialPins(): string[] {
 	try {
@@ -17,7 +18,7 @@ function readInitialPins(): string[] {
 }
 
 let pinnedList: string[] = readInitialPins();
-let sqliteHydrated = false;
+let hydrated = false;
 const listeners = new Set<() => void>();
 
 function notifyListeners() {
@@ -26,7 +27,7 @@ function notifyListeners() {
 	}
 }
 
-function persistPins(next: string[]) {
+function writeLocalPins(next: string[]) {
 	pinnedList = next;
 	const serialized = JSON.stringify(next);
 	try {
@@ -40,28 +41,55 @@ function persistPins(next: string[]) {
 	});
 }
 
-function ensureSqliteHydrated() {
-	if (sqliteHydrated) return;
-	sqliteHydrated = true;
+function persistToggle(prev: string[], keyRaw: string) {
+	const key = keyRaw.trim().toLowerCase();
+	if (!key) return;
+	const removing = prev.includes(key);
+	const next = togglePinnedKey(prev, key);
+	writeLocalPins(next);
+	if (removing) {
+		void workerUnpinRepos([key]).catch(() => {
+			// Offline or Worker unconfigured; local pin state still saved
+		});
+	} else {
+		void workerPinRepos([key]).catch(() => {
+			// Offline or Worker unconfigured; local pin state still saved
+		});
+	}
+}
+
+async function reconcileWithWorker(localKeys: string[]) {
+	try {
+		const remote = await workerListPinnedRepos();
+		const remoteSet = new Set(remote.repo_keys.map((k) => k.trim().toLowerCase()));
+		const localOnly = localKeys.filter((k) => !remoteSet.has(k));
+		if (localOnly.length > 0) {
+			void workerPinRepos(localOnly).catch(() => {});
+		}
+		const merged = Array.from(new Set([...remoteSet, ...localKeys]));
+		if (merged.length !== pinnedList.length || merged.some((v, i) => v !== pinnedList[i])) {
+			writeLocalPins(merged);
+		}
+	} catch {
+		// Worker not configured or offline; stay on local pins
+	}
+}
+
+function ensureHydrated() {
+	if (hydrated) return;
+	hydrated = true;
 	void getConfig("pinned_repos")
-		.then((raw) => {
-			if (!raw) return;
+		.then(async (raw) => {
 			const fromDb = parsePinnedReposJson(raw);
 			const fromStorage = readInitialPins();
-			if (fromDb.length === 0 && fromStorage.length > 0) {
-				void setConfig("pinned_repos", JSON.stringify(fromStorage)).catch(() => {});
-				return;
+			const mergedLocal = Array.from(new Set([...fromDb, ...fromStorage]));
+			if (
+				mergedLocal.length !== pinnedList.length ||
+				mergedLocal.some((v, i) => v !== pinnedList[i])
+			) {
+				writeLocalPins(mergedLocal);
 			}
-			const merged = Array.from(new Set([...fromDb, ...fromStorage]));
-			if (merged.length !== pinnedList.length || merged.some((v, i) => v !== pinnedList[i])) {
-				pinnedList = merged;
-				try {
-					localStorage.setItem(PINNED_REPOS_STORAGE_KEY, JSON.stringify(merged));
-				} catch {
-					// Ignore localStorage failures
-				}
-				notifyListeners();
-			}
+			await reconcileWithWorker(mergedLocal);
 		})
 		.catch(() => {
 			// Ignore SQLite failures outside Tauri runtime
@@ -74,7 +102,7 @@ export function usePinnedRepos() {
 	useEffect(() => {
 		const listener = () => setList(pinnedList);
 		listeners.add(listener);
-		ensureSqliteHydrated();
+		ensureHydrated();
 		return () => {
 			listeners.delete(listener);
 		};
@@ -93,11 +121,11 @@ export function usePinnedRepos() {
 	);
 
 	const toggleKeyPin = useCallback((rawKey: string) => {
-		persistPins(togglePinnedKey(pinnedList, rawKey));
+		persistToggle(pinnedList, rawKey);
 	}, []);
 
 	const toggleRepoPin = useCallback((repo: PinnableRepo) => {
-		persistPins(togglePinnedKey(pinnedList, getRepoPinKey(repo)));
+		persistToggle(pinnedList, getRepoPinKey(repo));
 	}, []);
 
 	return {

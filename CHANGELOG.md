@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.14.0.0] - 2026-12-18
+
+### Added
+- **Cross-Machine Synced Pinned Repos (`0004_pinned_repos.sql`)**: Added D1 `pinned_repos` table, Worker REST routes (`GET/POST/DELETE /v1/pins`), Rust core client (`worker_pins.rs`), CLI `repotracker pins list|add|remove`, Tauri commands (`worker_pins.rs`), and background reconciliation in `usePinnedRepos` so pins sync across the Desktop App, CLI, and Claude MCP
+- **Full MCP `pinned_only` Parity (27 Tools Total)**: Added `list_pinned_repos`, `pin_repo`, and `unpin_repo` (`worker/src/mcp_pin_tools.ts`), added `pinned_only` filtering to `get_overview`, `list_attention`, `list_repos`, `list_worktrees`, `list_stashes`, `compare_machines`, `list_prs`, `review_pull_safety`, and `request_remote_pull_safe` (plus REST `?pinned_only=true` on `/v1/repos`, `/v1/attention`, and `/v1/pull-safety`), and included `pinned: boolean` with pinned-first ordering on list responses
+
+### Changed
+- Bumped workspace crates, Tauri app (`1.14.0` / `1.14.0.0`), Worker metadata (`1.14.0`), and MCP server version (`1.14.0`) and updated MCP skills docs
+
 ## [1.13.1.0] - 2026-12-18
 
 ### Added

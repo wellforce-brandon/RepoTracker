@@ -10,6 +10,7 @@ import {
 	toNullableInt,
 } from "./db";
 import { AGENT_ONLINE_WINDOW_SECS } from "./jobs";
+import { isPinnedRepoKey, loadPinnedSet } from "./pins";
 import type { Env } from "./types";
 
 interface MachineRow {
@@ -134,6 +135,7 @@ export async function handleListRepos(c: Context<{ Bindings: Env }>): Promise<Re
 	const dirtyOnly = c.req.query("dirty") === "true" || c.req.query("dirty") === "1";
 	const aheadOnly = c.req.query("ahead") === "true" || c.req.query("ahead") === "1";
 	const behindOnly = c.req.query("behind") === "true" || c.req.query("behind") === "1";
+	const pinnedOnly = c.req.query("pinned_only") === "true" || c.req.query("pinned_only") === "1";
 	const limit = clampLimit(c.req.query("limit"), 50, 200);
 	const offset = decodeOffsetCursor(c.req.query("cursor"));
 
@@ -148,20 +150,25 @@ export async function handleListRepos(c: Context<{ Bindings: Env }>): Promise<Re
 	if (behindOnly) where.push("behind_count > 0");
 
 	const whereSql = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
-	const limitPos = binds.length + 1;
-	const offsetPos = binds.length + 2;
 
 	try {
+		const pinnedSet = await loadPinnedSet(c.env.DB);
 		const rows = await c.env.DB.prepare(
 			`SELECT * FROM latest_repo_state ${whereSql}
-       ORDER BY name COLLATE NOCASE ASC, machine_id ASC
-       LIMIT CAST(?${limitPos} AS INTEGER) OFFSET CAST(?${offsetPos} AS INTEGER)`,
+       ORDER BY name COLLATE NOCASE ASC, machine_id ASC`,
 		)
-			.bind(...binds, limit + 1, offset)
+			.bind(...binds)
 			.all<LatestRepoRow>();
 
-		const hasMore = rows.results.length > limit;
-		const pageRows = rows.results.slice(0, limit);
+		const filtered = pinnedOnly
+			? rows.results.filter((row) => isPinnedRepoKey(pinnedSet, row.repo_key))
+			: rows.results;
+		const ordered = [
+			...filtered.filter((row) => isPinnedRepoKey(pinnedSet, row.repo_key)),
+			...filtered.filter((row) => !isPinnedRepoKey(pinnedSet, row.repo_key)),
+		];
+		const hasMore = ordered.length > offset + limit;
+		const pageRows = ordered.slice(offset, offset + limit);
 		const repos = pageRows.map((row) => ({
 			machine_id: row.machine_id,
 			repo_key: row.repo_key,
@@ -176,6 +183,7 @@ export async function handleListRepos(c: Context<{ Bindings: Env }>): Promise<Re
 			stash_count: toInt(row.stash_count),
 			plan_file_count: toInt(row.plan_file_count),
 			has_error: toInt(row.has_error) === 1,
+			pinned: isPinnedRepoKey(pinnedSet, row.repo_key),
 			state: parseRepoStateJson(row.state_json),
 		}));
 
@@ -264,6 +272,7 @@ export async function handleListAttention(c: Context<{ Bindings: Env }>): Promis
 	const machine = c.req.query("machine")?.trim() || null;
 	const kind = c.req.query("kind")?.trim() || null;
 	const minSeverity = toNullableInt(c.req.query("severity"));
+	const pinnedOnly = c.req.query("pinned_only") === "true" || c.req.query("pinned_only") === "1";
 	const limit = clampLimit(c.req.query("limit"), 50, 200);
 	const offset = decodeOffsetCursor(c.req.query("cursor"));
 
@@ -283,16 +292,14 @@ export async function handleListAttention(c: Context<{ Bindings: Env }>): Promis
 	}
 
 	const whereSql = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
-	const limitPos = binds.length + 1;
-	const offsetPos = binds.length + 2;
 
 	try {
+		const pinnedSet = await loadPinnedSet(c.env.DB);
 		const rows = await c.env.DB.prepare(
 			`SELECT * FROM attention_items ${whereSql}
-       ORDER BY severity DESC, age_secs DESC, item_key ASC
-       LIMIT CAST(?${limitPos} AS INTEGER) OFFSET CAST(?${offsetPos} AS INTEGER)`,
+       ORDER BY severity DESC, age_secs DESC, item_key ASC`,
 		)
-			.bind(...binds, limit + 1, offset)
+			.bind(...binds)
 			.all<{
 				item_key: string;
 				kind: string;
@@ -305,9 +312,12 @@ export async function handleListAttention(c: Context<{ Bindings: Env }>): Promis
 				computed_at: unknown;
 			}>();
 
-		const hasMore = rows.results.length > limit;
+		const filtered = pinnedOnly
+			? rows.results.filter((r) => isPinnedRepoKey(pinnedSet, r.repo_key))
+			: rows.results;
+		const hasMore = filtered.length > offset + limit;
 		return c.json({
-			items: rows.results.slice(0, limit).map((r) => ({
+			items: filtered.slice(offset, offset + limit).map((r) => ({
 				item_key: r.item_key,
 				kind: r.kind,
 				machine_id: r.machine_id,

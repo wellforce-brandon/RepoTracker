@@ -1,6 +1,14 @@
 import type { Context } from "hono";
 import { authenticateRead } from "./auth";
-import { clampLimit, decodeOffsetCursor, encodeOffsetCursor, parseRepoStateJson, toInt, toNullableInt } from "./db";
+import {
+	clampLimit,
+	decodeOffsetCursor,
+	encodeOffsetCursor,
+	parseRepoStateJson,
+	toInt,
+	toNullableInt,
+} from "./db";
+import { isPinnedRepoKey, loadPinnedSet } from "./pins";
 import type { Env, PullSafetyReport, PullSafetyVerdict, RepoState } from "./types";
 
 interface LatestRepoRow {
@@ -22,6 +30,7 @@ export interface PullSafetyQueryItem extends PullSafetyReport {
 	name: string;
 	path: string;
 	analysis_depth: "full" | "summary_fallback";
+	pinned: boolean;
 }
 
 function buildFallbackReport(row: LatestRepoRow, state: RepoState | null): PullSafetyReport {
@@ -35,7 +44,8 @@ function buildFallbackReport(row: LatestRepoRow, state: RepoState | null): PullS
 
 	let verdict: PullSafetyVerdict = "unknown";
 	let safeToFf = false;
-	let reason = "Pre-1.10.0 snapshot lacks file-level pull safety details; re-scan locally or via CLI review-pull.";
+	let reason =
+		"Pre-1.10.0 snapshot lacks file-level pull safety details; re-scan locally or via CLI review-pull.";
 
 	if (!hasTarget) {
 		verdict = "no_remote_target";
@@ -87,6 +97,7 @@ export async function queryPullSafety(
 		repo_key?: string;
 		only_behind?: boolean;
 		verdict?: string;
+		pinned_only?: boolean;
 		limit: number;
 		cursor?: string;
 	},
@@ -94,6 +105,7 @@ export async function queryPullSafety(
 	const limit = clampLimit(opts.limit, 25, 100);
 	const offset = decodeOffsetCursor(opts.cursor);
 	const onlyBehind = opts.only_behind ?? true;
+	const pinnedSet = await loadPinnedSet(env.DB);
 
 	const where: string[] = [];
 	const binds: unknown[] = [];
@@ -125,6 +137,8 @@ export async function queryPullSafety(
 	};
 
 	for (const row of rows.results) {
+		const pinned = isPinnedRepoKey(pinnedSet, row.repo_key);
+		if (opts.pinned_only === true && !pinned) continue;
 		const state = parseRepoStateJson(row.state_json);
 		const fullReport = state?.pull_safety ?? null;
 		const report = fullReport ?? buildFallbackReport(row, state);
@@ -156,12 +170,17 @@ export async function queryPullSafety(
 			name: row.name,
 			path: row.path,
 			analysis_depth: fullReport ? "full" : "summary_fallback",
+			pinned,
 			...report,
 		});
 	}
 
-	const pageItems = matched.slice(offset, offset + limit);
-	const hasMore = offset + limit < matched.length;
+	const ordered = [
+		...matched.filter((item) => item.pinned),
+		...matched.filter((item) => !item.pinned),
+	];
+	const pageItems = ordered.slice(offset, offset + limit);
+	const hasMore = offset + limit < ordered.length;
 
 	return {
 		items: pageItems,
@@ -179,7 +198,8 @@ export async function handleGetPullSafety(c: Context<{ Bindings: Env }>): Promis
 	const repoKey = c.req.query("repo_key")?.trim() || undefined;
 	const verdict = c.req.query("verdict")?.trim() || undefined;
 	const onlyBehindRaw = c.req.query("only_behind");
-	const onlyBehind = onlyBehindRaw === "false" || onlyBehindRaw === "0" ? false : true;
+	const onlyBehind = onlyBehindRaw !== "false" && onlyBehindRaw !== "0";
+	const pinnedOnly = c.req.query("pinned_only") === "true" || c.req.query("pinned_only") === "1";
 	const limit = clampLimit(c.req.query("limit"), 25, 100);
 	const cursor = c.req.query("cursor")?.trim() || undefined;
 
@@ -189,6 +209,7 @@ export async function handleGetPullSafety(c: Context<{ Bindings: Env }>): Promis
 			repo_key: repoKey,
 			only_behind: onlyBehind,
 			verdict,
+			pinned_only: pinnedOnly,
 			limit,
 			cursor,
 		});

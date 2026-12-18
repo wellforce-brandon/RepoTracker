@@ -22,6 +22,7 @@ import {
 } from "./jobs_routes";
 import { handleMcpRequest } from "./mcp";
 import { handleGetPullSafety } from "./mcp_pull_safety";
+import { handleListPins, handlePinRepos, handleUnpinRepos } from "./pins_routes";
 import {
 	handleGetHistory,
 	handleGetRepo,
@@ -64,6 +65,10 @@ export function createApp(): Hono<{ Bindings: Env }> {
 	app.get("/v1/pull-safety", handleGetPullSafety);
 	app.get("/v1/handoff", handleGetHandoff);
 	app.get("/v1/history", handleGetHistory);
+
+	app.get("/v1/pins", handleListPins);
+	app.post("/v1/pins", handlePinRepos);
+	app.delete("/v1/pins", handleUnpinRepos);
 
 	app.all("/mcp", (c) => handleMcpRequest(c.req.raw, c.env));
 

@@ -17,8 +17,8 @@ Summarize what needs attention across Brandon's repositories on every machine us
 ## Workflow
 
 1. Call `list_machines` to inspect all registered machines, `last_seen_at`, and `stale` status.
-2. Call `get_overview` (optionally filtered by `machine` if the user named one) for per-machine totals (`repos`, `dirty`, `unpushed`, `stashes`, `worktrees`, `plan_files`, `attention_items`).
-3. Page through `list_attention` with `limit: 50` (and optional `machine` / `severity` filter), following `next_cursor` until all relevant items or enough top items are collected. Do not pass `"null"` strings; omit optional keys when unused.
+2. Call `get_overview` (optionally filtered by `machine` if the user named one, or `pinned_only: true` when scoped to pinned/favorite repos) for per-machine totals (`repos`, `dirty`, `unpushed`, `stashes`, `worktrees`, `plan_files`, `attention_items`).
+3. Page through `list_attention` with `limit: 50` (and optional `machine` / `severity` / `pinned_only: true` filter), following `next_cursor` until all relevant items or enough top items are collected. Do not pass `"null"` strings; omit optional keys when unused. Manage synced pins via `list_pinned_repos`, `pin_repo`, and `unpin_repo`.
 
 ## Reporting Format
 

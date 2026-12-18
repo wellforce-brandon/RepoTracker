@@ -9,6 +9,7 @@ import {
 	toNullableInt,
 } from "./db";
 import { AGENT_ONLINE_WINDOW_SECS } from "./jobs";
+import { isPinnedRepoKey, loadPinnedSet } from "./pins";
 import type { Env } from "./types";
 
 export class ToolRefusalError extends Error {
@@ -72,10 +73,12 @@ export async function queryMachines(env: Env, limitRaw: unknown, cursorRaw: unkn
 	};
 }
 
-export async function queryOverview(env: Env, machine?: string) {
+export async function queryOverview(env: Env, machine?: string, pinnedOnly?: boolean) {
 	const nowSecs = Math.floor(Date.now() / 1000);
 	const defaultInterval = toInt(env.DEFAULT_SCAN_INTERVAL_SECS, 1800);
 	const thresholds = await loadThresholds(env.DB, defaultInterval);
+	const pinnedSet = await loadPinnedSet(env.DB);
+	const filterPinned = pinnedOnly === true;
 
 	const machinesRes = machine
 		? await env.DB.prepare("SELECT * FROM machines WHERE machine_id = ?1")
@@ -85,31 +88,77 @@ export async function queryOverview(env: Env, machine?: string) {
 				Record<string, unknown>
 			>();
 
-	const repoStats = await env.DB.prepare(
-		`SELECT machine_id,
-            COUNT(*) AS repos,
-            SUM(CASE WHEN dirty_count > 0 THEN 1 ELSE 0 END) AS dirty,
-            SUM(CASE WHEN ahead_count > 0 THEN 1 ELSE 0 END) AS unpushed,
-            SUM(stash_count) AS stashes,
-            SUM(worktree_count) AS worktrees,
-            SUM(plan_file_count) AS plan_files,
-            SUM(CASE WHEN has_error = 1 THEN 1 ELSE 0 END) AS errors
-     FROM latest_repo_state
-     GROUP BY machine_id`,
-	).all<Record<string, unknown>>();
+	const repoMap = new Map<string, Record<string, unknown>>();
+	const attMap = new Map<string, number>();
+	let openPrsCount = 0;
 
-	const attStats = await env.DB.prepare(
-		"SELECT machine_id, COUNT(*) AS attention_items FROM attention_items GROUP BY machine_id",
-	).all<Record<string, unknown>>();
-
-	const prCountRow = await env.DB.prepare("SELECT COUNT(*) AS open_prs FROM pull_requests").first<{
-		open_prs: unknown;
-	}>();
-
-	const repoMap = new Map(repoStats.results.map((r) => [String(r.machine_id ?? ""), r]));
-	const attMap = new Map(
-		attStats.results.map((r) => [String(r.machine_id ?? ""), toInt(r.attention_items)]),
-	);
+	if (filterPinned) {
+		const repoRows = await env.DB.prepare(
+			`SELECT machine_id, repo_key, dirty_count, ahead_count, stash_count, worktree_count, plan_file_count, has_error
+       FROM latest_repo_state`,
+		).all<Record<string, unknown>>();
+		for (const r of repoRows.results) {
+			if (!isPinnedRepoKey(pinnedSet, String(r.repo_key ?? ""))) continue;
+			const id = String(r.machine_id ?? "");
+			const cur = repoMap.get(id) ?? {
+				repos: 0,
+				dirty: 0,
+				unpushed: 0,
+				stashes: 0,
+				worktrees: 0,
+				plan_files: 0,
+				errors: 0,
+			};
+			cur.repos = toInt(cur.repos) + 1;
+			if (toInt(r.dirty_count) > 0) cur.dirty = toInt(cur.dirty) + 1;
+			if (toInt(r.ahead_count) > 0) cur.unpushed = toInt(cur.unpushed) + 1;
+			cur.stashes = toInt(cur.stashes) + toInt(r.stash_count);
+			cur.worktrees = toInt(cur.worktrees) + toInt(r.worktree_count);
+			cur.plan_files = toInt(cur.plan_files) + toInt(r.plan_file_count);
+			if (toInt(r.has_error) === 1) cur.errors = toInt(cur.errors) + 1;
+			repoMap.set(id, cur);
+		}
+		const attRows = await env.DB.prepare("SELECT machine_id, repo_key FROM attention_items").all<
+			Record<string, unknown>
+		>();
+		for (const a of attRows.results) {
+			if (!isPinnedRepoKey(pinnedSet, String(a.repo_key ?? ""))) continue;
+			const id = String(a.machine_id ?? "");
+			attMap.set(id, (attMap.get(id) ?? 0) + 1);
+		}
+		const prRows = await env.DB.prepare("SELECT repo_key FROM pull_requests").all<{
+			repo_key: string;
+		}>();
+		for (const pr of prRows.results) {
+			if (isPinnedRepoKey(pinnedSet, pr.repo_key)) openPrsCount += 1;
+		}
+	} else {
+		const repoStats = await env.DB.prepare(
+			`SELECT machine_id,
+              COUNT(*) AS repos,
+              SUM(CASE WHEN dirty_count > 0 THEN 1 ELSE 0 END) AS dirty,
+              SUM(CASE WHEN ahead_count > 0 THEN 1 ELSE 0 END) AS unpushed,
+              SUM(stash_count) AS stashes,
+              SUM(worktree_count) AS worktrees,
+              SUM(plan_file_count) AS plan_files,
+              SUM(CASE WHEN has_error = 1 THEN 1 ELSE 0 END) AS errors
+       FROM latest_repo_state
+       GROUP BY machine_id`,
+		).all<Record<string, unknown>>();
+		for (const r of repoStats.results) {
+			repoMap.set(String(r.machine_id ?? ""), r);
+		}
+		const attStats = await env.DB.prepare(
+			"SELECT machine_id, COUNT(*) AS attention_items FROM attention_items GROUP BY machine_id",
+		).all<Record<string, unknown>>();
+		for (const r of attStats.results) {
+			attMap.set(String(r.machine_id ?? ""), toInt(r.attention_items));
+		}
+		const prCountRow = await env.DB.prepare(
+			"SELECT COUNT(*) AS open_prs FROM pull_requests",
+		).first<{ open_prs: unknown }>();
+		openPrsCount = prCountRow ? toInt(prCountRow.open_prs) : 0;
+	}
 
 	const perMachine = machinesRes.results.map((m) => {
 		const id = String(m.machine_id ?? "");
@@ -135,18 +184,28 @@ export async function queryOverview(env: Env, machine?: string) {
 
 	return {
 		machines: perMachine,
-		open_prs: prCountRow ? toInt(prCountRow.open_prs) : 0,
+		open_prs: openPrsCount,
 		github_pr_attention_items: attMap.get("github") ?? 0,
+		pinned_only: filterPinned,
+		pinned_repo_count: pinnedSet.size,
 		server_time: nowSecs,
 	};
 }
 
 export async function queryAttention(
 	env: Env,
-	filters: { machine?: string; kind?: string; severity?: number; limit?: number; cursor?: string },
+	filters: {
+		machine?: string;
+		kind?: string;
+		severity?: number;
+		pinned_only?: boolean;
+		limit?: number;
+		cursor?: string;
+	},
 ) {
 	const limit = clampLimit(filters.limit, 25, 100);
 	const offset = decodeOffsetCursor(filters.cursor);
+	const pinnedSet = await loadPinnedSet(env.DB);
 	const where: string[] = [];
 	const binds: unknown[] = [];
 
@@ -166,25 +225,33 @@ export async function queryAttention(
 	const whereSql = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
 	const rows = await env.DB.prepare(
 		`SELECT * FROM attention_items ${whereSql}
-     ORDER BY severity DESC, age_secs DESC, item_key ASC
-     LIMIT CAST(?${binds.length + 1} AS INTEGER) OFFSET CAST(?${binds.length + 2} AS INTEGER)`,
+     ORDER BY severity DESC, age_secs DESC, item_key ASC`,
 	)
-		.bind(...binds, limit + 1, offset)
+		.bind(...binds)
 		.all<Record<string, unknown>>();
 
-	const hasMore = rows.results.length > limit;
+	const mapped = rows.results
+		.map((r) => {
+			const repoKey = String(r.repo_key ?? "");
+			return {
+				item_key: String(r.item_key ?? ""),
+				kind: String(r.kind ?? ""),
+				machine_id: String(r.machine_id ?? ""),
+				repo_key: repoKey,
+				ref_name: r.ref_name ? String(r.ref_name) : null,
+				severity: toInt(r.severity),
+				age_secs: toInt(r.age_secs),
+				reason: String(r.reason ?? ""),
+				computed_at: toInt(r.computed_at),
+				pinned: isPinnedRepoKey(pinnedSet, repoKey),
+			};
+		})
+		.filter((item) => (filters.pinned_only === true ? item.pinned : true));
+
+	const slice = mapped.slice(offset, offset + limit);
+	const hasMore = offset + limit < mapped.length;
 	return {
-		items: rows.results.slice(0, limit).map((r) => ({
-			item_key: String(r.item_key ?? ""),
-			kind: String(r.kind ?? ""),
-			machine_id: String(r.machine_id ?? ""),
-			repo_key: String(r.repo_key ?? ""),
-			ref_name: r.ref_name ? String(r.ref_name) : null,
-			severity: toInt(r.severity),
-			age_secs: toInt(r.age_secs),
-			reason: String(r.reason ?? ""),
-			computed_at: toInt(r.computed_at),
-		})),
+		items: slice,
 		next_cursor: hasMore ? encodeOffsetCursor(offset + limit) : null,
 	};
 }
@@ -196,12 +263,14 @@ export async function queryRepos(
 		dirty?: boolean;
 		ahead?: boolean;
 		behind?: boolean;
+		pinned_only?: boolean;
 		limit?: number;
 		cursor?: string;
 	},
 ) {
 	const limit = clampLimit(filters.limit, 25, 100);
 	const offset = decodeOffsetCursor(filters.cursor);
+	const pinnedSet = await loadPinnedSet(env.DB);
 	const where: string[] = [];
 	const binds: unknown[] = [];
 
@@ -219,37 +288,43 @@ export async function queryRepos(
             dirty_count, ahead_count, behind_count, default_behind_origin,
             worktree_count, stash_count, plan_file_count, has_error, state_json
      FROM latest_repo_state ${whereSql}
-     ORDER BY name COLLATE NOCASE ASC, machine_id ASC
-     LIMIT CAST(?${binds.length + 1} AS INTEGER) OFFSET CAST(?${binds.length + 2} AS INTEGER)`,
+     ORDER BY name COLLATE NOCASE ASC, machine_id ASC`,
 	)
-		.bind(...binds, limit + 1, offset)
+		.bind(...binds)
 		.all<Record<string, unknown>>();
 
-	const hasMore = rows.results.length > limit;
-	const repos = rows.results.slice(0, limit).map((r) => {
-		const state = parseRepoStateJson(r.state_json);
-		return {
-			machine_id: String(r.machine_id ?? ""),
-			repo_key: String(r.repo_key ?? ""),
-			name: String(r.name ?? ""),
-			path: String(r.path ?? ""),
-			current_branch: state?.current_branch ?? null,
-			default_branch: state?.default_branch ?? "main",
-			detached: state?.detached ?? false,
-			ahead: toInt(r.ahead_count),
-			behind: toInt(r.behind_count),
-			default_behind_origin: toNullableInt(r.default_behind_origin),
-			dirty_count: toInt(r.dirty_count),
-			worktree_count: toInt(r.worktree_count),
-			stash_count: toInt(r.stash_count),
-			plan_file_count: toInt(r.plan_file_count),
-			has_error: toInt(r.has_error) === 1,
-			received_at: toInt(r.received_at),
-		};
-	});
+	const mapped = rows.results
+		.map((r) => {
+			const state = parseRepoStateJson(r.state_json);
+			const repoKey = String(r.repo_key ?? "");
+			return {
+				machine_id: String(r.machine_id ?? ""),
+				repo_key: repoKey,
+				name: String(r.name ?? ""),
+				path: String(r.path ?? ""),
+				current_branch: state?.current_branch ?? null,
+				default_branch: state?.default_branch ?? "main",
+				detached: state?.detached ?? false,
+				ahead: toInt(r.ahead_count),
+				behind: toInt(r.behind_count),
+				default_behind_origin: toNullableInt(r.default_behind_origin),
+				dirty_count: toInt(r.dirty_count),
+				worktree_count: toInt(r.worktree_count),
+				stash_count: toInt(r.stash_count),
+				plan_file_count: toInt(r.plan_file_count),
+				has_error: toInt(r.has_error) === 1,
+				received_at: toInt(r.received_at),
+				pinned: isPinnedRepoKey(pinnedSet, repoKey),
+			};
+		})
+		.filter((repo) => (filters.pinned_only === true ? repo.pinned : true));
+
+	const ordered = [...mapped.filter((r) => r.pinned), ...mapped.filter((r) => !r.pinned)];
+	const slice = ordered.slice(offset, offset + limit);
+	const hasMore = offset + limit < ordered.length;
 
 	return {
-		repos,
+		repos: slice,
 		next_cursor: hasMore ? encodeOffsetCursor(offset + limit) : null,
 	};
 }

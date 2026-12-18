@@ -14,6 +14,7 @@ import {
 	wrapTool,
 } from "./mcp_helpers";
 import { registerJobMcpTools } from "./mcp_job_tools";
+import { registerPinMcpTools } from "./mcp_pin_tools";
 import { queryPullSafety } from "./mcp_pull_safety";
 import {
 	queryCompareMachines,
@@ -35,7 +36,7 @@ import type { Env } from "./types";
 export function createRepoTrackerMcpServer(env: Env): McpServer {
 	const server = new McpServer({
 		name: "repotracker",
-		version: "1.13.0",
+		version: "1.14.0",
 	});
 
 	server.registerTool(
@@ -61,10 +62,11 @@ export function createRepoTrackerMcpServer(env: Env): McpServer {
 				"RepoTracker radar: return per-machine git summary counts of repositories, dirty trees, unpushed commits, stashes, worktrees, loose plan files, and attention items.",
 			inputSchema: z.object({
 				machine: optString(),
+				pinned_only: optBool(),
 			}),
 			annotations: READ_ONLY_ANNOTATIONS,
 		},
-		(args) => wrapTool(() => queryOverview(env, normStr(args.machine))),
+		(args) => wrapTool(() => queryOverview(env, normStr(args.machine), normBool(args.pinned_only))),
 	);
 
 	server.registerTool(
@@ -77,6 +79,7 @@ export function createRepoTrackerMcpServer(env: Env): McpServer {
 				machine: optString(),
 				kind: optString(),
 				severity: optInt(),
+				pinned_only: optBool(),
 				limit: optInt(),
 				cursor: optString(),
 			}),
@@ -88,6 +91,7 @@ export function createRepoTrackerMcpServer(env: Env): McpServer {
 					machine: normStr(args.machine),
 					kind: normStr(args.kind),
 					severity: normOptionalInt(args.severity),
+					pinned_only: normBool(args.pinned_only),
 					limit: normInt(args.limit, 25, 1, 100),
 					cursor: normStr(args.cursor),
 				}),
@@ -105,6 +109,7 @@ export function createRepoTrackerMcpServer(env: Env): McpServer {
 				dirty: optBool(),
 				ahead: optBool(),
 				behind: optBool(),
+				pinned_only: optBool(),
 				limit: optInt(),
 				cursor: optString(),
 			}),
@@ -117,6 +122,7 @@ export function createRepoTrackerMcpServer(env: Env): McpServer {
 					dirty: normBool(args.dirty),
 					ahead: normBool(args.ahead),
 					behind: normBool(args.behind),
+					pinned_only: normBool(args.pinned_only),
 					limit: normInt(args.limit, 25, 1, 100),
 					cursor: normStr(args.cursor),
 				}),
@@ -157,6 +163,7 @@ export function createRepoTrackerMcpServer(env: Env): McpServer {
 				idle: optBool(),
 				prunable: optBool(),
 				merged: optBool(),
+				pinned_only: optBool(),
 				limit: optInt(),
 				cursor: optString(),
 			}),
@@ -170,6 +177,7 @@ export function createRepoTrackerMcpServer(env: Env): McpServer {
 					idle: normBool(args.idle),
 					prunable: normBool(args.prunable),
 					merged: normBool(args.merged),
+					pinned_only: normBool(args.pinned_only),
 					limit: normInt(args.limit, 25, 1, 100),
 					cursor: normStr(args.cursor),
 				}),
@@ -185,6 +193,7 @@ export function createRepoTrackerMcpServer(env: Env): McpServer {
 			inputSchema: z.object({
 				machine: optString(),
 				repo_key: optString(),
+				pinned_only: optBool(),
 				limit: optInt(),
 				cursor: optString(),
 			}),
@@ -195,6 +204,7 @@ export function createRepoTrackerMcpServer(env: Env): McpServer {
 				queryStashes(env, {
 					machine: normStr(args.machine),
 					repo_key: normStr(args.repo_key),
+					pinned_only: normBool(args.pinned_only),
 					limit: normInt(args.limit, 25, 1, 100),
 					cursor: normStr(args.cursor),
 				}),
@@ -210,6 +220,7 @@ export function createRepoTrackerMcpServer(env: Env): McpServer {
 			inputSchema: z.object({
 				repo_key: optString(),
 				only_diff: optBool(),
+				pinned_only: optBool(),
 				limit: optInt(),
 				cursor: optString(),
 			}),
@@ -220,6 +231,7 @@ export function createRepoTrackerMcpServer(env: Env): McpServer {
 				queryCompareMachines(env, {
 					repo_key: normStr(args.repo_key),
 					only_diff: normBool(args.only_diff),
+					pinned_only: normBool(args.pinned_only),
 					limit: normInt(args.limit, 25, 1, 100),
 					cursor: normStr(args.cursor),
 				}),
@@ -235,6 +247,7 @@ export function createRepoTrackerMcpServer(env: Env): McpServer {
 			inputSchema: z.object({
 				repo_key: optString(),
 				failing_only: optBool(),
+				pinned_only: optBool(),
 				limit: optInt(),
 				cursor: optString(),
 			}),
@@ -245,6 +258,7 @@ export function createRepoTrackerMcpServer(env: Env): McpServer {
 				queryPullRequests(env, {
 					repo_key: normStr(args.repo_key),
 					failing_only: normBool(args.failing_only),
+					pinned_only: normBool(args.pinned_only),
 					limit: normInt(args.limit, 25, 1, 100),
 					cursor: normStr(args.cursor),
 				}),
@@ -291,6 +305,7 @@ export function createRepoTrackerMcpServer(env: Env): McpServer {
 				repo_key: optString(),
 				only_behind: optBool(),
 				verdict: optString(),
+				pinned_only: optBool(),
 				limit: optInt(),
 				cursor: optString(),
 			}),
@@ -303,6 +318,7 @@ export function createRepoTrackerMcpServer(env: Env): McpServer {
 					repo_key: normStr(args.repo_key),
 					only_behind: normBool(args.only_behind),
 					verdict: normStr(args.verdict),
+					pinned_only: normBool(args.pinned_only),
 					limit: normInt(args.limit, 25, 1, 100),
 					cursor: normStr(args.cursor),
 				}),
@@ -338,6 +354,7 @@ export function createRepoTrackerMcpServer(env: Env): McpServer {
 
 	registerAdminMcpTools(server, env);
 	registerJobMcpTools(server, env);
+	registerPinMcpTools(server, env);
 
 	return server;
 }

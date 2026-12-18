@@ -16,6 +16,7 @@ import {
 	wrapTool,
 } from "./mcp_helpers";
 import { ToolRefusalError } from "./mcp_queries_overview";
+import { loadPinnedSet } from "./pins";
 import type { Env } from "./types";
 
 function wrapDomain(run: () => Promise<unknown>) {
@@ -55,22 +56,44 @@ export function registerJobMcpTools(server: McpServer, env: Env): void {
 		{
 			title: "RepoTracker: Queue Remote Safe Fast-Forward",
 			description:
-				"RepoTracker remote jobs: queue a safe --ff-only pull job on a paired machine (for specific repo_keys or all clean safe repos). Target machine re-verifies safety live and never touches dirty, colliding, or diverged repos.",
+				"RepoTracker remote jobs: queue a safe --ff-only pull job on a paired machine (for specific repo_keys, pinned_only: true, or all clean safe repos). Target machine re-verifies safety live and never touches dirty, colliding, or diverged repos.",
 			inputSchema: z.object({
 				machine_id: z.string().min(1),
 				repo_keys: z.union([z.array(z.string()), z.string(), z.null()]).optional(),
+				pinned_only: optBool(),
 				fetch: optBool(),
 				ttl_minutes: optInt(),
 			}),
 			annotations: WRITE_ANNOTATIONS,
 		},
 		(args) =>
-			wrapDomain(() => {
+			wrapDomain(async () => {
 				const machineId = normStr(args.machine_id);
 				if (!machineId) {
 					throw new ToolRefusalError("invalid_arguments", "machine_id is required.");
 				}
-				const repoKeys = parseRepoKeysArg(args.repo_keys);
+				let repoKeys = parseRepoKeysArg(args.repo_keys);
+				if (normBool(args.pinned_only) === true) {
+					const pinnedSet = await loadPinnedSet(env.DB);
+					if (pinnedSet.size === 0) {
+						throw new ToolRefusalError(
+							"no_pinned_repos",
+							"No repositories are pinned yet.",
+							"Pin one or more repositories first with pin_repo or in RepoTracker.",
+						);
+					}
+					if (repoKeys && repoKeys.length > 0) {
+						repoKeys = repoKeys.filter((k) => pinnedSet.has(k.trim().toLowerCase()));
+						if (repoKeys.length === 0) {
+							throw new ToolRefusalError(
+								"no_matching_pinned_repos",
+								"None of the supplied repo_keys are currently pinned.",
+							);
+						}
+					} else {
+						repoKeys = Array.from(pinnedSet);
+					}
+				}
 				const payload: { repo_keys?: string[]; fetch?: boolean } = {};
 				if (repoKeys) payload.repo_keys = repoKeys;
 				const fetchVal = normBool(args.fetch);

@@ -8,6 +8,7 @@ import {
 	toNullableInt,
 } from "./db";
 import { ToolRefusalError } from "./mcp_queries_overview";
+import { isPinnedRepoKey, loadPinnedSet } from "./pins";
 import type { Env, RepoState } from "./types";
 
 const MAX_INLINE_ITEMS = 25;
@@ -36,8 +37,10 @@ export async function queryRepoDetail(env: Env, repoKey: string, machine?: strin
 		.bind(repoKey)
 		.all<Record<string, unknown>>();
 
+	const pinnedSet = await loadPinnedSet(env.DB);
 	return {
 		repo_key: repoKey,
+		pinned: isPinnedRepoKey(pinnedSet, repoKey),
 		machines: rows.results.map((r) => {
 			const state = parseRepoStateJson(r.state_json);
 			if (!state) {
@@ -89,6 +92,7 @@ export async function queryWorktrees(
 		idle?: boolean;
 		prunable?: boolean;
 		merged?: boolean;
+		pinned_only?: boolean;
 		limit?: number;
 		cursor?: string;
 	},
@@ -97,6 +101,7 @@ export async function queryWorktrees(
 	const offset = decodeOffsetCursor(filters.cursor);
 	const nowSecs = Math.floor(Date.now() / 1000);
 	const thresholds = await loadThresholds(env.DB);
+	const pinnedSet = await loadPinnedSet(env.DB);
 	const idleCutoff = thresholds.idle_worktree_days * DAY_SECS;
 
 	const where: string[] = [];
@@ -119,6 +124,7 @@ export async function queryWorktrees(
 
 	const matched: Array<Record<string, unknown>> = [];
 	for (const row of rows.results) {
+		if (filters.pinned_only === true && !isPinnedRepoKey(pinnedSet, row.repo_key)) continue;
 		const state = parseRepoStateJson(row.state_json);
 		if (!state) continue;
 		for (const wt of state.worktrees) {
@@ -160,11 +166,18 @@ export async function queryWorktrees(
 
 export async function queryStashes(
 	env: Env,
-	filters: { machine?: string; repo_key?: string; limit?: number; cursor?: string },
+	filters: {
+		machine?: string;
+		repo_key?: string;
+		pinned_only?: boolean;
+		limit?: number;
+		cursor?: string;
+	},
 ) {
 	const limit = clampLimit(filters.limit, 25, 100);
 	const offset = decodeOffsetCursor(filters.cursor);
 	const nowSecs = Math.floor(Date.now() / 1000);
+	const pinnedSet = await loadPinnedSet(env.DB);
 
 	const where: string[] = ["stash_count > 0"];
 	const binds: unknown[] = [];
@@ -187,6 +200,7 @@ export async function queryStashes(
 
 	const matched: Array<Record<string, unknown>> = [];
 	for (const row of rows.results) {
+		if (filters.pinned_only === true && !isPinnedRepoKey(pinnedSet, row.repo_key)) continue;
 		const state = parseRepoStateJson(row.state_json);
 		if (!state) continue;
 		for (const stash of state.stashes) {
@@ -216,10 +230,17 @@ export async function queryStashes(
 
 export async function queryCompareMachines(
 	env: Env,
-	filters: { repo_key?: string; only_diff?: boolean; limit?: number; cursor?: string },
+	filters: {
+		repo_key?: string;
+		only_diff?: boolean;
+		pinned_only?: boolean;
+		limit?: number;
+		cursor?: string;
+	},
 ) {
 	const limit = clampLimit(filters.limit, 25, 100);
 	const offset = decodeOffsetCursor(filters.cursor);
+	const pinnedSet = await loadPinnedSet(env.DB);
 
 	const machineRows = await env.DB.prepare(
 		"SELECT machine_id FROM machines ORDER BY machine_id ASC",
@@ -280,10 +301,13 @@ export async function queryCompareMachines(
 		const differs = branches.size > 1 || shas.size > 1 || hasActivity || missingMachine;
 
 		if (filters.only_diff === true && !differs) continue;
+		const pinned = isPinnedRepoKey(pinnedSet, repoKey);
+		if (filters.pinned_only === true && !pinned) continue;
 
 		comparisons.push({
 			repo_key: repoKey,
 			name: entries[0]?.name ?? repoKey,
+			pinned,
 			differs,
 			missing_on_machines: allMachines.filter(
 				(m) => !machineSummaries.some((ms) => ms.machine_id === m),
@@ -292,22 +316,33 @@ export async function queryCompareMachines(
 		});
 	}
 
-	const slice = comparisons.slice(offset, offset + limit);
-	const hasMore = offset + limit < comparisons.length;
+	const orderedComparisons = [
+		...comparisons.filter((c) => c.pinned === true),
+		...comparisons.filter((c) => c.pinned !== true),
+	];
+	const slice = orderedComparisons.slice(offset, offset + limit);
+	const hasMore = offset + limit < orderedComparisons.length;
 	return {
 		comparisons: slice,
-		total: comparisons.length,
+		total: orderedComparisons.length,
 		next_cursor: hasMore ? encodeOffsetCursor(offset + limit) : null,
 	};
 }
 
 export async function queryPullRequests(
 	env: Env,
-	filters: { repo_key?: string; failing_only?: boolean; limit?: number; cursor?: string },
+	filters: {
+		repo_key?: string;
+		failing_only?: boolean;
+		pinned_only?: boolean;
+		limit?: number;
+		cursor?: string;
+	},
 ) {
 	const limit = clampLimit(filters.limit, 25, 100);
 	const offset = decodeOffsetCursor(filters.cursor);
 	const nowSecs = Math.floor(Date.now() / 1000);
+	const pinnedSet = await loadPinnedSet(env.DB);
 
 	const where: string[] = [];
 	const binds: unknown[] = [];
@@ -322,18 +357,17 @@ export async function queryPullRequests(
 
 	const rows = await env.DB.prepare(
 		`SELECT * FROM pull_requests ${whereSql}
-     ORDER BY updated_at ASC
-     LIMIT CAST(?${binds.length + 1} AS INTEGER) OFFSET CAST(?${binds.length + 2} AS INTEGER)`,
+     ORDER BY updated_at ASC`,
 	)
-		.bind(...binds, limit + 1, offset)
+		.bind(...binds)
 		.all<Record<string, unknown>>();
 
-	const hasMore = rows.results.length > limit;
-	return {
-		pull_requests: rows.results.slice(0, limit).map((pr) => {
+	const mapped = rows.results
+		.map((pr) => {
 			const updatedAt = toInt(pr.updated_at);
+			const repoKey = String(pr.repo_key ?? "");
 			return {
-				repo_key: String(pr.repo_key ?? ""),
+				repo_key: repoKey,
 				pr_number: toInt(pr.pr_number),
 				title: String(pr.title ?? ""),
 				author: String(pr.author ?? ""),
@@ -344,8 +378,15 @@ export async function queryPullRequests(
 				updated_at: updatedAt,
 				age_secs: Math.max(0, nowSecs - updatedAt),
 				url: String(pr.url ?? ""),
+				pinned: isPinnedRepoKey(pinnedSet, repoKey),
 			};
-		}),
+		})
+		.filter((pr) => (filters.pinned_only === true ? pr.pinned : true));
+
+	const slice = mapped.slice(offset, offset + limit);
+	const hasMore = offset + limit < mapped.length;
+	return {
+		pull_requests: slice,
 		next_cursor: hasMore ? encodeOffsetCursor(offset + limit) : null,
 	};
 }
