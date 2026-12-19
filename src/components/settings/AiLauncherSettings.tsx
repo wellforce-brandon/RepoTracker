@@ -56,7 +56,7 @@ export function AiLauncherSettings() {
 						AI Launcher (T3 Code)
 					</h3>
 					<p className="text-sm text-muted-foreground">
-						Launch resolution handoffs directly into T3 Code on Colt-Shine and Pendragon.
+						Launch resolution handoffs directly into T3 Code on local or paired machines.
 					</p>
 				</div>
 				<button

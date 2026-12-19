@@ -1,6 +1,10 @@
+use std::path::PathBuf;
+
 use serde::Serialize;
 
-use repotracker_core::config::{load_config, save_config, set_repo_redaction};
+use repotracker_core::config::{
+    add_personal_owner, load_config, save_config, set_repo_redaction,
+};
 use repotracker_core::remote::slugify_machine_id;
 use repotracker_core::token::{
     delete_worker_token, has_worker_token, resolve_worker_token, resolve_worker_token_checked,
@@ -115,6 +119,33 @@ pub fn worker_toggle_repo_redaction(
     }
     let mut cfg = load_config().map_err(|e| e.to_string())?;
     set_repo_redaction(&mut cfg.redacted_repos, &repo_key, redacted);
+    save_config(&cfg).map_err(|e| e.to_string())?;
+    Ok(to_dto(&cfg))
+}
+
+#[tauri::command]
+pub fn sync_scanner_setup_config(
+    scan_roots: Option<Vec<String>>,
+    personal_owners: Option<Vec<String>>,
+) -> Result<WorkerConfigDto, String> {
+    let mut cfg = load_config().map_err(|e| e.to_string())?;
+    if let Some(roots) = scan_roots {
+        for raw in roots {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let path = PathBuf::from(trimmed);
+            if !cfg.scan_roots.iter().any(|existing| existing == &path) {
+                cfg.scan_roots.push(path);
+            }
+        }
+    }
+    if let Some(owners) = personal_owners {
+        for owner in owners {
+            add_personal_owner(&mut cfg.personal_owners, &owner);
+        }
+    }
     save_config(&cfg).map_err(|e| e.to_string())?;
     Ok(to_dto(&cfg))
 }

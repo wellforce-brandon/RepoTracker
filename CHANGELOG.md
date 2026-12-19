@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.20.0.0] - 2026-12-19
+
+### Added
+- **One-Command Cloudflare Worker Bootstrap (`pnpm --dir worker run setup`)**: Added `scripts/setup-worker.mjs` and `worker/wrangler.toml.example` (gitignoring local `worker/wrangler.toml`) to create D1, apply migrations, deploy the Worker, and mint an initial 60-minute pairing code. On fresh deployments with no admin machines and no static `ADMIN_MACHINE_IDS`, the first paired machine is automatically promoted to `admin`.
+- **Upgraded First-Time Setup Wizard**: Added environment preflight checks (`git`, `gh`, optional `t3`, OS hostname via `check_environment_status`), a **Single Machine (Local Only)** vs. **Multi-Machine Sync** mode selector on Step 1, a **Deploy New Worker** guide tab inside `StepWorker`, CLI config syncing (`sync_scanner_setup_config`), and a **Run Setup Wizard** button in **Settings -> General**.
+- **Configurable Personal GitHub Owners**: Added `personal_owners` to `AppScannerConfig`, `ProbeOptions`, SQLite config, and **Settings -> General**, automatically populated from the detected `gh` username so Repo Prep classifies personal vs. shared-org repos accurately for any user.
+- **Cross-Platform CLI Release Assets & Self-Hosting Guide**: Expanded `.github/workflows/release.yml` to build and attach `repotracker` CLI archives for Linux x64, Windows x64, and macOS (arm64/x64) alongside the signed Windows NSIS installer, and added `docs/self-hosting.md`.
+
+### Changed
+- **Removed Hardcoded Personal Setup Defaults**: Removed hardcoded personal machine names (`Colt-Shine`, `Pendragon`), Cloudflare account/D1 IDs, personal GitHub owner (`wellforce-brandon`), personal Worker URLs, and author-specific references across Worker auth, Rust prep scan/handoffs, desktop UI/settings, `scripts/rotate-token.ps1`, `skills/`, `docs/agent-review.md`, `README.md`, and `LICENSE`. The SSH remote tab now appears only when an SSH host is explicitly configured.
+- Bumped workspace crates, Tauri app, and Cloudflare Worker to `1.20.0` (`package.json` `1.20.0.0`).
+
 ## [1.19.2.0] - 2026-12-19
 
 ### Added

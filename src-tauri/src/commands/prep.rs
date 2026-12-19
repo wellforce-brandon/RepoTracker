@@ -76,6 +76,7 @@ async fn scan_repo_report(repo_path: &str) -> Result<PrepScanReport, String> {
         dirty,
         detached,
         app_override,
+        &cfg.personal_owners,
     ))
 }
 

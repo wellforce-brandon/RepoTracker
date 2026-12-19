@@ -129,7 +129,7 @@ export function AutoFetchSettingsSection({ onWorkerChanged }: AutoFetchSettingsS
 							handleAdd();
 						}
 					}}
-					placeholder="repo_key or repo name (e.g. github.com/boardpandas/tcg)"
+					placeholder="repo_key or repo name (e.g. github.com/owner/repo)"
 					className="flex-1 rounded border border-border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground outline-none placeholder:text-muted-foreground focus:border-primary"
 				/>
 				<button

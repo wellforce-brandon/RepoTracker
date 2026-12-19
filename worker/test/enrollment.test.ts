@@ -14,6 +14,7 @@ async function makeEnrollmentEnv() {
 	const env: Env = {
 		DB: db,
 		MACHINE_TOKENS_JSON: JSON.stringify({ "colt-shine": coltHash }),
+		ADMIN_MACHINE_IDS: "colt-shine",
 		MCP_TOKEN_HASH: mcpHash,
 		DEFAULT_SCAN_INTERVAL_SECS: "1800",
 	};
@@ -466,5 +467,101 @@ describe("Machine enrollment, D1 tokens, and admin APIs", () => {
 			env,
 		);
 		expect(afterMcpRevoke.status).toBe(401);
+	});
+
+	it("does not grant implicit admin without ADMIN_MACHINE_IDS and auto-promotes first paired machine on fresh DB", async () => {
+		const app = createApp();
+		const db = createTestD1();
+		const coltHash = await sha256Hex(COLT_TOKEN);
+		const freshEnv: Env = {
+			DB: db,
+			MACHINE_TOKENS_JSON: JSON.stringify({ "colt-shine": coltHash }),
+			DEFAULT_SCAN_INTERVAL_SECS: "1800",
+		};
+
+		// Without ADMIN_MACHINE_IDS or a D1 admin row, colt-shine is NOT implicitly admin
+		const deniedCreate = await app.fetch(
+			new Request("https://worker.test/v1/pairing-codes", {
+				method: "POST",
+				headers: { Authorization: `Bearer ${COLT_TOKEN}`, "Content-Type": "application/json" },
+				body: JSON.stringify({}),
+			}),
+			freshEnv,
+		);
+		expect(deniedCreate.status).toBe(403);
+
+		// Simulate bootstrap script inserting a one-time pairing code directly into D1
+		const bootstrapCode = "RT-BOOT-2345-6789";
+		const bootstrapHash = await sha256Hex("RTBOOT23456789");
+		const nowSecs = Math.floor(Date.now() / 1000);
+		await db
+			.prepare(
+				`INSERT INTO pairing_codes (code_id, code_hash, code_hint, created_by, created_at, expires_at)
+         VALUES (?1, ?2, ?3, 'bootstrap', ?4, ?5)`,
+			)
+			.bind("pair_boot0001", bootstrapHash, "RT-BO**", nowSecs, nowSecs + 3600)
+			.run();
+
+		// First machine paired on fresh DB automatically becomes admin
+		const firstRedeem = await app.fetch(
+			new Request("https://worker.test/v1/pairing-codes/redeem", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					code: bootstrapCode,
+					machine_id: "alice-desktop",
+					display_name: "Alice Desktop",
+					os: "windows",
+				}),
+			}),
+			freshEnv,
+		);
+		expect(firstRedeem.status).toBe(200);
+		const first = (await firstRedeem.json()) as { machine_id: string; token: string };
+
+		// First machine can immediately create a pairing code for a second machine
+		const secondCodeRes = await app.fetch(
+			new Request("https://worker.test/v1/pairing-codes", {
+				method: "POST",
+				headers: {
+					Authorization: `Bearer ${first.token}`,
+					"Content-Type": "application/json",
+				},
+				body: JSON.stringify({ suggested_machine_id: "alice-linux" }),
+			}),
+			freshEnv,
+		);
+		expect(secondCodeRes.status).toBe(201);
+		const secondCode = (await secondCodeRes.json()) as { code: string };
+
+		// Second machine paired receives member role (cannot create pairing codes)
+		const secondRedeem = await app.fetch(
+			new Request("https://worker.test/v1/pairing-codes/redeem", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					code: secondCode.code,
+					machine_id: "alice-linux",
+					display_name: "Alice Linux",
+					os: "linux",
+				}),
+			}),
+			freshEnv,
+		);
+		expect(secondRedeem.status).toBe(200);
+		const second = (await secondRedeem.json()) as { token: string };
+
+		const secondDenied = await app.fetch(
+			new Request("https://worker.test/v1/pairing-codes", {
+				method: "POST",
+				headers: {
+					Authorization: `Bearer ${second.token}`,
+					"Content-Type": "application/json",
+				},
+				body: JSON.stringify({}),
+			}),
+			freshEnv,
+		);
+		expect(secondDenied.status).toBe(403);
 	});
 });

@@ -7,7 +7,7 @@ argument-hint: <repo_key or repo name, plus optional machine slug>
 
 # Repo Cleanup Plan
 
-Inspect one repository's stale worktrees, stashes, branches, and loose plan files using read-only RepoTracker MCP tools, then propose copy-pasteable commands for Brandon to review and run himself.
+Inspect one repository's stale worktrees, stashes, branches, and loose plan files using read-only RepoTracker MCP tools, then propose copy-pasteable commands for the user to review and run themselves.
 
 ## Safety Rules
 
@@ -31,5 +31,5 @@ Organize the cleanup plan per machine into three buckets:
    - List each stash (`stash@{N}`, branch, age, subject if not redacted), dirty worktree, or loose plan file under `tasks/` / `plans/`, plus safe read-only preview commands (`git stash show -p stash@{N}`, `git -C <path> status -sb`).
 2. **Verify merged / idle candidates**:
    - Group merged or `30+` day idle clean worktrees and merged local-only branches. Explain why each looks safe or risky.
-3. **Copy-pasteable command sequence for Brandon**:
-   - Order commands safely: prune stale metadata first (`git worktree prune -n` dry run first), inspect stashes before `git stash drop`, remove confirmed merged worktrees/branches using safe non-force commands (`git worktree remove`, `git branch -d`). Remind which machine each command applies to (`Colt-Shine` vs `Pendragon`).
+3. **Copy-pasteable command sequence for the user**:
+   - Order commands safely: prune stale metadata first (`git worktree prune -n` dry run first), inspect stashes before `git stash drop`, remove confirmed merged worktrees/branches using safe non-force commands (`git worktree remove`, `git branch -d`). Remind which machine each command applies to.

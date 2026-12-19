@@ -146,7 +146,7 @@ export function ReposWorkspace(props: ReposWorkspaceProps) {
 				</button>
 			</div>
 		</div>
-	) : !props.workerConfigured && props.activeMachine === "pendragon" && !props.remoteSnapshot ? (
+	) : !props.workerConfigured && props.activeMachine === "ssh" && !props.remoteSnapshot ? (
 		<div className="rt-panel flex h-full flex-col items-center justify-center gap-3 text-center">
 			<IconServer size={34} className="text-[var(--text-3)]" />
 			<p className="text-sm text-[var(--text-2)]">

@@ -54,7 +54,7 @@ export function useMachineSnapshots() {
 	const [remoteLoading, setRemoteLoading] = useState(false);
 	const [remoteError, setRemoteError] = useState<string | null>(null);
 	const [remoteCacheFetchedAt, setRemoteCacheFetchedAt] = useState<number | null>(null);
-	const [sshHost, setSshHost] = useState("pendragon");
+	const [sshHost, setSshHost] = useState("");
 
 	const [attentionItems, setAttentionItems] = useState<WorkerAttentionItem[]>(EMPTY_ATTENTION);
 	const [attentionSnoozedCount, setAttentionSnoozedCount] = useState(0);
@@ -153,7 +153,7 @@ export function useMachineSnapshots() {
 
 	useEffect(() => {
 		getConfig("ssh_remote_host").then((host) => {
-			if (host) setSshHost(host);
+			setSshHost(host?.trim() ?? "");
 		});
 		void refreshWorkerMeta();
 	}, [refreshWorkerMeta]);
@@ -254,9 +254,14 @@ export function useMachineSnapshots() {
 			}
 
 			try {
-				const configured = await getConfig("ssh_remote_host");
-				const targetHost = configured ?? sshHost;
+				const configured = (await getConfig("ssh_remote_host"))?.trim() ?? "";
+				const targetHost = configured || sshHost.trim();
 				setSshHost(targetHost);
+				if (!targetHost) {
+					setRemoteSnapshot(null);
+					setRemoteError("No remote SSH host configured. Add one in Settings -> General.");
+					return;
+				}
 				const snap = await pullSshSnapshot(targetHost);
 				setRemoteSnapshot(snap);
 			} catch (err) {

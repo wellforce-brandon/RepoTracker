@@ -1,4 +1,3 @@
-import { open } from "@tauri-apps/plugin-dialog";
 import {
 	IconChevronDown,
 	IconChevronRight,
@@ -6,8 +5,9 @@ import {
 	IconPlus,
 	IconTrash,
 } from "@tabler/icons-react";
+import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState } from "react";
-import { type RepoEntryInfo, listReposWithRemotes } from "@/lib/tauri";
+import { listReposWithRemotes, type RepoEntryInfo } from "@/lib/tauri";
 
 interface StepDirectoriesProps {
 	directories: string[];
@@ -51,9 +51,7 @@ export function StepDirectories({
 				fetchedPaths.current.add(info.path);
 				listReposWithRemotes(info.path).then((repos) => {
 					setDirInfos((prev) =>
-						prev.map((d) =>
-							d.path === info.path ? { ...d, repos, loading: false } : d,
-						),
+						prev.map((d) => (d.path === info.path ? { ...d, repos, loading: false } : d)),
 					);
 				});
 			}
@@ -97,9 +95,7 @@ export function StepDirectories({
 	}
 
 	function toggleExpand(path: string) {
-		setDirInfos((prev) =>
-			prev.map((d) => (d.path === path ? { ...d, expanded: !d.expanded } : d)),
-		);
+		setDirInfos((prev) => prev.map((d) => (d.path === path ? { ...d, expanded: !d.expanded } : d)));
 	}
 
 	function toggleRepo(dirPath: string, repoName: string) {
@@ -123,9 +119,7 @@ export function StepDirectories({
 				if (d.path !== dirPath) return d;
 				return {
 					...d,
-					excluded: selectAll
-						? new Set<string>()
-						: new Set(d.repos.map((r) => r.name)),
+					excluded: selectAll ? new Set<string>() : new Set(d.repos.map((r) => r.name)),
 				};
 			}),
 		);
@@ -135,18 +129,15 @@ export function StepDirectories({
 		<div className="flex flex-col">
 			<h2 className="mb-2 text-xl font-bold">Where are your repos stored?</h2>
 			<p className="mb-6 text-sm text-muted-foreground">
-				Add directories that contain your Git repositories. Expand to
-				selectively include or exclude repos.
+				Add directories that contain your Git repositories. Expand to selectively include or exclude
+				repos.
 			</p>
 
 			<div className="mb-4 space-y-2">
 				{dirInfos.map((info) => {
 					const selectedCount = info.repos.length - info.excluded.size;
 					return (
-						<div
-							key={info.path}
-							className="rounded-lg border border-border bg-card"
-						>
+						<div key={info.path} className="rounded-lg border border-border bg-card">
 							{/* Directory header */}
 							<div className="flex items-center gap-3 p-3">
 								<IconFolder size={20} className="shrink-0 text-muted-foreground" />
@@ -205,9 +196,7 @@ export function StepDirectories({
 													onChange={() => toggleRepo(info.path, repo.name)}
 													className="h-3.5 w-3.5 rounded border-border"
 												/>
-												<span className="truncate font-mono text-xs">
-													{repo.name}
-												</span>
+												<span className="truncate font-mono text-xs">{repo.name}</span>
 											</label>
 										))}
 									</div>
@@ -228,9 +217,7 @@ export function StepDirectories({
 			</button>
 
 			{directories.length === 0 && (
-				<p className="mb-4 text-sm text-warning">
-					Add at least one directory to continue.
-				</p>
+				<p className="mb-4 text-sm text-warning">Add at least one directory to continue.</p>
 			)}
 
 			<div className="flex justify-between">

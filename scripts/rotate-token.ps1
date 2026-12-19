@@ -1,23 +1,31 @@
 <#
 .SYNOPSIS
-Zero-downtime bearer token rotation helper for RepoTracker Worker secrets.
+Zero-downtime static bearer token rotation helper for RepoTracker Worker secrets.
 
 .DESCRIPTION
-Reads existing machine token SHA-256 hashes (never raw tokens) using
-`repotracker token hash`, writes an overlap `[old, new]` secret to Cloudflare
-Wrangler (personal account pinned), updates the target machine, and cuts over
-to `[new]` only. Defaults to dry-run; pass -Apply to perform live updates.
+For deployments still using legacy static Worker secrets (MACHINE_TOKENS_JSON or
+MCP_TOKEN_HASH), this script reads existing SHA-256 hashes (never raw tokens),
+writes an overlap secret via Wrangler, updates the target token store, and cuts
+over to the new hash. Defaults to dry-run; pass -Apply to perform live updates.
+
+Note: For most deployments, D1-managed pairing codes (`repotracker pair`) and
+scoped D1 MCP tokens (Settings -> MCP Tokens) are recommended over static env secrets.
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet("colt-shine", "pendragon", "mcp")]
+    [ValidateSet("local", "ssh", "mcp")]
     [string]$Target,
 
+    [Parameter(Mandatory = $true)]
+    [string]$ServerUrl,
+
+    [string]$AccountId = $env:CLOUDFLARE_ACCOUNT_ID,
+    [string]$MachineId = "",
+    [string]$SshHost = "",
+    [string]$SshMachineId = "",
     [switch]$Apply,
 
-    [string]$AccountId = "4d6f253ea9728a32ddb670e8289f7e2b",
-    [string]$ServerUrl = "https://repotracker.repotracker-worker.workers.dev",
     [string]$RepoTrackerExe = (Join-Path $PSScriptRoot "..\target\release\repotracker.exe"),
     [string]$WorkerDir = (Join-Path $PSScriptRoot "..\worker")
 )
@@ -71,16 +79,18 @@ function Invoke-WranglerSecretPut([string]$SecretName, [string]$SecretValue) {
     }
 }
 
-function Assert-PersonalWranglerAccount {
-    $env:CLOUDFLARE_ACCOUNT_ID = $AccountId
+function Assert-ExpectedWranglerAccount {
+    if ($AccountId) {
+        $env:CLOUDFLARE_ACCOUNT_ID = $AccountId
+    }
     Push-Location $WorkerDir
     try {
         $whoami = (npx wrangler whoami 2>&1 | Out-String)
         if ($LASTEXITCODE -ne 0) {
             throw "wrangler whoami failed: $whoami"
         }
-        if ($whoami -match 'wellforce' -or $whoami -notmatch [regex]::Escape($AccountId)) {
-            throw "Refusing to touch Cloudflare: unexpected account in 'wrangler whoami'. Expected personal account $AccountId."
+        if ($AccountId -and ($whoami -notmatch [regex]::Escape($AccountId))) {
+            throw "Refusing to touch Cloudflare: 'wrangler whoami' did not match AccountId $AccountId."
         }
     }
     finally {
@@ -107,72 +117,89 @@ function Test-WorkerAuth([string]$Token, [int]$ExpectedStatus, [string]$Label) {
 $cli = Resolve-CliPath
 Write-Host "Target: $Target | Mode: $(if ($Apply) { 'APPLY (live)' } else { 'DRY RUN (no changes)' })"
 Write-Host "CLI:    $cli"
-Write-Host "Worker: $ServerUrl (account pinned to $AccountId)"
+Write-Host "Worker: $ServerUrl$(if ($AccountId) { " (account pinned to $AccountId)" } else { "" })"
 
 if ($Target -eq "mcp") {
     if (-not $Apply) {
         Write-Host ""
-        Write-Host "Planned steps for MCP token rotation:"
-        Write-Host "  1. Verify 'wrangler whoami' matches personal account $AccountId."
-        Write-Host "  2. Generate fresh 256-bit bearer token in memory (not printed to console)."
+        Write-Host "Planned steps for static MCP_TOKEN_HASH rotation:"
+        Write-Host "  1. Verify 'wrangler whoami' points to your Cloudflare account."
+        Write-Host "  2. Generate a fresh 256-bit bearer token in memory (not printed to console)."
         Write-Host "  3. Compute SHA-256 hex digest and run 'npx wrangler secret put MCP_TOKEN_HASH'."
-        Write-Host "  4. Copy new token to clipboard so Brandon can save it in Wellforce MCP hub."
+        Write-Host "  4. Copy new token to clipboard so you can save it in your MCP client."
         Write-Host "  5. Verify GET /v1/machines returns 200 with new token and 401 with invalid token."
         exit 0
     }
 
-    Assert-PersonalWranglerAccount
+    Assert-ExpectedWranglerAccount
     $newToken = New-RandomToken
     $newHash = Get-Sha256Hex $newToken
     Invoke-WranglerSecretPut -SecretName "MCP_TOKEN_HASH" -SecretValue $newHash
     Set-Clipboard -Value $newToken
     Write-Host "Updated MCP_TOKEN_HASH on Cloudflare."
     Write-Host "Copied the new MCP bearer token to the Windows clipboard (not printed)."
-    Read-Host "Update the bearer token in Wellforce MCP hub, then press Enter to verify" | Out-Null
+    Read-Host "Update the bearer token in your MCP client, then press Enter to verify" | Out-Null
     Test-WorkerAuth -Token $newToken -ExpectedStatus 200 -Label "New MCP bearer token"
     Test-WorkerAuth -Token (New-RandomToken) -ExpectedStatus 401 -Label "Unlisted token rejected"
     exit 0
 }
 
-$coltHash = (& $cli token hash).Trim().ToLowerInvariant()
-if ($LASTEXITCODE -ne 0) {
-    throw "Failed to read local Colt-Shine token hash via '$cli token hash'."
+if (-not $MachineId) {
+    throw "Pass -MachineId <local-machine-slug> when rotating machine static tokens."
 }
-Assert-Sha256Hash -Hash $coltHash -Label "colt-shine"
 
-$pendragonCmd = 'bash -lc "set -a; [ -f ~/.config/repotracker/token.env ] && . ~/.config/repotracker/token.env; set +a; ~/.local/bin/repotracker token hash"'
-$pendragonHash = (ssh pendragon $pendragonCmd).Trim().ToLowerInvariant()
+$localHash = (& $cli token hash).Trim().ToLowerInvariant()
 if ($LASTEXITCODE -ne 0) {
-    throw "Failed to read Pendragon token hash over SSH."
+    throw "Failed to read local token hash via '$cli token hash'."
 }
-Assert-Sha256Hash -Hash $pendragonHash -Label "pendragon"
+Assert-Sha256Hash -Hash $localHash -Label $MachineId
 
-$oldTargetHash = if ($Target -eq "colt-shine") { $coltHash } else { $pendragonHash }
+$sshHash = $null
+$sshCmd = 'bash -lc "set -a; [ -f ~/.config/repotracker/token.env ] && . ~/.config/repotracker/token.env; set +a; ~/.local/bin/repotracker token hash"'
+if ($SshHost) {
+    if (-not $SshMachineId) {
+        throw "Pass -SshMachineId <remote-machine-slug> whenever -SshHost is provided."
+    }
+    $sshHash = (ssh $SshHost $sshCmd).Trim().ToLowerInvariant()
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to read remote token hash over SSH from '$SshHost'."
+    }
+    Assert-Sha256Hash -Hash $sshHash -Label $SshMachineId
+}
+elseif ($Target -eq "ssh") {
+    throw "Pass -SshHost <host> and -SshMachineId <slug> when -Target is 'ssh'."
+}
+
+$targetKey = if ($Target -eq "local") { $MachineId } else { $SshMachineId }
+$oldTargetHash = if ($Target -eq "local") { $localHash } else { $sshHash }
+
 Write-Host "Resolved existing hashes (sha256 prefix only):"
-Write-Host "  colt-shine: $($coltHash.Substring(0, 12))..."
-Write-Host "  pendragon:  $($pendragonHash.Substring(0, 12))..."
+Write-Host "  ${MachineId}: $($localHash.Substring(0, 12))..."
+if ($sshHash) {
+    Write-Host "  ${SshMachineId}: $($sshHash.Substring(0, 12))..."
+}
 
 if (-not $Apply) {
     Write-Host ""
-    Write-Host "Planned steps for machine token rotation ($Target):"
-    Write-Host "  1. Verify 'wrangler whoami' matches personal account $AccountId."
+    Write-Host "Planned steps for machine token rotation ($targetKey):"
+    Write-Host "  1. Verify 'wrangler whoami' matches your Cloudflare account."
     Write-Host "  2. Put MACHINE_TOKENS_JSON with overlap array [$($oldTargetHash.Substring(0, 12))..., <new_hash>]."
     Write-Host "  3. Verify new token returns HTTP 200 on GET /v1/machines."
-    Write-Host "  4. Update $Target token store (keychain on colt-shine / token.env mode 0600 on pendragon)."
-    Write-Host "  5. Confirm '$Target' token hash matches <new_hash>."
+    Write-Host "  4. Update $targetKey token store (OS keychain locally or ~/.config/repotracker/token.env over SSH)."
+    Write-Host "  5. Confirm '$targetKey' token hash matches <new_hash>."
     Write-Host "  6. Cut over MACHINE_TOKENS_JSON to single hash [<new_hash>] and verify HTTP 200 + 401 rejection."
     exit 0
 }
 
-Assert-PersonalWranglerAccount
+Assert-ExpectedWranglerAccount
 $newToken = New-RandomToken
 $newHash = Get-Sha256Hex $newToken
 
-$overlapMap = @{
-    "colt-shine" = $coltHash
-    "pendragon"  = $pendragonHash
+$overlapMap = @{ $MachineId = $localHash }
+if ($sshHash) {
+    $overlapMap[$SshMachineId] = $sshHash
 }
-$overlapMap[$Target] = @($oldTargetHash, $newHash)
+$overlapMap[$targetKey] = @($oldTargetHash, $newHash)
 $overlapJson = $overlapMap | ConvertTo-Json -Compress
 
 Write-Host "Step 1/4: Writing overlap MACHINE_TOKENS_JSON to Cloudflare..."
@@ -180,32 +207,34 @@ Invoke-WranglerSecretPut -SecretName "MACHINE_TOKENS_JSON" -SecretValue $overlap
 Start-Sleep -Seconds 2
 Test-WorkerAuth -Token $newToken -ExpectedStatus 200 -Label "Overlap new token accepted"
 
-Write-Host "Step 2/4: Updating token on $Target..."
-if ($Target -eq "colt-shine") {
+Write-Host "Step 2/4: Updating token on $targetKey..."
+if ($Target -eq "local") {
     $newToken | & $cli token set
     if ($LASTEXITCODE -ne 0) {
-        throw "Failed to store new token in Colt-Shine OS keychain."
+        throw "Failed to store new token in OS keychain."
     }
     $verifyHash = (& $cli token hash).Trim().ToLowerInvariant()
 }
 else {
     $envLine = "REPOTRACKER_TOKEN=$newToken`n"
     $remoteUpdate = 'bash -lc "umask 077 && cat > ~/.config/repotracker/token.env.tmp && chmod 600 ~/.config/repotracker/token.env.tmp && mv ~/.config/repotracker/token.env.tmp ~/.config/repotracker/token.env"'
-    $envLine | ssh pendragon $remoteUpdate
+    $envLine | ssh $SshHost $remoteUpdate
     if ($LASTEXITCODE -ne 0) {
-        throw "Failed to write updated ~/.config/repotracker/token.env on Pendragon."
+        throw "Failed to write updated ~/.config/repotracker/token.env on $SshHost."
     }
-    $verifyHash = (ssh pendragon $pendragonCmd).Trim().ToLowerInvariant()
+    $verifyHash = (ssh $SshHost $sshCmd).Trim().ToLowerInvariant()
 }
 if ($verifyHash -ne $newHash) {
-    throw "Post-update token hash mismatch on $Target."
+    throw "Post-update token hash mismatch on $targetKey."
 }
-Write-Host "  [ok] $Target now hashes to $($verifyHash.Substring(0, 12))..."
+Write-Host "  [ok] $targetKey now hashes to $($verifyHash.Substring(0, 12))..."
 
 Write-Host "Step 3/4: Cutting over MACHINE_TOKENS_JSON (dropping old hash)..."
 $cutoverMap = @{
-    "colt-shine" = if ($Target -eq "colt-shine") { $newHash } else { $coltHash }
-    "pendragon"  = if ($Target -eq "pendragon") { $newHash } else { $pendragonHash }
+    $MachineId = if ($Target -eq "local") { $newHash } else { $localHash }
+}
+if ($sshHash) {
+    $cutoverMap[$SshMachineId] = if ($Target -eq "ssh") { $newHash } else { $sshHash }
 }
 $cutoverJson = $cutoverMap | ConvertTo-Json -Compress
 Invoke-WranglerSecretPut -SecretName "MACHINE_TOKENS_JSON" -SecretValue $cutoverJson
@@ -214,4 +243,4 @@ Start-Sleep -Seconds 2
 Write-Host "Step 4/4: Verifying final auth state..."
 Test-WorkerAuth -Token $newToken -ExpectedStatus 200 -Label "New token active"
 Test-WorkerAuth -Token (New-RandomToken) -ExpectedStatus 401 -Label "Other token rejected"
-Write-Host "Rotation complete for $Target."
+Write-Host "Rotation complete for $targetKey."

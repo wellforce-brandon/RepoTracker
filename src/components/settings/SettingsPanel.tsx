@@ -38,6 +38,7 @@ interface SettingsPanelProps {
 	railOpen: boolean;
 	onReload: () => Promise<void>;
 	onWorkerChanged?: () => Promise<void>;
+	onRerunWizard?: () => void;
 }
 
 const SECTION_META: Array<{
@@ -62,6 +63,7 @@ export function SettingsPanel({
 	railOpen,
 	onReload,
 	onWorkerChanged,
+	onRerunWizard,
 }: SettingsPanelProps) {
 	const [section, setSection] = useState<SettingsSection>("appearance");
 	const activeMeta = SECTION_META.find((s) => s.id === section) ?? SECTION_META[0];
@@ -113,7 +115,7 @@ export function SettingsPanel({
 				<div className="rt-panel flex min-h-0 flex-1 flex-col overflow-hidden p-5">
 					<div className="min-h-0 flex-1 overflow-y-auto pr-1">
 						{section === "appearance" && <AppearanceSettings />}
-						{section === "general" && <GeneralSettings />}
+						{section === "general" && <GeneralSettings onRerunWizard={onRerunWizard} />}
 						{section === "directories" && <DirectorySettings onReload={onReload} />}
 						{section === "worker" && <WorkerSettings onWorkerChanged={onWorkerChanged} />}
 						{section === "autofetch" && (

@@ -60,6 +60,7 @@ interface DashboardMainContentProps {
 	onFetchLocalSnapshot: () => Promise<void>;
 	onReload: () => Promise<void>;
 	onWorkerChanged: () => Promise<void>;
+	onRerunWizard: () => void;
 	onSelectLocalOrRemoteRepo: (repo: RepoRow) => void;
 	onSelectOverrideRepo: (repo: RepoRow, machineId?: string) => void;
 	onCloseInspector: () => void;
@@ -198,6 +199,7 @@ export function DashboardMainContent(props: DashboardMainContentProps) {
 			railOpen={props.railOpen}
 			onReload={props.onReload}
 			onWorkerChanged={props.onWorkerChanged}
+			onRerunWizard={props.onRerunWizard}
 		/>
 	);
 }

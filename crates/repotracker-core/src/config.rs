@@ -68,6 +68,8 @@ pub struct AppScannerConfig {
     pub repo_overrides: BTreeMap<String, RepoPlanOverride>,
     #[serde(default)]
     pub repo_aliases: BTreeMap<String, String>,
+    #[serde(default)]
+    pub personal_owners: Vec<String>,
 }
 
 impl Default for AppScannerConfig {
@@ -99,7 +101,18 @@ impl Default for AppScannerConfig {
             repo_plan_globs: BTreeMap::new(),
             repo_overrides: BTreeMap::new(),
             repo_aliases: BTreeMap::new(),
+            personal_owners: Vec::new(),
         }
+    }
+}
+
+pub fn add_personal_owner(list: &mut Vec<String>, raw_owner: &str) {
+    let trimmed = raw_owner.trim().to_ascii_lowercase();
+    if trimmed.is_empty() {
+        return;
+    }
+    if !list.iter().any(|item| item.eq_ignore_ascii_case(&trimmed)) {
+        list.push(trimmed);
     }
 }
 

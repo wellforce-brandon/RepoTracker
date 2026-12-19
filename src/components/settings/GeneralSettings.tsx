@@ -1,12 +1,19 @@
+import { IconWand } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 import { getConfig, setConfig } from "@/hooks/useConfig";
 import { DEFAULT_HANDOFF_DIR, sanitizeHandoffDir } from "@/lib/repo-handoff";
+import { syncScannerSetupConfig } from "@/lib/tauri";
 
-export function GeneralSettings() {
+interface GeneralSettingsProps {
+	onRerunWizard?: () => void;
+}
+
+export function GeneralSettings({ onRerunWizard }: GeneralSettingsProps) {
 	const [staleThreshold, setStaleThreshold] = useState("30");
 	const [skipSyncHours, setSkipSyncHours] = useState("3");
 	const [scanHistoryLimit, setScanHistoryLimit] = useState("10");
-	const [sshRemoteHost, setSshRemoteHost] = useState("pendragon");
+	const [sshRemoteHost, setSshRemoteHost] = useState("");
+	const [personalOwners, setPersonalOwners] = useState("");
 	const [handoffDir, setHandoffDir] = useState(DEFAULT_HANDOFF_DIR);
 	const [handoffDirError, setHandoffDirError] = useState<string | null>(null);
 	const [savedNote, setSavedNote] = useState<string | null>(null);
@@ -22,8 +29,17 @@ export function GeneralSettings() {
 			if (v) setScanHistoryLimit(v);
 		});
 		void getConfig("ssh_remote_host").then((v) => {
-			if (v) setSshRemoteHost(v);
+			setSshRemoteHost(v?.trim() ?? "");
 		});
+		void Promise.all([getConfig("personal_owners"), getConfig("gh_username")]).then(
+			([owners, ghUser]) => {
+				if (owners?.trim()) {
+					setPersonalOwners(owners.trim());
+				} else if (ghUser?.trim()) {
+					setPersonalOwners(ghUser.trim());
+				}
+			},
+		);
 		void getConfig("handoff_dir").then((v) => {
 			if (v) setHandoffDir(sanitizeHandoffDir(v) ?? DEFAULT_HANDOFF_DIR);
 		});
@@ -62,10 +78,25 @@ export function GeneralSettings() {
 
 	function saveSshRemoteHost() {
 		const trimmed = sshRemoteHost.trim();
-		if (trimmed.length > 0) {
-			void setConfig("ssh_remote_host", trimmed);
-			flashSaved();
+		setSshRemoteHost(trimmed);
+		void setConfig("ssh_remote_host", trimmed);
+		flashSaved();
+	}
+
+	function savePersonalOwners() {
+		const list = personalOwners
+			.split(",")
+			.map((s) => s.trim().toLowerCase())
+			.filter((s) => s.length > 0);
+		const normalized = list.join(", ");
+		setPersonalOwners(normalized);
+		void setConfig("personal_owners", normalized);
+		if (list.length > 0) {
+			void syncScannerSetupConfig({ personalOwners: list }).catch(() => {
+				// Best-effort sync to CLI config.json
+			});
 		}
+		flashSaved();
 	}
 
 	function saveHandoffDir() {
@@ -166,11 +197,33 @@ export function GeneralSettings() {
 						value={sshRemoteHost}
 						onChange={(e) => setSshRemoteHost(e.target.value)}
 						onBlur={saveSshRemoteHost}
-						placeholder="pendragon"
+						placeholder="my-linux-host (optional)"
 						className="rt-input w-full px-2.5 font-mono"
 					/>
 					<p className="text-[11px] text-[var(--text-3)]">
-						Fallback alias when Worker sync is off.
+						Optional SSH host alias shown when Worker sync is off. Leave blank to hide.
+					</p>
+				</div>
+
+				<div className="rt-sunken space-y-1.5 p-3 sm:col-span-2">
+					<label
+						htmlFor="personal-owners"
+						className="block text-xs font-semibold text-[var(--text)]"
+					>
+						Personal GitHub owner(s)
+					</label>
+					<input
+						id="personal-owners"
+						type="text"
+						value={personalOwners}
+						onChange={(e) => setPersonalOwners(e.target.value)}
+						onBlur={savePersonalOwners}
+						placeholder="your-github-username"
+						className="rt-input w-full max-w-md px-2.5 font-mono"
+					/>
+					<p className="text-[11px] text-[var(--text-3)]">
+						Comma-separated GitHub usernames treated as personal repos during Repo Prep (other
+						owners default to shared-org PR mode).
 					</p>
 				</div>
 
@@ -192,6 +245,27 @@ export function GeneralSettings() {
 					</p>
 					{handoffDirError && <p className="text-[11px] text-[var(--danger)]">{handoffDirError}</p>}
 				</div>
+
+				{onRerunWizard && (
+					<div className="rt-sunken flex items-center justify-between gap-3 p-3 sm:col-span-2">
+						<div>
+							<div className="text-xs font-semibold text-[var(--text)]">
+								First-Time Setup Wizard
+							</div>
+							<p className="text-[11px] text-[var(--text-3)]">
+								Re-run the guided walkthrough to add directories, connect GitHub, or pair a Worker.
+							</p>
+						</div>
+						<button
+							type="button"
+							onClick={onRerunWizard}
+							className="rt-key inline-flex shrink-0 items-center gap-1.5"
+						>
+							<IconWand size={14} />
+							Run Setup Wizard
+						</button>
+					</div>
+				)}
 			</div>
 		</section>
 	);

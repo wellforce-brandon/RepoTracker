@@ -1,17 +1,17 @@
 ---
 name: repo-radar
-description: Answer "what fell off my radar" across Colt-Shine, Pendragon, and any tracked machine using read-only RepoTracker MCP tools.
+description: Answer "what fell off my radar" across all tracked machines using read-only RepoTracker MCP tools.
 user-invocable: true
-argument-hint: [optional: machine slug such as colt-shine or pendragon]
+argument-hint: [optional: machine slug such as my-desktop or linux-box]
 ---
 
 # Repo Radar
 
-Summarize what needs attention across Brandon's repositories on every machine using only read-only RepoTracker MCP tools.
+Summarize what needs attention across the user's repositories on every machine using only read-only RepoTracker MCP tools.
 
 ## Tool Calling Rules
 
-- Always check whether the RepoTracker tools are exposed directly (`list_machines`, `get_overview`, `list_attention`) or through the Wellforce MCP Hub (`SEARCH_TOOLS` / `GET_TOOL_SCHEMAS` / `MULTI_EXECUTE_TOOL` on `custom:repotracker`).
+- Check whether the RepoTracker tools are exposed directly (`list_machines`, `get_overview`, `list_attention`) or through an MCP hub/proxy.
 - Never modify repositories, delete branches or worktrees, drop stashes, or run git write commands.
 
 ## Workflow
@@ -24,7 +24,7 @@ Summarize what needs attention across Brandon's repositories on every machine us
 ## Reporting Format
 
 1. **Machine health first**: report any `stale: true` machines with their last-seen age.
-2. **Per-machine overview**: short counts line per machine (`Colt-Shine`, `Pendragon`, etc.).
+2. **Per-machine overview**: short counts line per tracked machine.
 3. **Top items grouped by machine**, ordered by severity (`3` High, `2` Medium, `1` Low) and age:
    - Call out `unpushed_work` and `dirty_default_branch` first (risk of lost work or blocked pulls).
    - Summarize `loose_plan_files`, `old_stash`, `idle_worktree`, `far_behind`, and `pr_waiting` concisely.

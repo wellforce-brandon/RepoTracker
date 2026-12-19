@@ -148,14 +148,14 @@ Prepare this repository for RepoTracker without losing a single rule, fact, or l
 4. Add `.repotracker/config.yml` with `convention_version: {version}` and `local_only: {local_only_flag}`.
 5. Add `.repotracker/CONVENTIONS.md` and `.repotracker/templates/plan.md` using the Convention Pack v{version} contents below.
 6. Insert the marked RepoTracker block into `AGENTS.md` (and any existing non-Claude agent file that points to `AGENTS.md`).
-7. (Optional) If Brandon asks to write confirmed topic tags into plan files, add `tags: [category, subtopic]` only to each plan's YAML frontmatter without altering the plan body.
+7. (Optional) If the user asks to write confirmed topic tags into plan files, add `tags: [category, subtopic]` only to each plan's YAML frontmatter without altering the plan body.
 {cursor_note}
 ## Lossless Restructure & Conflict Stop Rule
 - Move existing rules word for word; only headings and order may change.
 - Before committing, post in this thread:
   1. Units in, units out, merged duplicates, and open contradictions.
   2. Any duplicate rules (default: keep `AGENTS.md` copy) and every contradiction side by side.
-- **STOP and wait for Brandon's answers** if ANY contradiction is open or any unit is unmapped. Never pick a winner on contradictions.
+- **STOP and wait for the user's answers** if ANY contradiction is open or any unit is unmapped. Never pick a winner on contradictions.
 
 ## Required Verification Command
 Run this fixed command and confirm it exits `0` before committing:
@@ -215,7 +215,7 @@ Upgrade only the RepoTracker convention files that changed between v{from_versio
 1. Create branch `{branch}` from the up-to-date default branch.
 2. Replace `.repotracker/CONVENTIONS.md` and `.repotracker/templates/plan.md` with v{to_version}.
 3. Update `convention_version: {to_version}` in `.repotracker/config.yml`.
-4. Replace ONLY the text between `<!-- repotracker:begin ... -->` and `<!-- repotracker:end -->` in existing instruction files (if someone edited inside the marked block, show the diff and ask Brandon before overwriting).
+4. Replace ONLY the text between `<!-- repotracker:begin ... -->` and `<!-- repotracker:end -->` in existing instruction files (if someone edited inside the marked block, show the diff and ask the user before overwriting).
 5. Run `repotracker prep verify --repo \"{path}\" --version {to_version}` and confirm exit `0`.
 6. Commit on `{branch}` and call `mark_repo_prepped(repo_key=\"{key}\", branch=\"{branch}\", convention_version={to_version})`.
 

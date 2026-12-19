@@ -75,6 +75,19 @@ export interface GhStatus {
 	username: string | null;
 }
 
+export interface EnvironmentStatus {
+	git_installed: boolean;
+	git_version: string | null;
+	gh_installed: boolean;
+	gh_authenticated: boolean;
+	gh_username: string | null;
+	t3_available: boolean;
+	t3_version: string | null;
+	machine_id: string;
+	display_name: string;
+	os: string;
+}
+
 export function scanDirectoriesSequential(
 	directories: string[],
 	excluded?: string[],
@@ -117,6 +130,24 @@ export function fetchGithubRepos(): Promise<GitHubRepo[]> {
 
 export function checkGhStatus(): Promise<GhStatus> {
 	return invoke<GhStatus>("check_gh_status");
+}
+
+export function checkEnvironmentStatus(): Promise<EnvironmentStatus> {
+	return invoke<EnvironmentStatus>("check_environment_status");
+}
+
+export async function syncScannerSetupConfig(params: {
+	scanRoots?: string[];
+	personalOwners?: string[];
+}): Promise<WorkerConfig> {
+	const raw = await invoke<unknown>("sync_scanner_setup_config", {
+		scanRoots: params.scanRoots ?? null,
+		personalOwners: params.personalOwners ?? null,
+	});
+	if (!isWorkerConfig(raw)) {
+		throw new Error("Invalid worker config returned from backend");
+	}
+	return raw;
 }
 
 export interface RepoEntryInfo {

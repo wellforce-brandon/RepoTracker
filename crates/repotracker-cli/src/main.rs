@@ -179,7 +179,7 @@ pub enum TokenAction {
 
 #[derive(Args)]
 pub struct PairArgs {
-    /// Worker base URL (e.g. https://repotracker.repotracker-worker.workers.dev)
+    /// Worker base URL (e.g. https://repotracker.your-subdomain.workers.dev)
     pub server_url: String,
     /// One-time pairing code (RT-XXXX-XXXX-XXXX)
     pub code: String,

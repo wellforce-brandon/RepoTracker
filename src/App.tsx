@@ -59,6 +59,7 @@ export function App() {
 	} = useMachineSnapshots();
 
 	const [initError, setInitError] = useState<string | null>(null);
+	const [wizardCanCancel, setWizardCanCancel] = useState(false);
 
 	useEffect(() => {
 		let cancelled = false;
@@ -143,9 +144,9 @@ export function App() {
 	}, [repos, localSnapshot]);
 
 	const compareMachines = useMemo<MachineReposInput[]>(() => {
-		const localId = workerConfig?.machine_id ?? localSnapshot?.machine.machine_id ?? "colt-shine";
+		const localId = workerConfig?.machine_id ?? localSnapshot?.machine.machine_id ?? "this-machine";
 		const localDisplay =
-			localSnapshot?.machine.display_name || workerConfig?.display_name || "Colt-Shine";
+			localSnapshot?.machine.display_name || workerConfig?.display_name || "This Machine";
 		if (workerConfigured && workerMachines.length > 0) {
 			const machines: MachineReposInput[] = [];
 			let hasLocal = false;
@@ -236,10 +237,19 @@ export function App() {
 			content = (
 				<WizardShell
 					onComplete={() => {
+						setWizardCanCancel(false);
 						forceRescanRef.current = true;
 						void refreshWorkerMeta();
 						setAppState("scanning");
 					}}
+					onCancel={
+						wizardCanCancel
+							? () => {
+									setWizardCanCancel(false);
+									setAppState("dashboard");
+								}
+							: undefined
+					}
 				/>
 			);
 			break;
@@ -296,6 +306,10 @@ export function App() {
 						await refreshLocalSnapshot();
 					}}
 					onWorkerChanged={refreshWorkerMeta}
+					onRerunWizard={() => {
+						setWizardCanCancel(true);
+						setAppState("wizard");
+					}}
 				/>
 			);
 			break;

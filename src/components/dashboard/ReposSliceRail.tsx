@@ -94,11 +94,11 @@ export function ReposSliceRail({
 							</span>
 						</button>
 					))
-				) : (
+				) : sshLabel ? (
 					<button
 						type="button"
-						aria-current={activeMachine === "pendragon" ? "true" : undefined}
-						onClick={() => onSelectMachine("pendragon")}
+						aria-current={activeMachine === "ssh" ? "true" : undefined}
+						onClick={() => onSelectMachine("ssh")}
 						className="rt-rail-item"
 					>
 						<span className="flex min-w-0 items-center gap-2">
@@ -111,7 +111,7 @@ export function ReposSliceRail({
 							</span>
 						)}
 					</button>
-				)}
+				) : null}
 
 				{canShowAllTab && (
 					<button
@@ -187,7 +187,7 @@ export function ReposSliceRail({
 						)}
 					</div>
 				)}
-				{!workerConfigured && activeMachine === "pendragon" && remoteSnapshot && (
+				{!workerConfigured && activeMachine === "ssh" && remoteSnapshot && (
 					<div className="truncate">
 						SSH {formatScannedTime(remoteSnapshot.scanned_at)} ({remoteSnapshot.duration_ms}ms)
 					</div>

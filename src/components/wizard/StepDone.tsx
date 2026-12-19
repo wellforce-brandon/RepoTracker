@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { scanDirectory } from "@/db/schema";
 import { setConfig } from "@/hooks/useConfig";
 import { db } from "@/lib/drizzle-bridge";
+import { syncScannerSetupConfig } from "@/lib/tauri";
 
 interface StepDoneProps {
 	directories: string[];
@@ -36,6 +37,11 @@ export function StepDone({
 				}
 				await setConfig("excluded_repos", JSON.stringify([...excludedLocal, ...excludedGithub]));
 				await setConfig("setup_complete", "true");
+				try {
+					await syncScannerSetupConfig({ scanRoots: directories });
+				} catch {
+					// Best-effort sync to CLI scanner config.json
+				}
 				setStatus("done");
 				timeoutId = setTimeout(onComplete, 1000);
 			} catch (err) {

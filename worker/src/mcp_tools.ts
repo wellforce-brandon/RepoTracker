@@ -42,7 +42,7 @@ import type { Env } from "./types";
 export function createRepoTrackerMcpServer(env: Env, scope: McpScope = "write"): McpServer {
 	const server = new McpServer({
 		name: "repotracker",
-		version: "1.18.1",
+		version: "1.20.0",
 	});
 
 	server.registerTool(
@@ -50,7 +50,7 @@ export function createRepoTrackerMcpServer(env: Env, scope: McpScope = "write"):
 		{
 			title: "RepoTracker: List Machines",
 			description:
-				"RepoTracker radar: list registered machines (such as Colt-Shine and Pendragon) with OS, git version, last snapshot time, and stale flag.",
+				"RepoTracker radar: list registered machines with OS, git version, last snapshot time, and stale flag.",
 			inputSchema: z.object({
 				limit: optInt(),
 				cursor: optString(),
@@ -228,7 +228,7 @@ export function createRepoTrackerMcpServer(env: Env, scope: McpScope = "write"):
 		{
 			title: "RepoTracker: Compare Machines",
 			description:
-				"RepoTracker cross-machine check: compare repositories across machines (Colt-Shine vs Pendragon) by repo_key for branch drift, ahead/behind counts, dirty state, and commit SHA mismatches.",
+				"RepoTracker cross-machine check: compare repositories across paired machines by repo_key for branch drift, ahead/behind counts, dirty state, and commit SHA mismatches.",
 			inputSchema: z.object({
 				repo_key: optString(),
 				only_diff: optBool(),

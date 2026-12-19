@@ -1,8 +1,50 @@
 use tauri::Emitter;
 use super::process::hidden_command;
+use repotracker_core::config::load_config;
+use repotracker_core::process::detect_git_version;
+use repotracker_core::t3_launcher::detect_t3_status;
 use tokio::time::{timeout, Duration};
 
 const GH_TIMEOUT: Duration = Duration::from_secs(120);
+
+#[derive(serde::Serialize)]
+pub struct EnvironmentStatus {
+    pub git_installed: bool,
+    pub git_version: Option<String>,
+    pub gh_installed: bool,
+    pub gh_authenticated: bool,
+    pub gh_username: Option<String>,
+    pub t3_available: bool,
+    pub t3_version: Option<String>,
+    pub machine_id: String,
+    pub display_name: String,
+    pub os: String,
+}
+
+#[tauri::command]
+pub async fn check_environment_status() -> Result<EnvironmentStatus, String> {
+    let git_ver = detect_git_version().await;
+    let gh = check_gh_status().await.unwrap_or(GhStatus {
+        installed: false,
+        authenticated: false,
+        username: None,
+    });
+    let t3 = detect_t3_status().await;
+    let cfg = load_config().unwrap_or_default();
+
+    Ok(EnvironmentStatus {
+        git_installed: git_ver.is_some(),
+        git_version: git_ver.map(|(_, _, _, s)| s),
+        gh_installed: gh.installed,
+        gh_authenticated: gh.authenticated,
+        gh_username: gh.username,
+        t3_available: t3.available,
+        t3_version: t3.version,
+        machine_id: cfg.machine_id,
+        display_name: cfg.display_name,
+        os: std::env::consts::OS.to_string(),
+    })
+}
 
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct GitHubRepo {

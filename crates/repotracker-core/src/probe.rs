@@ -43,6 +43,7 @@ pub struct ProbeOptions {
     pub repo_plan_globs: BTreeMap<String, Vec<String>>,
     pub repo_overrides: BTreeMap<String, RepoPlanOverride>,
     pub repo_aliases: BTreeMap<String, String>,
+    pub personal_owners: Vec<String>,
 }
 
 impl Default for ProbeOptions {
@@ -64,6 +65,7 @@ impl Default for ProbeOptions {
             repo_plan_globs: BTreeMap::new(),
             repo_overrides: BTreeMap::new(),
             repo_aliases: BTreeMap::new(),
+            personal_owners: Vec::new(),
         }
     }
 }
@@ -198,6 +200,7 @@ pub async fn probe_repo(repo_path: &Path, machine_id: &str, opts: &ProbeOptions)
         is_dirty,
         status.detached,
         app_ov,
+        &opts.personal_owners,
     );
     let prep_summary = Some(to_prep_summary(&prep_report));
     let pull_safety = analyze_pull_safety(

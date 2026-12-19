@@ -61,6 +61,7 @@ fn build_scan_request(cfg: &AppScannerConfig, fetch: bool) -> ScanRequest {
             redact_subjects: cfg.redact_subjects,
             redacted_repos: cfg.redacted_repos.clone(),
             allow_safe_directory: false,
+            personal_owners: cfg.personal_owners.clone(),
             ..ProbeOptions::default()
         },
         concurrency: 8,

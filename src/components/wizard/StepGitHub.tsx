@@ -1,14 +1,14 @@
-import {
-	IconBrandGithub,
-	IconCheck,
-	IconLoader2,
-	IconX,
-} from "@tabler/icons-react";
-import { useMemo, useState } from "react";
-import { useGitHub } from "@/hooks/useGitHub";
+import { IconBrandGithub, IconCheck, IconLoader2, IconX } from "@tabler/icons-react";
+import { useCallback, useMemo, useState } from "react";
 import { setConfig } from "@/hooks/useConfig";
-import { type GitHubRepo, type RepoEntryInfo, fetchGithubRepos } from "@/lib/tauri";
+import { useGitHub } from "@/hooks/useGitHub";
 import { normalizeGitUrl } from "@/lib/git-utils";
+import {
+	fetchGithubRepos,
+	type GitHubRepo,
+	type RepoEntryInfo,
+	syncScannerSetupConfig,
+} from "@/lib/tauri";
 
 interface StepGitHubProps {
 	onNext: () => void;
@@ -35,12 +35,12 @@ export function StepGitHub({ onNext, onBack, setExcludedGithub, localRepos }: St
 		return urls;
 	}, [localRepos]);
 
-	function isLocalMatch(repo: GitHubRepo): boolean {
-		return (
+	const isLocalMatch = useCallback(
+		(repo: GitHubRepo): boolean =>
 			localRemoteUrls.has(normalizeGitUrl(repo.clone_url)) ||
-			localRemoteUrls.has(normalizeGitUrl(repo.ssh_url))
-		);
-	}
+			localRemoteUrls.has(normalizeGitUrl(repo.ssh_url)),
+		[localRemoteUrls],
+	);
 
 	// Find the local folder name for a matched repo
 	function localFolderName(repo: GitHubRepo): string | null {
@@ -62,7 +62,7 @@ export function StepGitHub({ onNext, onBack, setExcludedGithub, localRepos }: St
 			if (!aLocal && bLocal) return 1;
 			return a.full_name.localeCompare(b.full_name);
 		});
-	}, [githubRepos, localRemoteUrls]);
+	}, [githubRepos, isLocalMatch]);
 
 	const localMatchCount = githubRepos.filter(isLocalMatch).length;
 	const githubOnlyCount = githubRepos.length - localMatchCount;
@@ -70,6 +70,11 @@ export function StepGitHub({ onNext, onBack, setExcludedGithub, localRepos }: St
 	async function handleContinue() {
 		if (status?.username) {
 			await setConfig("gh_username", status.username);
+			try {
+				await syncScannerSetupConfig({ personalOwners: [status.username] });
+			} catch {
+				// Best-effort sync to scanner config.json
+			}
 		}
 
 		// Fetch repos if not already fetched
@@ -90,11 +95,7 @@ export function StepGitHub({ onNext, onBack, setExcludedGithub, localRepos }: St
 		}
 
 		// Repos already shown, save exclusions and proceed
-		setExcludedGithub(
-			githubRepos
-				.filter((r) => excluded.has(r.html_url))
-				.map((r) => r.html_url),
-		);
+		setExcludedGithub(githubRepos.filter((r) => excluded.has(r.html_url)).map((r) => r.html_url));
 		onNext();
 	}
 
@@ -145,9 +146,7 @@ export function StepGitHub({ onNext, onBack, setExcludedGithub, localRepos }: St
 						</div>
 						<p className="text-sm text-muted-foreground">
 							Logged in as{" "}
-							<span className="font-mono font-medium text-foreground">
-								{status.username}
-							</span>
+							<span className="font-mono font-medium text-foreground">{status.username}</span>
 						</p>
 					</div>
 
@@ -164,9 +163,7 @@ export function StepGitHub({ onNext, onBack, setExcludedGithub, localRepos }: St
 						<div className="mt-4 rounded-lg border border-border bg-card">
 							<div className="flex items-center justify-between border-b border-border px-4 py-2">
 								<span className="text-xs text-muted-foreground">
-									{localMatchCount > 0 && (
-										<>{localMatchCount} matched to local repos · </>
-									)}
+									{localMatchCount > 0 && <>{localMatchCount} matched to local repos · </>}
 									{selectedCount} of {githubOnlyCount} GitHub-only selected
 								</span>
 								<button
@@ -185,9 +182,7 @@ export function StepGitHub({ onNext, onBack, setExcludedGithub, localRepos }: St
 										<label
 											key={repo.html_url}
 											className={`flex items-center gap-2 rounded px-2 py-1 text-sm ${
-												matched
-													? "cursor-default opacity-60"
-													: "cursor-pointer hover:bg-muted"
+												matched ? "cursor-default opacity-60" : "cursor-pointer hover:bg-muted"
 											}`}
 										>
 											<input
@@ -198,9 +193,7 @@ export function StepGitHub({ onNext, onBack, setExcludedGithub, localRepos }: St
 												className="h-3.5 w-3.5 rounded border-border"
 											/>
 											<div className="min-w-0 flex-1">
-												<span className="truncate font-mono text-xs">
-													{repo.full_name}
-												</span>
+												<span className="truncate font-mono text-xs">{repo.full_name}</span>
 											</div>
 											{matched && (
 												<span className="shrink-0 rounded-full bg-success/20 px-2 py-0.5 text-[10px] font-medium text-success">
@@ -222,9 +215,7 @@ export function StepGitHub({ onNext, onBack, setExcludedGithub, localRepos }: St
 					</div>
 					<p className="mb-3 text-sm text-muted-foreground">
 						Run{" "}
-						<code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
-							gh auth login
-						</code>{" "}
+						<code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">gh auth login</code>{" "}
 						in your terminal, then click refresh.
 					</p>
 					<button
@@ -242,8 +233,8 @@ export function StepGitHub({ onNext, onBack, setExcludedGithub, localRepos }: St
 						<span className="font-medium">GitHub CLI not found</span>
 					</div>
 					<p className="text-sm text-muted-foreground">
-						Install the GitHub CLI to sync remote repositories. You can skip
-						this step and use local repos only.
+						Install the GitHub CLI to sync remote repositories. You can skip this step and use local
+						repos only.
 					</p>
 				</div>
 			)}

@@ -30,6 +30,7 @@ pub async fn scan_local_snapshot(
         repo_plan_globs: cfg.repo_plan_globs,
         repo_overrides: cfg.repo_overrides,
         repo_aliases: cfg.repo_aliases,
+        personal_owners: cfg.personal_owners,
         ..ProbeOptions::default()
     };
 

@@ -200,7 +200,7 @@ export function registerJobMcpTools(server: McpServer, env: Env, scope: McpScope
 			{
 				title: "RepoTracker: Update App or CLI on Remote Machine",
 				description:
-					"RepoTracker remote jobs: queue a self-update job on a paired machine (e.g. colt-shine desktop app via signed Tauri updater, or pendragon Linux CLI via clean git pull --ff-only + cargo build --release). Pass check_only: true to check for updates without restarting.",
+					"RepoTracker remote jobs: queue a self-update job on a paired machine (e.g. Windows desktop app via signed Tauri updater, or Linux CLI via clean git pull --ff-only + cargo build --release). Pass check_only: true to check for updates without restarting.",
 				inputSchema: z.object({
 					machine_id: z.string().min(1),
 					check_only: optBool(),

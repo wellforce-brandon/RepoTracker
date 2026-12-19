@@ -12,9 +12,9 @@ export function allowStaticTokens(env: Env): boolean {
 	return env.ALLOW_STATIC_TOKENS?.trim().toLowerCase() !== "false";
 }
 
-function parseDefaultAdminMachineIds(raw?: string): Set<string> {
+export function parseDefaultAdminMachineIds(raw?: string): Set<string> {
 	if (!raw || raw.trim().length === 0) {
-		return new Set(["colt-shine"]);
+		return new Set();
 	}
 	return new Set(
 		raw

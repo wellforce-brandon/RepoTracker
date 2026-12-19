@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { getConfig } from "@/hooks/useConfig";
 import {
 	prepBuildHandoff,
 	prepLaunchT3,
@@ -15,8 +16,6 @@ import type {
 } from "@/types/prep";
 import { type RepoState, workingTreeDirtyCount } from "@/types/snapshot";
 
-const PERSONAL_OWNERS = new Set(["wellforce-brandon"]);
-
 export interface PrepRepoQueueItem {
 	repo: RepoState;
 	dirty: boolean;
@@ -26,11 +25,12 @@ export interface PrepRepoQueueItem {
 	conventionVersion: number | null;
 }
 
-function isSharedOrgRepo(repo: RepoState): boolean {
+function isSharedOrgRepo(repo: RepoState, personalOwners: Set<string>): boolean {
+	if (personalOwners.size === 0) return false;
 	const key = repo.repo_key.toLowerCase();
 	if (!key.startsWith("github.com/")) return false;
 	const owner = key.slice("github.com/".length).split("/")[0] ?? "";
-	return owner.length > 0 && !PERSONAL_OWNERS.has(owner);
+	return owner.length > 0 && !personalOwners.has(owner);
 }
 
 function defaultStateFromRepo(repo: RepoState, targetVersion: number): string {
@@ -52,6 +52,7 @@ export function usePrepWizard(params: {
 }) {
 	const { open, repos, workerConfigured, onRefreshLocalPlans } = params;
 	const [workerStates, setWorkerStates] = useState<Map<string, WorkerPrepStateItem>>(new Map());
+	const [personalOwners, setPersonalOwners] = useState<Set<string>>(() => new Set());
 	const [targetVersion, setTargetVersion] = useState(1);
 	const [selectedKey, setSelectedKey] = useState<string | null>(null);
 	const [mode, setMode] = useState<PrepHandoffMode>("initial");
@@ -68,7 +69,7 @@ export function usePrepWizard(params: {
 			.filter((r) => Boolean(r.path) && !r.error)
 			.map((repo) => {
 				const dirty = workingTreeDirtyCount(repo.working_tree) > 0 || repo.detached;
-				const isSharedOrg = isSharedOrgRepo(repo);
+				const isSharedOrg = isSharedOrgRepo(repo, personalOwners);
 				const tier: 0 | 1 | 2 = dirty ? 2 : isSharedOrg ? 1 : 0;
 				const remote = workerStates.get(repo.repo_key.toLowerCase());
 				const prepState = remote?.state ?? defaultStateFromRepo(repo, targetVersion);
@@ -82,12 +83,35 @@ export function usePrepWizard(params: {
 				a.repo.name.localeCompare(b.repo.name, undefined, { sensitivity: "base" }),
 		);
 		return items;
-	}, [repos, workerStates, targetVersion]);
+	}, [repos, workerStates, targetVersion, personalOwners]);
 
 	const selectedItem = useMemo(
 		() => queue.find((item) => item.repo.repo_key === selectedKey) ?? queue[0] ?? null,
 		[queue, selectedKey],
 	);
+
+	// Load configured personal owners (gh_username + optional personal_owners)
+	useEffect(() => {
+		if (!open) return;
+		let cancelled = false;
+		void Promise.all([getConfig("gh_username"), getConfig("personal_owners")]).then(
+			([ghUser, extra]) => {
+				if (cancelled) return;
+				const next = new Set<string>();
+				if (ghUser?.trim()) next.add(ghUser.trim().toLowerCase());
+				if (extra) {
+					for (const part of extra.split(",")) {
+						const clean = part.trim().toLowerCase();
+						if (clean) next.add(clean);
+					}
+				}
+				setPersonalOwners(next);
+			},
+		);
+		return () => {
+			cancelled = true;
+		};
+	}, [open]);
 
 	// Load worker prep states on open and resume at next unprepped repo
 	useEffect(() => {
@@ -108,6 +132,20 @@ export function usePrepWizard(params: {
 				}
 			}
 			if (cancelled) return;
+			const [ghUser, extraOwners] = await Promise.all([
+				getConfig("gh_username"),
+				getConfig("personal_owners"),
+			]);
+			if (cancelled) return;
+			const ownersSet = new Set<string>();
+			if (ghUser?.trim()) ownersSet.add(ghUser.trim().toLowerCase());
+			if (extraOwners) {
+				for (const part of extraOwners.split(",")) {
+					const clean = part.trim().toLowerCase();
+					if (clean) ownersSet.add(clean);
+				}
+			}
+			setPersonalOwners(ownersSet);
 			setTargetVersion(target);
 			setWorkerStates(remoteMap);
 
@@ -115,7 +153,7 @@ export function usePrepWizard(params: {
 				.filter((r) => Boolean(r.path) && !r.error)
 				.map((repo) => {
 					const dirty = workingTreeDirtyCount(repo.working_tree) > 0 || repo.detached;
-					const tier = dirty ? 2 : isSharedOrgRepo(repo) ? 1 : 0;
+					const tier = dirty ? 2 : isSharedOrgRepo(repo, ownersSet) ? 1 : 0;
 					const st =
 						remoteMap.get(repo.repo_key.toLowerCase())?.state ?? defaultStateFromRepo(repo, target);
 					return { repo, tier, st };

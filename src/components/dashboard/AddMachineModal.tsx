@@ -33,7 +33,7 @@ export function AddMachineModal({
 	if (!open) return null;
 
 	const workerUrlDisplay =
-		workerServerUrl?.trim() || "https://repotracker.repotracker-worker.workers.dev";
+		workerServerUrl?.trim() || "https://repotracker.your-subdomain.workers.dev";
 	const cliCommand = created ? `repotracker pair ${workerUrlDisplay} ${created.code}` : "";
 
 	async function handleGenerate() {

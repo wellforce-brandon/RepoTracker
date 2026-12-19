@@ -168,7 +168,7 @@ export function WorkerSettings({ onWorkerChanged }: WorkerSettingsProps) {
 						type="text"
 						value={machineId}
 						onChange={(e) => setMachineId(e.target.value)}
-						placeholder="colt-shine"
+						placeholder="my-desktop"
 						className="rt-input w-full px-3 font-mono text-xs"
 					/>
 				</div>
@@ -184,7 +184,7 @@ export function WorkerSettings({ onWorkerChanged }: WorkerSettingsProps) {
 						type="text"
 						value={displayName}
 						onChange={(e) => setDisplayName(e.target.value)}
-						placeholder="Colt-Shine"
+						placeholder="My Desktop"
 						className="rt-input w-full px-3 text-xs"
 					/>
 				</div>

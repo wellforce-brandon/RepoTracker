@@ -179,5 +179,14 @@ async fn build_scan_report(repo: &std::path::Path) -> repotracker_core::prep_sca
         .iter()
         .find(|(k, _)| k.eq_ignore_ascii_case(&repo_key) || k.eq_ignore_ascii_case(&name))
         .map(|(_, v)| v);
-    scan_repo_for_prep(repo, &repo_key, &name, remote_url.as_deref(), dirty, detached, ov)
+    scan_repo_for_prep(
+        repo,
+        &repo_key,
+        &name,
+        remote_url.as_deref(),
+        dirty,
+        detached,
+        ov,
+        &cfg.personal_owners,
+    )
 }

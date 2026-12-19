@@ -81,9 +81,10 @@ ehthumbs.db
 *.log
 logs/
 
-# Cloudflare Wrangler local artifacts
+# Cloudflare Wrangler local artifacts & personal deployment config
 .wrangler/
 worker/dist/
+worker/wrangler.toml
 
 # Temporary files
 tmp/

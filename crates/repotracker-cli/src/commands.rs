@@ -74,6 +74,7 @@ pub async fn run_scan_cmd(args: ScanArgs) -> u8 {
         repo_plan_globs: cfg.repo_plan_globs.clone(),
         repo_overrides: cfg.repo_overrides.clone(),
         repo_aliases: cfg.repo_aliases.clone(),
+        personal_owners: cfg.personal_owners.clone(),
         ..ProbeOptions::default()
     };
 

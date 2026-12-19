@@ -1,4 +1,4 @@
-import { parseMachineTokens, sha256Hex } from "./auth";
+import { parseDefaultAdminMachineIds, parseMachineTokens, sha256Hex } from "./auth";
 import { toInt } from "./db";
 import {
 	type AcceptJobsFrom,
@@ -264,6 +264,25 @@ export async function redeemPairingCode(
 	const bearerToken = `rtk_${randomHex(32)}`;
 	const tokenHash = await sha256Hex(bearerToken);
 
+	// Promote the very first enrolled machine on a fresh deployment to admin automatically
+	// when no admin machine exists in D1 and no static ADMIN_MACHINE_IDS are configured.
+	const configuredAdmins = parseDefaultAdminMachineIds(env.ADMIN_MACHINE_IDS);
+	let initialRole: "admin" | "member" = configuredAdmins.has(machineId.toLowerCase())
+		? "admin"
+		: "member";
+	if (initialRole === "member" && configuredAdmins.size === 0) {
+		try {
+			const adminCountRow = await env.DB.prepare(
+				"SELECT COUNT(*) AS cnt FROM machines WHERE role = 'admin'",
+			).first<{ cnt: unknown }>();
+			if (toInt(adminCountRow?.cnt) === 0) {
+				initialRole = "admin";
+			}
+		} catch {
+			// Older DB without role column: keep member default
+		}
+	}
+
 	await env.DB.batch([
 		env.DB.prepare(
 			`INSERT INTO machine_tokens (token_hash, machine_id, label, created_at)
@@ -271,8 +290,8 @@ export async function redeemPairingCode(
 		).bind(tokenHash, machineId, `Paired ${displayName}`, nowSecs),
 		env.DB.prepare(
 			`INSERT INTO machines
-       (machine_id, display_name, os, git_version, app_version, last_seen_at, last_snapshot_id, scan_interval_secs)
-       VALUES (?1, ?2, ?3, ?4, ?5, CAST(?6 AS INTEGER), NULL, CAST(?7 AS INTEGER))
+       (machine_id, display_name, os, git_version, app_version, last_seen_at, last_snapshot_id, scan_interval_secs, role)
+       VALUES (?1, ?2, ?3, ?4, ?5, CAST(?6 AS INTEGER), NULL, CAST(?7 AS INTEGER), ?8)
        ON CONFLICT(machine_id) DO UPDATE SET
          display_name = excluded.display_name,
          os = excluded.os,
@@ -282,7 +301,16 @@ export async function redeemPairingCode(
          revoked_at = NULL,
          revoked_reason = NULL,
          last_auth_error = NULL`,
-		).bind(machineId, displayName, osName, gitVersion, appVersion, nowSecs, defaultInterval),
+		).bind(
+			machineId,
+			displayName,
+			osName,
+			gitVersion,
+			appVersion,
+			nowSecs,
+			defaultInterval,
+			initialRole,
+		),
 	]);
 
 	return {

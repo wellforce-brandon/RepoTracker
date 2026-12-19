@@ -1,0 +1,25 @@
+# Copy this file to worker/wrangler.toml (or run `pnpm --dir worker run setup`).
+# worker/wrangler.toml is gitignored so your personal Cloudflare IDs stay local.
+
+name = "repotracker"
+main = "src/index.ts"
+compatibility_date = "2026-12-17"
+
+# Optional: set your Cloudflare Account ID if you belong to multiple accounts.
+# Find it with `npx wrangler whoami`.
+# account_id = "your-cloudflare-account-id"
+
+[triggers]
+crons = ["*/30 * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "repotracker"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+[vars]
+DEFAULT_SCAN_INTERVAL_SECS = "1800"
+ALLOW_STATIC_TOKENS = "false"
+# Optional comma-separated machine_ids treated as admin even before D1 role is set:
+# ADMIN_MACHINE_IDS = "my-desktop"

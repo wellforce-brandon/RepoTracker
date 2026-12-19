@@ -1,12 +1,13 @@
 {
 	"name": "repotracker-worker",
-	"version": "1.18.1",
+	"version": "1.20.0",
 	"private": true,
 	"type": "module",
 	"scripts": {
 		"typecheck": "tsc --noEmit",
 		"test": "vitest run",
-		"check-bundle": "wrangler deploy --dry-run --outdir dist && node -e \"await import('./dist/index.js'); console.log('bundle ok')\""
+		"setup": "node ../scripts/setup-worker.mjs",
+		"check-bundle": "node -e \"import('node:fs').then(fs => { const cfg = fs.existsSync('wrangler.toml') ? 'wrangler.toml' : 'wrangler.toml.example'; import('node:child_process').then(cp => { cp.execFileSync(process.platform === 'win32' ? 'npx.cmd' : 'npx', ['wrangler', 'deploy', '--dry-run', '--outdir', 'dist', '-c', cfg], { stdio: 'inherit', shell: process.platform === 'win32' }); }); })\" && node -e \"await import('./dist/index.js'); console.log('bundle ok')\""
 	},
 	"dependencies": {
 		"@modelcontextprotocol/server": "^2.6.0",

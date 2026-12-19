@@ -3,7 +3,7 @@
 This runbook describes how coding agents (Claude Code, T3 Code, Codex, or Gemini) review plans, assign topic tags, confirm overlaps, and verify repository Prep using RepoTracker's MCP tools without needing any separate Worker LLM API key.
 
 ## Token Scope Requirements
-- **Read-only checks** work with a `read`-scoped D1 MCP token (for example, through Wellforce MCP Hub):
+- **Read-only checks** work with a `read`-scoped D1 MCP token:
   - `list_plans`, `get_plan`, `get_plan_progress`, `list_open_items`
   - `list_plans_needing_review`, `get_plan_for_review`, `list_tags`, `list_tag_suggestions`
   - `list_overlap_candidates`, `list_overlaps`, `get_overlap_cluster`, `find_similar_plans`
@@ -23,7 +23,7 @@ This runbook describes how coding agents (Claude Code, T3 Code, Codex, or Gemini
    - Pick 1 to 3 tags from the active taxonomy. If a genuinely new subtopic is needed, include it in `tags` and RepoTracker will queue it automatically in `tag_proposals` rather than mutating the taxonomy.
    - Call `set_plan_tags(repo_key, path, tags=[...], source="ai", model="<your-model>", content_hash="<hash>")`.
      - If the plan changed while you were reviewing, the Worker returns `ignored_reason: "stale_hash"` so stale labels are never written.
-     - If Brandon already set manual tags or frontmatter tags, precedence (`frontmatter > manual > AI > keyword`) keeps those intact.
+     - If the user already set manual tags or frontmatter tags, precedence (`frontmatter > manual > AI > keyword`) keeps those intact.
    - If the plan's text clearly shows it is completed, parked, dropped, or superseded (and it lacks frontmatter `status:`), call `set_plan_status(repo_key, path, status="...", source="ai", model="<your-model>", content_hash="<hash>")`.
    - If no tag changes were needed, call `mark_reviewed(repo_key, path, content_hash="<hash>", model="<your-model>")`.
 

@@ -8,6 +8,7 @@ import {
 	workerSetToken,
 } from "@/lib/tauri";
 import type { WorkerConfig } from "@/types/worker";
+import { WorkerDeployGuide } from "./WorkerDeployGuide";
 
 interface StepWorkerProps {
 	onNext: () => void;
@@ -15,7 +16,7 @@ interface StepWorkerProps {
 }
 
 export function StepWorker({ onNext, onBack }: StepWorkerProps) {
-	const [mode, setMode] = useState<"pair" | "manual">("pair");
+	const [mode, setMode] = useState<"pair" | "deploy" | "manual">("pair");
 	const [cfg, setCfg] = useState<WorkerConfig | null>(null);
 	const [serverUrl, setServerUrl] = useState("");
 	const [machineId, setMachineId] = useState("");
@@ -108,7 +109,7 @@ export function StepWorker({ onNext, onBack }: StepWorkerProps) {
 				status, or skip to run local-only.
 			</p>
 
-			<div className="mb-3 grid grid-cols-2 gap-2 rounded-lg border border-border bg-card p-1">
+			<div className="mb-3 grid grid-cols-3 gap-1.5 rounded-lg border border-border bg-card p-1">
 				<button
 					type="button"
 					onClick={() => {
@@ -117,11 +118,25 @@ export function StepWorker({ onNext, onBack }: StepWorkerProps) {
 					}}
 					className={
 						mode === "pair"
-							? "rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground"
-							: "rounded-md px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground"
+							? "rounded-md bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground"
+							: "rounded-md px-2.5 py-1.5 text-xs text-muted-foreground hover:text-foreground"
 					}
 				>
-					Pair with Code (Recommended)
+					Pair with Code
+				</button>
+				<button
+					type="button"
+					onClick={() => {
+						setMode("deploy");
+						setErrorMsg(null);
+					}}
+					className={
+						mode === "deploy"
+							? "rounded-md bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground"
+							: "rounded-md px-2.5 py-1.5 text-xs text-muted-foreground hover:text-foreground"
+					}
+				>
+					Deploy New Worker
 				</button>
 				<button
 					type="button"
@@ -131,15 +146,17 @@ export function StepWorker({ onNext, onBack }: StepWorkerProps) {
 					}}
 					className={
 						mode === "manual"
-							? "rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground"
-							: "rounded-md px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground"
+							? "rounded-md bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground"
+							: "rounded-md px-2.5 py-1.5 text-xs text-muted-foreground hover:text-foreground"
 					}
 				>
 					Manual Token
 				</button>
 			</div>
 
-			{mode === "pair" ? (
+			{mode === "deploy" ? (
+				<WorkerDeployGuide onReadyToPair={() => setMode("pair")} />
+			) : mode === "pair" ? (
 				<div className="mb-5 rounded-lg border border-border bg-card p-4">
 					<PairMachineForm
 						initialServerUrl={serverUrl}
@@ -186,7 +203,7 @@ export function StepWorker({ onNext, onBack }: StepWorkerProps) {
 								type="text"
 								value={machineId}
 								onChange={(e) => setMachineId(e.target.value)}
-								placeholder="colt-shine"
+								placeholder="my-desktop"
 								className="w-full rounded-md border border-border bg-background px-3 py-1.5 font-mono text-xs focus:border-primary focus:outline-none"
 							/>
 						</div>
@@ -202,7 +219,7 @@ export function StepWorker({ onNext, onBack }: StepWorkerProps) {
 								type="text"
 								value={displayName}
 								onChange={(e) => setDisplayName(e.target.value)}
-								placeholder="Colt-Shine"
+								placeholder="My Desktop"
 								className="w-full rounded-md border border-border bg-background px-3 py-1.5 text-xs focus:border-primary focus:outline-none"
 							/>
 						</div>

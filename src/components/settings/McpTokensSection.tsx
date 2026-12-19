@@ -89,7 +89,7 @@ export function McpTokensSection() {
 					type="text"
 					value={label}
 					onChange={(e) => setLabel(e.target.value)}
-					placeholder="Token label (e.g. Wellforce Hub)"
+					placeholder="Token label (e.g. Claude Desktop)"
 					aria-label="MCP token label"
 					className="min-w-[200px] flex-1 rounded-lg border border-border bg-card px-3 py-1.5 text-sm text-foreground outline-none focus:border-primary"
 				/>

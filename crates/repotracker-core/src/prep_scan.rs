@@ -6,8 +6,6 @@ use serde::{Deserialize, Serialize};
 use crate::repo_config::{load_repo_config, RepoPlanOverride, CURRENT_CONVENTION_VERSION};
 use crate::schema::RepoPrepSummary;
 
-const PERSONAL_OWNERS: [&str; 1] = ["wellforce-brandon"];
-
 const INSTRUCTION_CANDIDATES: [&str; 6] = [
     "AGENTS.md",
     "CLAUDE.md",
@@ -255,6 +253,7 @@ fn build_default_key_questions(repo_name: &str, combined_rules: &str) -> Vec<Pre
     qs
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn scan_repo_for_prep(
     repo_path: &Path,
     repo_key: &str,
@@ -263,11 +262,13 @@ pub fn scan_repo_for_prep(
     dirty: bool,
     detached: bool,
     app_override: Option<&RepoPlanOverride>,
+    personal_owners: &[String],
 ) -> PrepScanReport {
     let owner = extract_remote_owner(remote_url, repo_key);
-    let is_shared_org = owner
-        .as_deref()
-        .is_some_and(|o| !PERSONAL_OWNERS.iter().any(|p| p.eq_ignore_ascii_case(o)));
+    let is_shared_org = !personal_owners.is_empty()
+        && owner
+            .as_deref()
+            .is_some_and(|o| !personal_owners.iter().any(|p| p.eq_ignore_ascii_case(o)));
 
     let git_dir = repo_path.join(".git");
     let mid_merge_or_rebase = git_dir.join("MERGE_HEAD").exists()
@@ -416,5 +417,53 @@ pub fn to_prep_summary(report: &PrepScanReport) -> RepoPrepSummary {
         coverage_report_passed: report.coverage_report_passed,
         backup_dir_present: report.backup_dir_present,
         is_shared_org: report.is_shared_org,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::scan_repo_for_prep;
+    use tempfile::TempDir;
+
+    #[test]
+    fn classifies_shared_org_only_when_personal_owners_configured() {
+        let dir = TempDir::new().expect("tempdir");
+
+        let without_owners = scan_repo_for_prep(
+            dir.path(),
+            "github.com/alice/my-repo",
+            "my-repo",
+            Some("https://github.com/alice/my-repo.git"),
+            false,
+            false,
+            None,
+            &[],
+        );
+        assert!(!without_owners.is_shared_org);
+
+        let owners = vec!["alice".to_string()];
+        let personal = scan_repo_for_prep(
+            dir.path(),
+            "github.com/alice/my-repo",
+            "my-repo",
+            Some("https://github.com/alice/my-repo.git"),
+            false,
+            false,
+            None,
+            &owners,
+        );
+        assert!(!personal.is_shared_org);
+
+        let org = scan_repo_for_prep(
+            dir.path(),
+            "github.com/acme-corp/shared-service",
+            "shared-service",
+            Some("https://github.com/acme-corp/shared-service.git"),
+            false,
+            false,
+            None,
+            &owners,
+        );
+        assert!(org.is_shared_org);
     }
 }

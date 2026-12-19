@@ -5,6 +5,7 @@ import { db } from "@/lib/drizzle-bridge";
 export type ConfigKey =
 	| "setup_complete"
 	| "gh_username"
+	| "personal_owners"
 	| "theme"
 	| "view_mode"
 	| "stale_threshold_days"
@@ -25,7 +26,8 @@ const DEFAULTS: Partial<Record<ConfigKey, string>> = {
 	view_mode: "compact",
 	stale_threshold_days: "30",
 	scan_history_limit: "10",
-	ssh_remote_host: "pendragon",
+	ssh_remote_host: "",
+	personal_owners: "",
 	scan_interval_minutes: "30",
 	skip_sync_hours: "3",
 	handoff_dir: "tasks/handoffs",

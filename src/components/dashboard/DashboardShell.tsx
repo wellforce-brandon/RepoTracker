@@ -49,6 +49,7 @@ interface DashboardShellProps {
 	onRescan: () => void;
 	onReload: () => Promise<void>;
 	onWorkerChanged: () => Promise<void>;
+	onRerunWizard: () => void;
 }
 
 const VIEW_SHORTCUTS: Record<string, DashboardView> = {
@@ -80,7 +81,7 @@ export function DashboardShell(props: DashboardShellProps) {
 		activeRepos.find((r) => r.id === selectedRepoId) ?? activeRepos[0] ?? null;
 	const inspectorRepo = selectedOverrideRepo?.repo ?? selectedFromList;
 	const localMachineId =
-		props.workerConfig?.machine_id ?? props.localSnapshot?.machine.machine_id ?? "colt-shine";
+		props.workerConfig?.machine_id ?? props.localSnapshot?.machine.machine_id ?? "this-machine";
 	const inspectorMachineId =
 		selectedOverrideRepo?.machineId ??
 		(props.activeMachine === "local"
@@ -161,8 +162,8 @@ export function DashboardShell(props: DashboardShellProps) {
 	}
 
 	const localLabel =
-		props.localSnapshot?.machine.display_name || props.workerConfig?.display_name || "Colt-Shine";
-	const sshLabel = props.remoteSnapshot?.machine.display_name || props.sshHost || "Pendragon";
+		props.localSnapshot?.machine.display_name || props.workerConfig?.display_name || "This Machine";
+	const sshLabel = props.remoteSnapshot?.machine.display_name || props.sshHost.trim();
 	const backgroundActivityLabel = computeBackgroundActivityLabel({
 		updaterStatus: props.updater.status,
 		localSnapshotLoading: props.localSnapshotLoading,
@@ -266,6 +267,7 @@ export function DashboardShell(props: DashboardShellProps) {
 					onFetchLocalSnapshot={props.onFetchLocalSnapshot}
 					onReload={props.onReload}
 					onWorkerChanged={props.onWorkerChanged}
+					onRerunWizard={props.onRerunWizard}
 					onSelectLocalOrRemoteRepo={(repo) => {
 						setSelectedOverrideRepo(null);
 						setSelectedRepoId(repo.id);
