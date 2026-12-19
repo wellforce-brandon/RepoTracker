@@ -2,6 +2,7 @@ import type { Context } from "hono";
 import { recomputeAttentionForMachine } from "./attention";
 import { authenticateMachine } from "./auth";
 import { parseRepoStateJson, toInt } from "./db";
+import { evaluatePlanPhases } from "./plan_phases";
 import { inferPlanStatus } from "./plan_status";
 import type { Env, RepoState } from "./types";
 import {
@@ -143,6 +144,33 @@ export async function handleIngestRepos(c: Context<{ Bindings: Env }>): Promise<
 									receivedAt,
 								),
 							);
+						}
+						// Emit phase_complete events when any phase transitions to complete
+						if ((plan.phases?.length ?? 0) > 0) {
+							const prevProgress = evaluatePlanPhases(oldPlan, prev, [], prevInf);
+							const nextProgress = evaluatePlanPhases(plan, repo, [], nextInf);
+							const prevStatusByLabel = new Map(
+								prevProgress.phases.map((p) => [p.label.toLowerCase(), p.status]),
+							);
+							for (const ph of nextProgress.phases) {
+								if (ph.status !== "complete") continue;
+								const prevSt = prevStatusByLabel.get(ph.label.toLowerCase());
+								if (prevSt && prevSt !== "complete") {
+									planEventStmts.push(
+										c.env.DB.prepare(
+											`INSERT INTO plan_events (event_type, machine_id, repo_key, plan_path, title, detail, occurred_at)
+                       VALUES ('phase_complete', ?1, ?2, ?3, ?4, ?5, CAST(?6 AS INTEGER))`,
+										).bind(
+											auth.machineId,
+											repo.repo_key,
+											plan.path,
+											plan.title,
+											`${ph.label} completed (${ph.source})`,
+											receivedAt,
+										),
+									);
+								}
+							}
 						}
 					}
 				}

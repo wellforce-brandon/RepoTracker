@@ -9,6 +9,7 @@ import {
 } from "./db";
 import { ToolRefusalError } from "./mcp_queries_overview";
 import { isPinnedRepoKey, loadPinnedSet } from "./pins";
+import { evaluatePlanPhases } from "./plan_phases";
 import { extractPlanFamily, inferPlanStatus } from "./plan_status";
 import {
 	deduplicatePlanItems,
@@ -45,7 +46,7 @@ function extractRepoPlans(state: RepoState, fallbackModifiedAt: number): PlanEnt
 	});
 }
 
-async function loadMergedPrsByRepo(
+export async function loadMergedPrsByRepo(
 	db: D1Database,
 	aliasMap: ReadonlyMap<string, string>,
 ): Promise<Map<string, MergedPullRequestRow[]>> {
@@ -85,6 +86,7 @@ export async function queryPlans(
 		include_reference?: boolean;
 		status?: string;
 		stale_days?: number;
+		stuck_in_phase_days?: number;
 		pinned_only?: boolean;
 		deduplicate?: boolean;
 		group_families?: boolean;
@@ -100,6 +102,10 @@ export async function queryPlans(
 	const includeReference =
 		filters.include_reference === true || includeHandoffs || statusFilter === "reference";
 	const staleDays = Math.max(1, Math.min(365, filters.stale_days ?? 30));
+	const stuckInPhaseDays =
+		filters.stuck_in_phase_days !== undefined && filters.stuck_in_phase_days > 0
+			? Math.min(365, filters.stuck_in_phase_days)
+			: undefined;
 	const deduplicate = filters.deduplicate === true;
 	const groupFamilies = filters.group_families !== false;
 
@@ -158,6 +164,7 @@ export async function queryPlans(
 		for (const plan of plans) {
 			const inf = inferPlanStatus(plan, state, mergedPrs, nowSecs, staleDays);
 			const fam = extractPlanFamily(plan.path);
+			const phaseProgress = evaluatePlanPhases(plan, state, mergedPrs, inf);
 
 			if (plan.is_handoff && !includeHandoffs) {
 				if (deduplicate) excludedHandoffKeys.add(planGroupKey(canonicalKey, plan.path));
@@ -187,10 +194,24 @@ export async function queryPlans(
 				family_slug: fam.family_slug,
 				family_role: fam.role,
 				plans_truncated: Boolean(state.plans_truncated),
+				phase_count: phaseProgress.phase_count,
+				completed_phases: phaseProgress.completed_phases,
+				percent_done: phaseProgress.percent_done,
+				current_phase: phaseProgress.current_phase,
+				evidence_badge: phaseProgress.evidence_badge,
+				evaluated_phases: phaseProgress.phases,
 			};
 
 			if (!deduplicate) {
 				if (statusFilter && item.status !== statusFilter) continue;
+				if (
+					stuckInPhaseDays !== undefined &&
+					(!item.current_phase ||
+						item.modified_at <= 0 ||
+						nowSecs - item.modified_at < stuckInPhaseDays * 86400)
+				) {
+					continue;
+				}
 				if (filters.has_open_tasks === true && item.open_tasks <= 0) continue;
 				if (filters.has_open_tasks === false && item.open_tasks > 0) continue;
 
@@ -207,6 +228,14 @@ export async function queryPlans(
 	if (deduplicate) {
 		const grouped = deduplicatePlanItems(matched, groupFamilies).filter((g) => {
 			if (statusFilter && g.status !== statusFilter) return false;
+			if (
+				stuckInPhaseDays !== undefined &&
+				(!g.current_phase ||
+					g.modified_at <= 0 ||
+					nowSecs - g.modified_at < stuckInPhaseDays * 86400)
+			) {
+				return false;
+			}
 			if (filters.has_open_tasks === true && g.open_tasks <= 0) return false;
 			if (filters.has_open_tasks === false && g.open_tasks > 0) return false;
 			return true;
@@ -357,6 +386,8 @@ export async function handleListPlans(c: Context<{ Bindings: Env }>): Promise<Re
 	const status = c.req.query("status")?.trim() || undefined;
 	const staleDaysRaw = c.req.query("stale_days");
 	const staleDays = staleDaysRaw ? Number.parseInt(staleDaysRaw, 10) : undefined;
+	const stuckRaw = c.req.query("stuck_in_phase_days");
+	const stuckInPhaseDays = stuckRaw ? Number.parseInt(stuckRaw, 10) : undefined;
 	const pinnedOnly = c.req.query("pinned_only") === "true" || c.req.query("pinned_only") === "1";
 	const deduplicate = c.req.query("deduplicate") === "true" || c.req.query("deduplicate") === "1";
 	const limit = clampLimit(c.req.query("limit"), 50, 200);
@@ -373,6 +404,7 @@ export async function handleListPlans(c: Context<{ Bindings: Env }>): Promise<Re
 				include_reference: includeReference,
 				status,
 				stale_days: Number.isFinite(staleDays) ? staleDays : undefined,
+				stuck_in_phase_days: Number.isFinite(stuckInPhaseDays) ? stuckInPhaseDays : undefined,
 				pinned_only: pinnedOnly,
 				deduplicate,
 				limit,

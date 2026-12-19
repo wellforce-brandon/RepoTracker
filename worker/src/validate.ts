@@ -60,6 +60,26 @@ export const stashEntrySchema = z.object({
 	files: z.array(z.string().max(512)).max(50).optional(),
 });
 
+export const planPhaseItemSchema = z.object({
+	text: z.string().max(256),
+	status: z.string().max(32),
+	source: z.string().max(32),
+	named_file_exists: z.boolean().nullable().optional(),
+});
+
+export const planPhaseSchema = z.object({
+	id: z.string().min(1).max(64),
+	label: z.string().min(1).max(160),
+	title: z.string().max(200),
+	keyword: z.string().max(32),
+	number: z.string().max(32).nullable().optional(),
+	level: z.number().int().min(1).max(6),
+	parent_id: z.string().max(64).nullable().optional(),
+	heading_status: z.string().max(32).nullable().optional(),
+	is_deferred_section: z.boolean().optional(),
+	items: z.array(planPhaseItemSchema).max(500).optional(),
+});
+
 export const planEntrySchema = z.object({
 	path: z.string().min(1).max(512),
 	title: z.string().max(256).nullable(),
@@ -76,6 +96,8 @@ export const planEntrySchema = z.object({
 	source_branch: z.string().max(256).nullable().optional(),
 	source_worktree: z.string().max(1024).nullable().optional(),
 	open_task_items: z.array(z.string().max(256)).max(100).optional(),
+	phases: z.array(planPhaseSchema).max(64).optional(),
+	phase_items_truncated: z.boolean().optional(),
 });
 
 export const branchStateSchema = z.object({
@@ -144,6 +166,7 @@ export const repoStateSchema = z.object({
 	plans_truncated: z.boolean().optional(),
 	changelog_versions: z.array(z.string().max(64)).max(100).optional(),
 	changelog_titles: z.array(z.string().max(160)).max(120).optional(),
+	recent_commits: z.array(commitInfoSchema).max(60).optional(),
 	pull_safety: pullSafetyReportSchema.nullable().optional(),
 	error: z.string().max(2048).nullable(),
 });

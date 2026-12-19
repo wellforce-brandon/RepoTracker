@@ -14,6 +14,7 @@ const ATTENTION_CONFIG_BOUNDS: Record<
 	far_behind_commits: { min: 1, max: 10000 },
 	pr_waiting_days: { min: 1, max: 365 },
 	stale_plan_days: { min: 1, max: 365 },
+	stalled_phase_days: { min: 1, max: 365 },
 	stale_machine_intervals: { min: 1, max: 100 },
 };
 

@@ -395,6 +395,7 @@ mod tests {
             plans_truncated: false,
             changelog_versions: Vec::new(),
             changelog_titles: Vec::new(),
+            recent_commits: Vec::new(),
             pull_safety: Some(PullSafetyReport {
                 target_ref: Some("origin/main".to_string()),
                 verdict,

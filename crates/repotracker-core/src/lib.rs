@@ -10,6 +10,7 @@ pub mod probe;
 pub mod probe_parse;
 pub mod probe_plans;
 pub mod probe_plans_parse;
+pub mod probe_plans_phases;
 pub mod probe_worktree;
 pub mod process;
 pub mod pull_actions;

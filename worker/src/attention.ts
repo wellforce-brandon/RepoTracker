@@ -1,4 +1,5 @@
 import { parseRepoStateJson, toInt } from "./db";
+import { evaluateStalledPhaseAttention } from "./plan_phases";
 import { evaluateStalePlanAttention } from "./plan_status";
 import type { AttentionItem, AttentionThresholds, PullRequestRow, RepoState } from "./types";
 
@@ -13,6 +14,7 @@ export function defaultThresholds(defaultIntervalSecs = 1800): AttentionThreshol
 		far_behind_commits: 20,
 		pr_waiting_days: 3,
 		stale_plan_days: 30,
+		stalled_phase_days: 21,
 		stale_machine_intervals: 2,
 		default_scan_interval_secs: defaultIntervalSecs,
 	};
@@ -37,6 +39,7 @@ export async function loadThresholds(
 		else if (row.key === "far_behind_commits") t.far_behind_commits = val;
 		else if (row.key === "pr_waiting_days") t.pr_waiting_days = val;
 		else if (row.key === "stale_plan_days") t.stale_plan_days = val;
+		else if (row.key === "stalled_phase_days") t.stalled_phase_days = val;
 		else if (row.key === "stale_machine_intervals") t.stale_machine_intervals = val;
 	}
 	return t;
@@ -243,6 +246,7 @@ export function evaluateRepoAttention(
 		});
 	}
 	items.push(...evaluateStalePlanAttention(machineId, repo, nowSecs, t.stale_plan_days));
+	items.push(...evaluateStalledPhaseAttention(machineId, repo, nowSecs, t.stalled_phase_days));
 
 	return items;
 }

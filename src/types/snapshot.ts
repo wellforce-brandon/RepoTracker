@@ -47,6 +47,26 @@ export interface StashEntry {
 	files?: string[];
 }
 
+export interface PlanPhaseItem {
+	text: string;
+	status: string;
+	source: string;
+	named_file_exists?: boolean | null;
+}
+
+export interface PlanPhase {
+	id: string;
+	label: string;
+	title: string;
+	keyword: string;
+	number?: string | null;
+	level: number;
+	parent_id?: string | null;
+	heading_status?: string | null;
+	is_deferred_section?: boolean;
+	items?: PlanPhaseItem[];
+}
+
 export interface PlanEntry {
 	path: string;
 	title: string | null;
@@ -63,6 +83,8 @@ export interface PlanEntry {
 	source_branch?: string | null;
 	source_worktree?: string | null;
 	open_task_items?: string[];
+	phases?: PlanPhase[];
+	phase_items_truncated?: boolean;
 }
 
 export interface BranchState {
@@ -100,6 +122,7 @@ export interface RepoState {
 	plans_truncated?: boolean;
 	changelog_versions?: string[];
 	changelog_titles?: string[];
+	recent_commits?: CommitInfo[];
 	pull_safety?: PullSafetyReport | null;
 	error: string | null;
 }

@@ -159,6 +159,42 @@ export function isPlanStatusUpdateOutcome(value: unknown): value is PlanStatusUp
 	);
 }
 
+export interface WorkerCurrentPhaseSummary {
+	id: string;
+	label: string;
+	title: string;
+	status: string;
+	percent_done: number;
+}
+
+export interface WorkerEvaluatedPhaseItem {
+	text: string;
+	status: string;
+	source: string;
+	confidence: number;
+	likely_done_hint?: boolean;
+}
+
+export interface WorkerEvaluatedPhase {
+	id: string;
+	label: string;
+	title: string;
+	keyword: string;
+	number?: string | null;
+	level: number;
+	parent_id?: string | null;
+	status: string;
+	source: string;
+	confidence: number;
+	complete_count: number;
+	countable_count: number;
+	deferred_count: number;
+	ignored_count: number;
+	percent_done: number;
+	evidence_note?: string | null;
+	items: WorkerEvaluatedPhaseItem[];
+}
+
 export interface WorkerPlanItem extends PlanEntry {
 	machine_id: string;
 	repo_key: string;
@@ -172,6 +208,12 @@ export interface WorkerPlanItem extends PlanEntry {
 	family_slug?: string | null;
 	family_members?: WorkerPlanFamilyMember[];
 	plans_truncated?: boolean;
+	phase_count?: number;
+	completed_phases?: number;
+	percent_done?: number | null;
+	current_phase?: WorkerCurrentPhaseSummary | null;
+	evidence_badge?: string | null;
+	evaluated_phases?: WorkerEvaluatedPhase[];
 }
 
 export interface WorkerPlansSummary {

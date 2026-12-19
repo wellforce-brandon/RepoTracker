@@ -50,6 +50,50 @@ pub struct WorkerPlanFamilyMember {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkerCurrentPhaseSummary {
+    pub id: String,
+    pub label: String,
+    pub title: String,
+    pub status: String,
+    pub percent_done: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkerEvaluatedPhaseItem {
+    pub text: String,
+    pub status: String,
+    pub source: String,
+    pub confidence: f64,
+    #[serde(default)]
+    pub likely_done_hint: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkerEvaluatedPhase {
+    pub id: String,
+    pub label: String,
+    pub title: String,
+    pub keyword: String,
+    #[serde(default)]
+    pub number: Option<String>,
+    pub level: u8,
+    #[serde(default)]
+    pub parent_id: Option<String>,
+    pub status: String,
+    pub source: String,
+    pub confidence: f64,
+    pub complete_count: u32,
+    pub countable_count: u32,
+    pub deferred_count: u32,
+    pub ignored_count: u32,
+    pub percent_done: u32,
+    #[serde(default)]
+    pub evidence_note: Option<String>,
+    #[serde(default)]
+    pub items: Vec<WorkerEvaluatedPhaseItem>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorkerPlanItem {
     pub machine_id: String,
     pub repo_key: String,
@@ -95,6 +139,18 @@ pub struct WorkerPlanItem {
     pub family_members: Vec<WorkerPlanFamilyMember>,
     #[serde(default)]
     pub plans_truncated: bool,
+    #[serde(default)]
+    pub phase_count: u32,
+    #[serde(default)]
+    pub completed_phases: u32,
+    #[serde(default)]
+    pub percent_done: Option<u32>,
+    #[serde(default)]
+    pub current_phase: Option<WorkerCurrentPhaseSummary>,
+    #[serde(default)]
+    pub evidence_badge: Option<String>,
+    #[serde(default)]
+    pub evaluated_phases: Vec<WorkerEvaluatedPhase>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

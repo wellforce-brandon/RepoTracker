@@ -53,6 +53,8 @@ pub struct RepoState {
     pub changelog_versions: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub changelog_titles: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub recent_commits: Vec<CommitInfo>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pull_safety: Option<PullSafetyReport>,
     pub error: Option<String>,
@@ -150,6 +152,34 @@ pub struct StashEntry {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+pub struct PlanPhaseItem {
+    pub text: String,
+    pub status: String,
+    pub source: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub named_file_exists: Option<bool>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+pub struct PlanPhase {
+    pub id: String,
+    pub label: String,
+    pub title: String,
+    pub keyword: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<String>,
+    pub level: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heading_status: Option<String>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub is_deferred_section: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub items: Vec<PlanPhaseItem>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
 pub struct PlanEntry {
     pub path: String,
     pub title: Option<String>,
@@ -174,6 +204,10 @@ pub struct PlanEntry {
     pub source_worktree: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub open_task_items: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub phases: Vec<PlanPhase>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub phase_items_truncated: bool,
 }
 
 fn is_false(v: &bool) -> bool {

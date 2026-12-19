@@ -1,11 +1,14 @@
 import type { RepoRow } from "@/hooks/useRepos";
 import type {
 	PlanStatus,
+	WorkerCurrentPhaseSummary,
+	WorkerEvaluatedPhase,
 	WorkerPlanFamilyMember,
 	WorkerPlanItem,
 	WritablePlanStatus,
 } from "@/types/cleanup";
 import type { MachineReposInput } from "@/types/compare";
+import { resolveLocalPhaseRollup } from "@/types/plans-phases";
 
 const DAY_SECS = 86400;
 const DATE_PREFIX_RE = /^\d{4}-\d{2}-\d{2}[-_]/;
@@ -46,6 +49,12 @@ export interface GroupedPlanItem {
 	familySlug: string;
 	familyMembers: WorkerPlanFamilyMember[];
 	plansTruncated: boolean;
+	phaseCount: number;
+	completedPhases: number;
+	percentDone: number | null;
+	currentPhase: WorkerCurrentPhaseSummary | null;
+	evidenceBadge: string | null;
+	evaluatedPhases: WorkerEvaluatedPhase[];
 }
 
 export interface GroupPlansOptions {
@@ -344,6 +353,7 @@ export function groupPlansAcrossMachines(
 
 		const resolvedStatus = resolvePlanStatusFallback(primaryBucket.plan, nowSecs, staleDays);
 		const famInfo = extractLocalPlanFamily(primaryBucket.plan.path);
+		const phaseRollup = resolveLocalPhaseRollup(primaryBucket.plan, resolvedStatus.status);
 
 		grouped.push({
 			groupKey:
@@ -374,6 +384,7 @@ export function groupPlansAcrossMachines(
 			familySlug: primaryBucket.plan.family_slug ?? famInfo.slug,
 			familyMembers,
 			plansTruncated,
+			...phaseRollup,
 		});
 	}
 

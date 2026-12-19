@@ -169,6 +169,7 @@ pub async fn probe_repo(repo_path: &Path, machine_id: &str, opts: &ProbeOptions)
     let (plans, plans_truncated) =
         probe_plans(repo_path, &worktrees, should_redact, &plan_cfg, &git_opts).await;
     let (changelog_versions, changelog_titles) = probe_changelog(repo_path, should_redact).await;
+    let recent_commits = probe_recent_commits(repo_path, should_redact, &git_opts).await;
     let pull_safety = analyze_pull_safety(
         repo_path,
         &status,
@@ -205,6 +206,7 @@ pub async fn probe_repo(repo_path: &Path, machine_id: &str, opts: &ProbeOptions)
         plans_truncated,
         changelog_versions,
         changelog_titles,
+        recent_commits,
         pull_safety: Some(pull_safety),
         error: None,
     }
@@ -240,6 +242,7 @@ fn error_repo_state(
         plans_truncated: false,
         changelog_versions: Vec::new(),
         changelog_titles: Vec::new(),
+        recent_commits: Vec::new(),
         pull_safety: None,
         error: Some(err),
     }
@@ -336,6 +339,51 @@ async fn probe_last_commit(
         .await
         .ok()?;
     parse_last_commit(&bytes, redact_subjects)
+}
+
+async fn probe_recent_commits(
+    repo_path: &Path,
+    redact_subjects: bool,
+    opts: &GitCommandOptions,
+) -> Vec<CommitInfo> {
+    if redact_subjects {
+        return Vec::new();
+    }
+    let Ok(bytes) = run_git_bytes(
+        repo_path,
+        &["log", "-n", "40", "--format=%H%x00%ct%x00%s%x1e"],
+        opts,
+    )
+    .await
+    else {
+        return Vec::new();
+    };
+    let text = String::from_utf8_lossy(&bytes);
+    let mut out = Vec::new();
+    for rec in text.split('\x1e') {
+        let trimmed = rec.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let mut parts = trimmed.splitn(3, '\0');
+        let Some(sha) = parts.next().map(str::trim).filter(|s| !s.is_empty()) else {
+            continue;
+        };
+        let committed_at = parts
+            .next()
+            .and_then(|s| s.trim().parse::<i64>().ok())
+            .unwrap_or(0);
+        let subject = parts
+            .next()
+            .map(|s| s.trim().chars().take(160).collect::<String>())
+            .filter(|s| !s.is_empty());
+        out.push(CommitInfo {
+            sha: sha.to_string(),
+            committed_at,
+            subject,
+        });
+    }
+    out
 }
 
 async fn read_fetch_head_mtime(repo_path: &Path) -> Option<i64> {

@@ -1,3 +1,4 @@
+import type { CurrentPhaseSummary, EvaluatedPhase } from "./plan_phases";
 import type { PlanEntry, PlanFamilyMember, PlanStatus, PlanStatusSource } from "./types";
 
 export interface PlanQueryItem extends PlanEntry {
@@ -14,6 +15,12 @@ export interface PlanQueryItem extends PlanEntry {
 	family_slug: string;
 	family_role: "plan" | "spec" | "handoff";
 	plans_truncated: boolean;
+	phase_count?: number;
+	completed_phases?: number;
+	percent_done?: number | null;
+	current_phase?: CurrentPhaseSummary | null;
+	evidence_badge?: string | null;
+	evaluated_phases?: EvaluatedPhase[];
 }
 
 export interface PlanMachineOccurrence {
@@ -51,6 +58,11 @@ export interface DeduplicatedPlanItem {
 	family_slug: string;
 	family_members: PlanFamilyMember[];
 	plans_truncated: boolean;
+	phase_count: number;
+	completed_phases: number;
+	percent_done: number | null;
+	current_phase: CurrentPhaseSummary | null;
+	evidence_badge: string | null;
 	machines: string[];
 	machine_details: PlanMachineOccurrence[];
 }
@@ -228,6 +240,11 @@ export function deduplicatePlanItems(
 			family_slug: primary.family_slug,
 			family_members: familyMembers,
 			plans_truncated: truncated,
+			phase_count: primary.phase_count ?? 0,
+			completed_phases: primary.completed_phases ?? 0,
+			percent_done: primary.percent_done ?? null,
+			current_phase: primary.current_phase ?? null,
+			evidence_badge: primary.evidence_badge ?? null,
 			machines: machineDetails.map((d) => d.machine_id),
 			machine_details: machineDetails,
 		});

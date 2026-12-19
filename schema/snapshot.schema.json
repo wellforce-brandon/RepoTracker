@@ -219,6 +219,15 @@
         "path": {
           "type": "string"
         },
+        "phase_items_truncated": {
+          "type": "boolean"
+        },
+        "phases": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/PlanPhase"
+          }
+        },
         "plan_id": {
           "type": [
             "string",
@@ -242,6 +251,87 @@
             "string",
             "null"
           ]
+        }
+      }
+    },
+    "PlanPhase": {
+      "type": "object",
+      "required": [
+        "id",
+        "keyword",
+        "label",
+        "level",
+        "title"
+      ],
+      "properties": {
+        "heading_status": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "is_deferred_section": {
+          "type": "boolean"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/PlanPhaseItem"
+          }
+        },
+        "keyword": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "level": {
+          "type": "integer",
+          "format": "uint8",
+          "minimum": 0.0
+        },
+        "number": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "parent_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        }
+      }
+    },
+    "PlanPhaseItem": {
+      "type": "object",
+      "required": [
+        "source",
+        "status",
+        "text"
+      ],
+      "properties": {
+        "named_file_exists": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "source": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
         }
       }
     },
@@ -478,6 +568,12 @@
               "type": "null"
             }
           ]
+        },
+        "recent_commits": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/CommitInfo"
+          }
         },
         "remote_url": {
           "type": [
