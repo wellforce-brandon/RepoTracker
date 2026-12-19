@@ -12,6 +12,7 @@ use crate::probe::ProbeOptions;
 use crate::pull_actions::{batch_safe_fast_forward_repos, BatchPullItemResult};
 use crate::scanner::{run_scan, ScanRequest};
 use crate::schema::{PullSafetyVerdict, Snapshot};
+use crate::self_update::run_cli_self_update_job;
 use crate::t3_launcher::{launch_t3_handoff, T3LaunchRequest};
 use crate::worker_client::{flush_outbox, push_snapshot, DEFAULT_BATCH_SIZE};
 use crate::worker_jobs::{heartbeat_remote_job, CompleteJobRequest, RemoteJob};
@@ -139,6 +140,7 @@ pub async fn execute_claimed_job_with_outbox(
         "rescan" => run_rescan_job(cfg, server_url, token, job, outbox_override).await,
         "pull_safe" => run_pull_safe_job(cfg, server_url, token, job, outbox_override).await,
         "launch_t3_handoff" => run_launch_t3_handoff_job(cfg, job).await,
+        "self_update" => run_cli_self_update_job(cfg, job.payload.check_only.unwrap_or(false)).await,
         other => failed(format!("Unsupported remote job action '{other}'.")),
     }
 }

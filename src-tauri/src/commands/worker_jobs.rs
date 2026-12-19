@@ -11,6 +11,7 @@ use repotracker_core::worker_jobs::{
 use serde::Serialize;
 use tauri::Emitter;
 
+use super::self_update::{install_and_restart_desktop_update, prepare_desktop_self_update};
 use super::worker::require_worker_creds;
 
 const AGENT_INITIAL_DELAY_SECS: u64 = 10;
@@ -38,6 +39,7 @@ pub async fn worker_create_remote_job(
     save_handoff_file: Option<bool>,
     provider: Option<String>,
     model: Option<String>,
+    check_only: Option<bool>,
     ttl_minutes: Option<u32>,
 ) -> Result<CreateRemoteJobResponse, String> {
     let (url, token) = require_worker_creds()?;
@@ -50,6 +52,7 @@ pub async fn worker_create_remote_job(
         save_handoff_file,
         provider: provider.filter(|s| !s.trim().is_empty()),
         model: model.filter(|s| !s.trim().is_empty()),
+        check_only,
     };
     let req = CreateRemoteJobRequest {
         action,
@@ -131,9 +134,25 @@ pub fn spawn_local_agent_loop(app: tauri::AppHandle) {
                                 status: None,
                             },
                         );
-                        let completion =
-                            execute_claimed_job_with_heartbeat(&cfg, &server_url, &token, &job)
-                                .await;
+                        let (completion, ready_desktop_update) = if job.action == "self_update" {
+                            let out = prepare_desktop_self_update(
+                                &app,
+                                job.payload.check_only.unwrap_or(false),
+                            )
+                            .await;
+                            (out.completion, out.ready_to_install)
+                        } else {
+                            (
+                                execute_claimed_job_with_heartbeat(
+                                    &cfg,
+                                    &server_url,
+                                    &token,
+                                    &job,
+                                )
+                                .await,
+                                None,
+                            )
+                        };
                         let final_status = match complete_remote_job(
                             &server_url,
                             &token,
@@ -153,6 +172,10 @@ pub fn spawn_local_agent_loop(app: tauri::AppHandle) {
                                 status: Some(final_status),
                             },
                         );
+                        if let Some(ready) = ready_desktop_update {
+                            tokio::time::sleep(Duration::from_millis(350)).await;
+                            install_and_restart_desktop_update(&app, ready);
+                        }
                         // Check immediately for any additional queued jobs
                         0
                     } else {

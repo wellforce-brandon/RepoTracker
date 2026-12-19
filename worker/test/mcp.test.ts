@@ -237,7 +237,7 @@ describe("MCP remote endpoint", () => {
 		expect(initRes.status).toBe(200);
 		expect(initRes.headers.get("content-type")).toContain("application/json");
 		const initBody = (await initRes.json()) as { result: { serverInfo: { version: string } } };
-		expect(initBody.result.serverInfo.version).toBe("1.18.0");
+		expect(initBody.result.serverInfo.version).toBe("1.18.1");
 
 		const listRes = await mcpPost(
 			app,
@@ -352,6 +352,7 @@ describe("MCP remote endpoint", () => {
 			"request_remote_pull_safe",
 			"request_remote_rescan",
 			"request_remote_t3_handoff",
+			"request_remote_update",
 			"resolve_overlap",
 			"review_pull_safety",
 			"revoke_machine_tokens",
@@ -940,6 +941,15 @@ describe("MCP remote endpoint", () => {
 			"github.com/support-forge/mcp",
 		]);
 
+		const updateJob = await callRaw("request_remote_update", {
+			machine_id: "pendragon",
+			check_only: "true",
+			ttl_minutes: "15",
+		});
+		expect(updateJob.isError).toBe(false);
+		expect(updateJob.data.job.action).toBe("self_update");
+		expect(updateJob.data.job.payload.check_only).toBe(true);
+
 		const listed = await callRaw("list_remote_jobs", {
 			machine: "pendragon",
 			status: "null",
@@ -947,7 +957,7 @@ describe("MCP remote endpoint", () => {
 			cursor: null,
 		});
 		expect(listed.isError).toBe(false);
-		expect(listed.data.jobs).toHaveLength(2);
+		expect(listed.data.jobs).toHaveLength(3);
 
 		const cancelled = await callRaw("cancel_remote_job", {
 			job_id: rescan.data.job.job_id,
@@ -1095,6 +1105,7 @@ describe("MCP remote endpoint", () => {
 		expect(listBody.result.tools.some((t) => t.name === "pin_repo")).toBe(false);
 		expect(listBody.result.tools.some((t) => t.name === "request_remote_pull_safe")).toBe(false);
 		expect(listBody.result.tools.some((t) => t.name === "request_remote_t3_handoff")).toBe(false);
+		expect(listBody.result.tools.some((t) => t.name === "request_remote_update")).toBe(false);
 
 		const changesRes = await app.fetch(
 			new Request("https://repotracker.example.workers.dev/mcp", {

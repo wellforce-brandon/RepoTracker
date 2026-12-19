@@ -23,6 +23,7 @@ pub mod remote;
 pub mod repo_config;
 pub mod scanner;
 pub mod schema;
+pub mod self_update;
 pub mod ssh_pull;
 pub mod t3_launcher;
 pub mod token;

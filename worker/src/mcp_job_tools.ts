@@ -194,6 +194,39 @@ export function registerJobMcpTools(server: McpServer, env: Env, scope: McpScope
 					});
 				}),
 		);
+
+		server.registerTool(
+			"request_remote_update",
+			{
+				title: "RepoTracker: Update App or CLI on Remote Machine",
+				description:
+					"RepoTracker remote jobs: queue a self-update job on a paired machine (e.g. colt-shine desktop app via signed Tauri updater, or pendragon Linux CLI via clean git pull --ff-only + cargo build --release). Pass check_only: true to check for updates without restarting.",
+				inputSchema: z.object({
+					machine_id: z.string().min(1),
+					check_only: optBool(),
+					ttl_minutes: optInt(),
+				}),
+				annotations: WRITE_ANNOTATIONS,
+			},
+			(args) =>
+				wrapDomain(() => {
+					const machineId = normStr(args.machine_id);
+					if (!machineId) {
+						throw new ToolRefusalError("invalid_arguments", "machine_id is required.");
+					}
+					const payload: { check_only?: boolean } = {};
+					const checkOnly = normBool(args.check_only);
+					if (checkOnly !== undefined) payload.check_only = checkOnly;
+					return createRemoteJob(env, {
+						machineId,
+						action: "self_update",
+						payload,
+						requestedBy: "mcp",
+						caller: { kind: "mcp", scope: "write", tokenId: null },
+						ttlMinutes: normOptionalInt(args.ttl_minutes) ?? null,
+					});
+				}),
+		);
 	}
 
 	server.registerTool(

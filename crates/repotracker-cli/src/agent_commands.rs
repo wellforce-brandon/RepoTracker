@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use repotracker_core::config::load_config;
 use repotracker_core::job_executor::execute_claimed_job_with_heartbeat;
+use repotracker_core::self_update::trigger_systemd_user_restart_if_requested;
 use repotracker_core::worker_admin::ensure_managed_worker_token;
 use repotracker_core::worker_jobs::{
     cancel_remote_job, claim_next_remote_job, complete_remote_job, create_remote_job,
@@ -161,6 +162,9 @@ async fn run_single_poll(
         "agent completed job {} -> {}",
         job.job_id, saved.job.status
     );
+    if job.action == "self_update" && completion.status == "succeeded" {
+        trigger_systemd_user_restart_if_requested(&completion.result);
+    }
     Ok(true)
 }
 

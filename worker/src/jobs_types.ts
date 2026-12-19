@@ -3,7 +3,7 @@ import { toInt, toNullableInt } from "./db";
 import { DomainError, validateMachineId } from "./enrollment";
 import { sanitizeHandoffDir } from "./handoff";
 
-export type RemoteJobAction = "pull_safe" | "rescan" | "launch_t3_handoff";
+export type RemoteJobAction = "pull_safe" | "rescan" | "launch_t3_handoff" | "self_update";
 export type RemoteJobStatus =
 	| "pending"
 	| "running"
@@ -25,6 +25,7 @@ export interface RemoteJobPayload {
 	save_handoff_file?: boolean;
 	provider?: string;
 	model?: string;
+	check_only?: boolean;
 }
 
 export interface RemoteJobRecord {
@@ -78,7 +79,12 @@ const SLUG_RE = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}$/;
 const MAX_RESULT_JSON_BYTES = 65536;
 const UTF8_ENCODER = new TextEncoder();
 
-export const VALID_ACTIONS = new Set<RemoteJobAction>(["pull_safe", "rescan", "launch_t3_handoff"]);
+export const VALID_ACTIONS = new Set<RemoteJobAction>([
+	"pull_safe",
+	"rescan",
+	"launch_t3_handoff",
+	"self_update",
+]);
 export const VALID_STATUSES = new Set<RemoteJobStatus>([
 	"pending",
 	"running",
@@ -397,7 +403,12 @@ export function normalizePayload(action: RemoteJobAction, raw: unknown): RemoteJ
 		throw new DomainError(400, "invalid_arguments", "payload must be a JSON object.");
 	}
 	const obj = raw as Record<string, unknown>;
-	const allowedKeys = action === "pull_safe" ? new Set(["repo_keys", "fetch"]) : new Set(["fetch"]);
+	const allowedKeys =
+		action === "pull_safe"
+			? new Set(["repo_keys", "fetch"])
+			: action === "self_update"
+				? new Set(["check_only"])
+				: new Set(["fetch"]);
 	for (const key of Object.keys(obj)) {
 		if (!allowedKeys.has(key)) {
 			throw new DomainError(
@@ -409,6 +420,15 @@ export function normalizePayload(action: RemoteJobAction, raw: unknown): RemoteJ
 	}
 
 	const out: RemoteJobPayload = {};
+	if (action === "self_update") {
+		if (obj.check_only !== undefined && obj.check_only !== null) {
+			if (typeof obj.check_only !== "boolean") {
+				throw new DomainError(400, "invalid_arguments", "payload.check_only must be a boolean.");
+			}
+			out.check_only = obj.check_only;
+		}
+		return out;
+	}
 	if (obj.fetch !== undefined && obj.fetch !== null) {
 		if (typeof obj.fetch !== "boolean") {
 			throw new DomainError(400, "invalid_arguments", "payload.fetch must be a boolean.");

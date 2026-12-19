@@ -6,6 +6,7 @@ pub mod prep;
 pub mod process;
 pub mod pull_safety;
 pub mod scan;
+pub mod self_update;
 pub mod snapshot;
 pub mod t3_launcher;
 pub mod tags;

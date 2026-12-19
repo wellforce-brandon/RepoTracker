@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.18.1.0] - 2026-12-19
+
+### Added
+- **Remote Self-Update MCP Tool (`request_remote_update`)**: Added `self_update` remote job action (`worker/src/jobs_types.ts`) and write-scoped MCP tool `request_remote_update(machine_id, check_only?, ttl_minutes?)` (`worker/src/mcp_job_tools.ts`, 57 MCP tools total: 33 read-only, 24 write/admin)
+- **Desktop Auto-Update Job Executor**: Added `src-tauri/src/commands/self_update.rs` wired into `worker_jobs.rs` so paired desktop machines (e.g. Colt-Shine) check GitHub Releases via `tauri-plugin-updater`, download the signed bundle, complete the D1 job before installing, and restart automatically
+- **CLI Self-Update Job Executor**: Added `crates/repotracker-core/src/self_update.rs` wired into `job_executor.rs` and `agent_commands.rs` so Linux CLI daemons (e.g. Pendragon) safely verify a clean `main` RepoTracker checkout, fast-forward pull, rebuild `repotracker-cli` in release mode, atomically replace the binary, and restart the systemd user service after reporting job completion
+
+### Changed
+- Bumped workspace crates, Tauri app (`1.18.1` / `1.18.1.0`), Worker (`1.18.1`), and MCP server version (`1.18.1`)
+
 ## [1.18.0.0] - 2026-12-19
 
 ### Added
