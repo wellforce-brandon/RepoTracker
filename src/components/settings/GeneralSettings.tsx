@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { getConfig, setConfig } from "@/hooks/useConfig";
 import { DEFAULT_HANDOFF_DIR, sanitizeHandoffDir } from "@/lib/repo-handoff";
 import { syncScannerSetupConfig } from "@/lib/tauri";
+import { SavedFilesSettingsCard } from "./SavedFilesSettingsCard";
 
 interface GeneralSettingsProps {
 	onRerunWizard?: () => void;
@@ -245,6 +246,8 @@ export function GeneralSettings({ onRerunWizard }: GeneralSettingsProps) {
 					</p>
 					{handoffDirError && <p className="text-[11px] text-[var(--danger)]">{handoffDirError}</p>}
 				</div>
+
+				<SavedFilesSettingsCard onSaved={flashSaved} />
 
 				{onRerunWizard && (
 					<div className="rt-sunken flex items-center justify-between gap-3 p-3 sm:col-span-2">

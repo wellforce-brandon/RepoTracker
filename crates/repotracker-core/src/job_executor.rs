@@ -7,6 +7,7 @@ use serde_json::json;
 use crate::config::{default_outbox_dir, AppScannerConfig};
 use crate::handoff::{build_repo_handoff_markdown, utc_today_ymd, HandoffContext};
 use crate::handoff_fs::{sanitize_handoff_dir, DEFAULT_HANDOFF_DIR};
+use crate::job_executor_plan::run_read_plan_file_job;
 use crate::outbox::write_snapshot;
 use crate::probe::ProbeOptions;
 use crate::pull_actions::{batch_safe_fast_forward_repos, BatchPullItemResult};
@@ -61,6 +62,11 @@ fn build_scan_request(cfg: &AppScannerConfig, fetch: bool) -> ScanRequest {
             redact_subjects: cfg.redact_subjects,
             redacted_repos: cfg.redacted_repos.clone(),
             allow_safe_directory: false,
+            plan_max_per_repo: cfg.plan_max_per_repo,
+            plan_globs: cfg.plan_globs.clone(),
+            repo_plan_globs: cfg.repo_plan_globs.clone(),
+            repo_overrides: cfg.repo_overrides.clone(),
+            repo_aliases: cfg.repo_aliases.clone(),
             personal_owners: cfg.personal_owners.clone(),
             ..ProbeOptions::default()
         },
@@ -142,6 +148,7 @@ pub async fn execute_claimed_job_with_outbox(
         "pull_safe" => run_pull_safe_job(cfg, server_url, token, job, outbox_override).await,
         "launch_t3_handoff" => run_launch_t3_handoff_job(cfg, job).await,
         "self_update" => run_cli_self_update_job(cfg, job.payload.check_only.unwrap_or(false)).await,
+        "read_plan_file" => run_read_plan_file_job(cfg, job, build_scan_request(cfg, false)).await,
         other => failed(format!("Unsupported remote job action '{other}'.")),
     }
 }

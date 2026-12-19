@@ -69,7 +69,7 @@ export async function createRemoteJob(
 		throw new DomainError(
 			400,
 			"invalid_arguments",
-			"action must be 'pull_safe', 'rescan', or 'launch_t3_handoff'.",
+			"action must be 'pull_safe', 'rescan', 'launch_t3_handoff', 'self_update', or 'read_plan_file'.",
 		);
 	}
 	const action = rawAction as RemoteJobAction;

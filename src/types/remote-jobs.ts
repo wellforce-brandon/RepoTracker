@@ -1,4 +1,9 @@
-export type RemoteJobAction = "pull_safe" | "rescan" | "launch_t3_handoff" | "self_update";
+export type RemoteJobAction =
+	| "pull_safe"
+	| "rescan"
+	| "launch_t3_handoff"
+	| "self_update"
+	| "read_plan_file";
 
 export type RemoteJobStatus =
 	| "pending"
@@ -20,6 +25,8 @@ export interface RemoteJobPayload {
 	provider?: string;
 	model?: string;
 	check_only?: boolean;
+	rel_path?: string;
+	source_worktree?: string;
 }
 
 export interface RemoteJob {
@@ -114,7 +121,25 @@ export interface RemoteSelfUpdateResult {
 	pulled_commits?: number;
 }
 
-const VALID_ACTIONS = new Set<string>(["pull_safe", "rescan", "launch_t3_handoff", "self_update"]);
+export interface RemoteReadPlanResult {
+	action: "read_plan_file";
+	repo_key: string;
+	repo_name: string;
+	path: string;
+	content: string;
+	size_bytes: number;
+	truncated: boolean;
+	modified_at: number | null;
+	machine_id: string;
+}
+
+const VALID_ACTIONS = new Set<string>([
+	"pull_safe",
+	"rescan",
+	"launch_t3_handoff",
+	"self_update",
+	"read_plan_file",
+]);
 const VALID_STATUSES = new Set<string>([
 	"pending",
 	"running",
@@ -213,4 +238,19 @@ export function parseT3HandoffResult(result: unknown): RemoteT3HandoffResult | n
 export function parseSelfUpdateResult(result: unknown): RemoteSelfUpdateResult | null {
 	if (!isRecord(result) || result.action !== "self_update") return null;
 	return result as unknown as RemoteSelfUpdateResult;
+}
+
+export function isReadPlanJobResult(value: unknown): value is RemoteReadPlanResult {
+	if (!isRecord(value)) return false;
+	return (
+		value.action === "read_plan_file" &&
+		isString(value.repo_key) &&
+		isString(value.repo_name) &&
+		isString(value.path) &&
+		isString(value.content) &&
+		isFiniteNumber(value.size_bytes) &&
+		typeof value.truncated === "boolean" &&
+		(value.modified_at === undefined || isNullableNumber(value.modified_at)) &&
+		isString(value.machine_id)
+	);
 }

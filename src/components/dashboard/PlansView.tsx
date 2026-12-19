@@ -6,23 +6,19 @@ import {
 	IconSparkles,
 	IconTags,
 } from "@tabler/icons-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { WorkspaceFrame } from "@/components/ui/WorkspaceFrame";
 import { usePlanReviewLaunch } from "@/hooks/usePlanReviewLaunch";
 import { usePlansView } from "@/hooks/usePlansView";
+import { useRemotePlanFetch } from "@/hooks/useRemotePlanFetch";
 import { cn } from "@/lib/cn";
 import type { Snapshot } from "@/types/snapshot";
 import type { OverlapCluster } from "@/types/tags";
 import type { WorkerMachineSummary } from "@/types/worker";
-import { OverlapClusterDrawer } from "./OverlapClusterDrawer";
 import { PlanInspector } from "./PlanInspector";
-import { PlanStatusConfirmModal } from "./PlanStatusConfirmModal";
 import { PlansSliceRail } from "./PlansSliceRail";
 import { PlansTable } from "./PlansTable";
-import { PlanViewerModal } from "./PlanViewerModal";
-import { PrepModal } from "./PrepModal";
-import { TaxonomyModal } from "./TaxonomyModal";
-import { WriteTagsConfirmModal } from "./WriteTagsConfirmModal";
+import { PlansViewModals } from "./PlansViewModals";
 
 interface PlansViewProps {
 	localSnapshot: Snapshot | null;
@@ -49,6 +45,7 @@ export function PlansView(props: PlansViewProps) {
 	const [activeOverlap, setActiveOverlap] = useState<OverlapCluster | null>(null);
 	const [selectedGroupKey, setSelectedGroupKey] = useState<string | null>(null);
 	const [viewerOpen, setViewerOpen] = useState(false);
+	const [pendingRemoteOpenKey, setPendingRemoteOpenKey] = useState<string | null>(null);
 
 	const activeIdx = selectedGroupKey
 		? vm.filtered.findIndex((g) => g.groupKey === selectedGroupKey)
@@ -59,6 +56,20 @@ export function PlansView(props: PlansViewProps) {
 	const activeLocalRepoPath = activeGroup ? vm.resolveLocalRepoPath(activeGroup) : null;
 	const activePlanRootPath = activeGroup ? vm.resolveLocalPlanRoot(activeGroup) : null;
 	const reviewActions = usePlanReviewLaunch(activeGroup, activePlanRootPath);
+	const remoteFetch = useRemotePlanFetch({
+		group: activeGroup,
+		canOpenLocal: Boolean(activePlanRootPath),
+		machines: props.machines,
+		onOpenViewer: () => setViewerOpen(true),
+	});
+
+	useEffect(() => {
+		if (!pendingRemoteOpenKey || activeGroup?.groupKey !== pendingRemoteOpenKey) return;
+		setPendingRemoteOpenKey(null);
+		if (!activePlanRootPath) {
+			void remoteFetch.fetchAndView();
+		}
+	}, [pendingRemoteOpenKey, activeGroup?.groupKey, activePlanRootPath, remoteFetch.fetchAndView]);
 	const resetKey = `${vm.mode}|${vm.machineFilter}|${vm.statusFilter}|${vm.commitFilter}|${vm.openOnly}|${vm.needsReviewOnly}|${vm.hasOverlapOnly}|${vm.selectedTags.join(",")}|${vm.query}`;
 
 	return (
@@ -169,9 +180,9 @@ export function PlansView(props: PlansViewProps) {
 						onOpenRow={(groupKey) => {
 							setSelectedGroupKey(groupKey);
 							const target = vm.filtered.find((g) => g.groupKey === groupKey);
-							if (target && vm.resolveLocalPlanRoot(target)) {
-								setViewerOpen(true);
-							}
+							if (!target) return;
+							if (vm.resolveLocalPlanRoot(target)) setViewerOpen(true);
+							else setPendingRemoteOpenKey(groupKey);
 						}}
 						onToggleCheck={vm.toggleSelect}
 					/>
@@ -211,6 +222,7 @@ export function PlansView(props: PlansViewProps) {
 						localRepoPath={activeLocalRepoPath}
 						canOpenLocal={Boolean(activePlanRootPath)}
 						reviewActions={reviewActions}
+						remoteFetch={remoteFetch}
 						overlapCluster={activeGroup ? vm.getOverlapForGroup(activeGroup) : null}
 						positionLabel={activeIdx >= 0 ? `${activeIdx + 1} of ${vm.filtered.length}` : undefined}
 						onPrev={
@@ -241,51 +253,24 @@ export function PlansView(props: PlansViewProps) {
 				}
 			/>
 
-			<PlanViewerModal
-				open={viewerOpen}
-				group={activeGroup}
-				planRootPath={activePlanRootPath}
-				canWriteLocal={Boolean(activeLocalRepoPath && !activeGroup?.sourceWorktree)}
+			<PlansViewModals
+				vm={vm}
+				localSnapshot={props.localSnapshot}
+				workerConfigured={props.workerConfigured}
+				activeGroup={activeGroup}
+				activeLocalRepoPath={activeLocalRepoPath}
+				activePlanRootPath={activePlanRootPath}
 				reviewActions={reviewActions}
-				onClose={() => setViewerOpen(false)}
-				onRequestStatusUpdate={vm.requestSingleWrite}
-			/>
-
-			<PlanStatusConfirmModal
-				items={vm.pendingWrites}
-				busy={vm.writeBusy}
-				error={vm.writeError}
-				onConfirm={() => void vm.confirmPendingWrites()}
-				onCancel={vm.cancelPendingWrites}
-			/>
-			<PrepModal
-				open={prepOpen}
-				repos={props.localSnapshot?.repos ?? []}
-				workerConfigured={props.workerConfigured}
-				onClose={() => setPrepOpen(false)}
+				remoteFetch={remoteFetch}
+				viewerOpen={viewerOpen}
+				prepOpen={prepOpen}
+				taxonomyOpen={taxonomyOpen}
+				activeOverlap={activeOverlap}
+				onCloseViewer={() => setViewerOpen(false)}
+				onClosePrep={() => setPrepOpen(false)}
+				onCloseTaxonomy={() => setTaxonomyOpen(false)}
+				onCloseOverlap={() => setActiveOverlap(null)}
 				onRefreshLocalPlans={props.onRefreshLocalPlans}
-			/>
-			<TaxonomyModal
-				open={taxonomyOpen}
-				workerConfigured={props.workerConfigured}
-				onClose={() => setTaxonomyOpen(false)}
-				onUpdated={vm.loadPlans}
-			/>
-			<WriteTagsConfirmModal
-				item={vm.pendingTagWrite}
-				busy={vm.writeBusy}
-				error={vm.writeError}
-				onConfirm={(tags) => void vm.confirmPendingTagWrite(tags)}
-				onCancel={vm.cancelPendingTagWrite}
-			/>
-			<OverlapClusterDrawer
-				cluster={activeOverlap}
-				resolveLocalRepoPath={vm.resolveLocalRepoPathByKey}
-				onClose={() => setActiveOverlap(null)}
-				onResolved={async () => {
-					if (props.onRefreshLocalPlans) await props.onRefreshLocalPlans();
-					await vm.loadPlans();
-				}}
 			/>
 		</>
 	);

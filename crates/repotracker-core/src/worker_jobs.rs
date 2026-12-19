@@ -23,6 +23,10 @@ pub struct RemoteJobPayload {
     pub model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub check_only: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rel_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_worktree: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

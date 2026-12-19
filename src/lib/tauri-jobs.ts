@@ -23,6 +23,8 @@ export async function workerCreateRemoteJob(args: {
 	provider?: string;
 	model?: string;
 	checkOnly?: boolean;
+	relPath?: string;
+	sourceWorktree?: string;
 	ttlMinutes?: number;
 }): Promise<CreateRemoteJobResponse> {
 	const raw: unknown = await invoke("worker_create_remote_job", {
@@ -37,6 +39,8 @@ export async function workerCreateRemoteJob(args: {
 		provider: args.provider ?? null,
 		model: args.model ?? null,
 		checkOnly: args.checkOnly ?? null,
+		relPath: args.relPath ?? null,
+		sourceWorktree: args.sourceWorktree ?? null,
 		ttlMinutes: args.ttlMinutes ?? null,
 	});
 	if (!isCreateRemoteJobResponse(raw)) {

@@ -10,6 +10,7 @@ import {
 import { useState } from "react";
 import { V2Modal } from "@/components/ui/V2Modal";
 import type { PlanReviewActions } from "@/hooks/usePlanReviewLaunch";
+import type { RemotePlanFetchState } from "@/hooks/useRemotePlanFetch";
 import { cn } from "@/lib/cn";
 import type { WritablePlanStatus } from "@/types/cleanup";
 import type { GroupedPlanItem } from "@/types/plans";
@@ -23,6 +24,7 @@ interface PlanInspectorProps {
 	localRepoPath: string | null;
 	canOpenLocal: boolean;
 	reviewActions: PlanReviewActions;
+	remoteFetch?: RemotePlanFetchState;
 	overlapCluster?: OverlapCluster | null;
 	positionLabel?: string;
 	onPrev?: () => void;
@@ -41,6 +43,7 @@ export function PlanInspector({
 	localRepoPath,
 	canOpenLocal,
 	reviewActions,
+	remoteFetch,
 	overlapCluster,
 	positionLabel,
 	onPrev,
@@ -183,6 +186,7 @@ export function PlanInspector({
 				<PlanReviewActionBar
 					canOpenLocal={canOpenLocal}
 					reviewActions={reviewActions}
+					remoteFetch={remoteFetch}
 					onOpenViewer={onOpenViewer}
 				/>
 

@@ -42,6 +42,8 @@ pub async fn worker_create_remote_job(
     provider: Option<String>,
     model: Option<String>,
     check_only: Option<bool>,
+    rel_path: Option<String>,
+    source_worktree: Option<String>,
     ttl_minutes: Option<u32>,
 ) -> Result<CreateRemoteJobResponse, String> {
     let (url, token) = require_worker_creds()?;
@@ -55,6 +57,8 @@ pub async fn worker_create_remote_job(
         provider: provider.filter(|s| !s.trim().is_empty()),
         model: model.filter(|s| !s.trim().is_empty()),
         check_only,
+        rel_path: rel_path.filter(|s| !s.trim().is_empty()),
+        source_worktree: source_worktree.filter(|s| !s.trim().is_empty()),
     };
     let req = CreateRemoteJobRequest {
         action,

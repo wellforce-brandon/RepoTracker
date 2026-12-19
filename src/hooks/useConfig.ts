@@ -15,6 +15,7 @@ export type ConfigKey =
 	| "scan_interval_minutes"
 	| "skip_sync_hours"
 	| "handoff_dir"
+	| "saved_files_dir"
 	| "pinned_repos"
 	| "t3_provider"
 	| "t3_model"
@@ -31,6 +32,7 @@ const DEFAULTS: Partial<Record<ConfigKey, string>> = {
 	scan_interval_minutes: "30",
 	skip_sync_hours: "3",
 	handoff_dir: "tasks/handoffs",
+	saved_files_dir: "",
 	pinned_repos: "[]",
 	t3_provider: "",
 	t3_model: "",

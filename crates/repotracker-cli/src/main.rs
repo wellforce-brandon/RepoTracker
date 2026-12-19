@@ -254,7 +254,7 @@ pub enum JobsAction {
         #[arg(long)]
         json: bool,
     },
-    /// Queue a pull_safe, rescan, or self_update job for a target machine
+    /// Queue a pull_safe, rescan, self_update, or read_plan_file job for a target machine
     Trigger {
         #[arg(long)]
         machine: String,
@@ -262,6 +262,10 @@ pub enum JobsAction {
         action: String,
         #[arg(long = "repo-key")]
         repo_keys: Vec<String>,
+        #[arg(long)]
+        rel_path: Option<String>,
+        #[arg(long)]
+        source_worktree: Option<String>,
         #[arg(long)]
         fetch: bool,
         #[arg(long)]

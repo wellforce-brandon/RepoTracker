@@ -2,10 +2,14 @@ use tauri::Emitter;
 use super::process::hidden_command;
 use repotracker_core::config::load_config;
 use repotracker_core::process::detect_git_version;
+use repotracker_core::remote_plan_files::validate_remote_plan_rel_path;
 use repotracker_core::t3_launcher::detect_t3_status;
+use repotracker_core::worker_client::percent_encode;
 use tokio::time::{timeout, Duration};
 
 const GH_TIMEOUT: Duration = Duration::from_secs(120);
+const GH_PLAN_FETCH_TIMEOUT: Duration = Duration::from_secs(15);
+const MAX_GH_PLAN_BYTES: usize = 512 * 1024;
 
 #[derive(serde::Serialize)]
 pub struct EnvironmentStatus {
@@ -144,6 +148,141 @@ pub async fn fetch_github_repos(app: tauri::AppHandle) -> Result<Vec<GitHubRepo>
     }
 
     Ok(repos)
+}
+
+#[derive(serde::Serialize)]
+pub struct GitHubPlanFileContent {
+    pub path: String,
+    pub content: String,
+    pub size_bytes: u64,
+    pub truncated: bool,
+    pub git_ref: Option<String>,
+}
+
+fn parse_github_owner_repo(repo_key: &str) -> Result<(String, String), String> {
+    let trimmed = repo_key.trim();
+    let stripped = trimmed
+        .strip_prefix("https://github.com/")
+        .or_else(|| trimmed.strip_prefix("http://github.com/"))
+        .or_else(|| {
+            if trimmed.len() > 11 && trimmed[..11].eq_ignore_ascii_case("github.com/") {
+                Some(&trimmed[11..])
+            } else {
+                None
+            }
+        })
+        .unwrap_or(trimmed)
+        .trim_end_matches(".git")
+        .trim_matches('/');
+
+    let mut parts = stripped.split('/');
+    let Some(owner) = parts.next() else {
+        return Err("Repository is not a valid GitHub owner/repo slug.".to_string());
+    };
+    let Some(repo) = parts.next() else {
+        return Err("Repository is not a valid GitHub owner/repo slug.".to_string());
+    };
+    if parts.next().is_some() {
+        return Err("Repository is not a valid GitHub owner/repo slug.".to_string());
+    }
+    let valid_part = |s: &str| {
+        !s.is_empty()
+            && s != "."
+            && s != ".."
+            && s.len() <= 120
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'_' || b == b'-')
+    };
+    if !valid_part(owner) || !valid_part(repo) {
+        return Err("Repository is not a valid GitHub owner/repo slug.".to_string());
+    }
+    Ok((owner.to_string(), repo.to_string()))
+}
+
+#[tauri::command]
+pub async fn fetch_github_plan_file_cmd(
+    repo_key: String,
+    rel_path: String,
+    git_ref: Option<String>,
+) -> Result<GitHubPlanFileContent, String> {
+    let (owner, repo) = parse_github_owner_repo(&repo_key)?;
+    let norm_rel = validate_remote_plan_rel_path(&rel_path)?;
+    let encoded_path = norm_rel
+        .split('/')
+        .map(percent_encode)
+        .collect::<Vec<_>>()
+        .join("/");
+
+    let clean_ref = git_ref
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string());
+    if let Some(ref r) = clean_ref {
+        if r.len() > 200
+            || r.bytes()
+                .any(|b| b <= 0x20 || b == 0x7f || b == b'?' || b == b'#')
+        {
+            return Err("Invalid git ref for GitHub plan fetch.".to_string());
+        }
+    }
+
+    let endpoint = match clean_ref.as_deref() {
+        Some(r) => format!(
+            "repos/{}/{}/contents/{}?ref={}",
+            percent_encode(&owner),
+            percent_encode(&repo),
+            encoded_path,
+            percent_encode(r)
+        ),
+        None => format!(
+            "repos/{}/{}/contents/{}",
+            percent_encode(&owner),
+            percent_encode(&repo),
+            encoded_path
+        ),
+    };
+
+    let output = timeout(
+        GH_PLAN_FETCH_TIMEOUT,
+        hidden_command("gh")
+            .args([
+                "api",
+                "-H",
+                "Accept: application/vnd.github.raw+json",
+                &endpoint,
+            ])
+            .output(),
+    )
+    .await
+    .map_err(|_| "GitHub plan fetch timed out.".to_string())?
+    .map_err(|e| format!("Failed to run gh CLI: {e}"))?;
+
+    if !output.status.success() {
+        let err = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(if err.is_empty() {
+            "GitHub API did not return the plan file.".to_string()
+        } else {
+            format!("GitHub API fetch failed: {err}")
+        });
+    }
+
+    let size_bytes = output.stdout.len() as u64;
+    let truncated = output.stdout.len() > MAX_GH_PLAN_BYTES;
+    let slice = if truncated {
+        &output.stdout[..MAX_GH_PLAN_BYTES]
+    } else {
+        &output.stdout[..]
+    };
+    let content = String::from_utf8_lossy(slice).into_owned();
+
+    Ok(GitHubPlanFileContent {
+        path: norm_rel,
+        content,
+        size_bytes,
+        truncated,
+        git_ref: clean_ref,
+    })
 }
 
 fn extract_gh_username(output: &str) -> Option<String> {

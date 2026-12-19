@@ -18,6 +18,20 @@ pub fn run() {
                 )?;
             }
             commands::worker_jobs::spawn_local_agent_loop(app.handle().clone());
+            tauri::async_runtime::spawn(async {
+                let _ = tokio::task::spawn_blocking(|| {
+                    if let Ok(cache_dir) =
+                        repotracker_core::remote_plan_files::default_remote_plan_cache_dir()
+                    {
+                        let _ = repotracker_core::remote_plan_files::prune_stale_cache_entries(
+                            &cache_dir,
+                            repotracker_core::remote_plan_files::DEFAULT_CACHE_MAX_AGE_SECS,
+                            repotracker_core::remote_plan_files::now_unix_secs(),
+                        );
+                    }
+                })
+                .await;
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -66,6 +80,12 @@ pub fn run() {
             commands::plans::update_plan_status_cmd,
             commands::plans::read_plan_file_cmd,
             commands::plans::open_plan_file_cmd,
+            commands::plans::get_default_saved_files_dir_cmd,
+            commands::plans::check_saved_files_dir_warning_cmd,
+            commands::plans::save_remote_plan_copy_cmd,
+            commands::plans::read_remote_plan_copy_cmd,
+            commands::plans::open_saved_plan_file_cmd,
+            commands::plans::reveal_saved_plan_folder_cmd,
             commands::prep::prep_scan_repo_cmd,
             commands::prep::prep_build_handoff_cmd,
             commands::prep::prep_launch_t3_cmd,
@@ -81,6 +101,7 @@ pub fn run() {
             commands::tags::worker_fetch_overlaps,
             commands::tags::worker_resolve_overlap,
             commands::github::fetch_github_repos,
+            commands::github::fetch_github_plan_file_cmd,
             commands::github::check_gh_status,
             commands::github::check_environment_status,
             commands::pull_safety::review_repo_pull_safety_cmd,

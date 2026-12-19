@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- **Remote Plan Fetch, Cached Viewing, and Local Save**:
+  - Added `read_plan_file` remote job action in the Cloudflare Worker (`worker/src/jobs_types.ts`, `worker/src/jobs_payload.ts`, `worker/src/jobs.ts`, `worker/src/jobs_lifecycle.ts`) with strict relative `.md` path and worktree hint validation plus a 384 KB JSON result cap.
+  - Added Rust core `read_plan_file` job executor (`crates/repotracker-core/src/job_executor_plan.rs`, `crates/repotracker-core/src/plan_actions.rs`) enforcing `redacted_repos`, `counts_only`, discovered-plan matching, secondary worktree verification, symlink/traversal blocks, and a 256 KB read cap.
+  - Added local remote-plan storage (`crates/repotracker-core/src/remote_plan_files.rs`) with default `Documents/RepoTracker/Files` and app cache directories, OneDrive-safe atomic `.tmp` saves, metadata `index.json` tracking, 14-day startup cache pruning, and scan-root overlap warnings.
+  - Added Tauri commands (`get_default_saved_files_dir_cmd`, `check_saved_files_dir_warning_cmd`, `save_remote_plan_copy_cmd`, `read_remote_plan_copy_cmd`, `open_saved_plan_file_cmd`, `reveal_saved_plan_folder_cmd`, and `fetch_github_plan_file_cmd` fast path via `gh api`) using `spawn_blocking` and `hidden_command`.
+  - Added **Saved remote files folder** setting in **Settings -> General** (`SavedFilesSettingsCard.tsx`) with native folder picker, reset to default, and scan-root overlap warnings.
+  - Replaced the remote-plan clone dead-end in `PlanInspector` and `PlanViewerModal` with **View Plan**, **Save Locally**, **Open in App**, **Folder**, **Refresh from Remote**, **Live from \<host\>**, multi-host selection, stale-copy detection, and read-only banners (`useRemotePlanFetch.ts`, `RemotePlanActionBar.tsx`, `RemotePlanViewerBanner.tsx`).
+  - Added `repotracker jobs trigger --action read-plan-file --repo-key <KEY> --rel-path <PATH.md>` CLI parity (`crates/repotracker-cli/src/main.rs`, `crates/repotracker-cli/src/agent_commands.rs`).
+
 ## [1.20.0.0] - 2026-12-19
 
 ### Added

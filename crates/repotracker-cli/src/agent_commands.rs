@@ -220,6 +220,8 @@ pub async fn run_jobs_cmd(args: JobsArgs) -> u8 {
             machine,
             action,
             repo_keys,
+            rel_path,
+            source_worktree,
             fetch,
             check_only,
             ttl_minutes,
@@ -229,26 +231,44 @@ pub async fn run_jobs_cmd(args: JobsArgs) -> u8 {
                 "pull-safe" | "pull_safe" => "pull_safe".to_string(),
                 "rescan" => "rescan".to_string(),
                 "self-update" | "self_update" => "self_update".to_string(),
+                "read-plan-file" | "read_plan_file" => "read_plan_file".to_string(),
                 other => {
                     eprintln!(
-                        "error: unsupported action '{other}' (expected pull-safe, rescan, or self-update)"
+                        "error: unsupported action '{other}' (expected pull-safe, rescan, self-update, or read-plan-file)"
                     );
                     return 1;
                 }
             };
-            let payload = RemoteJobPayload {
-                repo_keys: if norm_action == "pull_safe" && !repo_keys.is_empty() {
-                    Some(repo_keys)
-                } else {
-                    None
-                },
-                fetch: if fetch { Some(true) } else { None },
-                check_only: if norm_action == "self_update" && check_only {
-                    Some(true)
-                } else {
-                    None
-                },
-                ..Default::default()
+            let payload = if norm_action == "read_plan_file" {
+                let Some(repo_key) = repo_keys.into_iter().next() else {
+                    eprintln!("error: read-plan-file requires --repo-key <REPO_KEY>");
+                    return 1;
+                };
+                let Some(rel_path) = rel_path.filter(|s| !s.trim().is_empty()) else {
+                    eprintln!("error: read-plan-file requires --rel-path <PATH.md>");
+                    return 1;
+                };
+                RemoteJobPayload {
+                    repo_key: Some(repo_key),
+                    rel_path: Some(rel_path),
+                    source_worktree: source_worktree.filter(|s| !s.trim().is_empty()),
+                    ..Default::default()
+                }
+            } else {
+                RemoteJobPayload {
+                    repo_keys: if norm_action == "pull_safe" && !repo_keys.is_empty() {
+                        Some(repo_keys)
+                    } else {
+                        None
+                    },
+                    fetch: if fetch { Some(true) } else { None },
+                    check_only: if norm_action == "self_update" && check_only {
+                        Some(true)
+                    } else {
+                        None
+                    },
+                    ..Default::default()
+                }
             };
             let req = CreateRemoteJobRequest {
                 action: norm_action,

@@ -230,7 +230,7 @@ export async function completeRemoteJob(
 		throw new DomainError(403, "forbidden", "Job belongs to a different machine.");
 	}
 
-	const resultJson = serializeResultCapped(opts.result);
+	const resultJson = serializeResultCapped(opts.result, existing.action);
 	const errorMessage = opts.errorMessage
 		? opts.errorMessage.trim().slice(0, MAX_ERROR_MESSAGE_CHARS) || null
 		: null;

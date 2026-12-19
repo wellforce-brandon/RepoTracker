@@ -460,4 +460,99 @@ describe("remote jobs API and domain", () => {
 		expect(created.job.payload.save_handoff_file).toBe(true);
 		expect(created.job.payload.provider).toBe("antigravity");
 	});
+
+	it("validates read_plan_file payload strictly and applies 384 KB result cap", async () => {
+		const app = createApp();
+		const { db, env, now } = await seedJobsEnv();
+		db.sqlite
+			.prepare(
+				"UPDATE machines SET agent_last_seen_at = ?, allow_remote_actions = 1 WHERE machine_id = 'pendragon'",
+			)
+			.run(now);
+
+		const badPayloads = [
+			{ repo_key: "github.com/org/caravail" },
+			{ repo_key: "github.com/org/caravail", rel_path: "../secret.md" },
+			{ repo_key: "github.com/org/caravail", rel_path: "/etc/passwd.md" },
+			{ repo_key: "github.com/org/caravail", rel_path: "C:/plans/a.md" },
+			{ repo_key: "github.com/org/caravail", rel_path: "tasks/script.sh" },
+			{ repo_key: "github.com/org/caravail", rel_path: "tasks/plan.md\n" },
+			{
+				repo_key: "github.com/org/caravail",
+				rel_path: "tasks/plan.md",
+				source_worktree: "../escape",
+			},
+			{
+				repo_key: "github.com/org/caravail",
+				rel_path: "tasks/plan.md",
+				source_worktree: "/abs/wt",
+			},
+		];
+		for (const payload of badPayloads) {
+			const res = await app.fetch(
+				req("/v1/machines/pendragon/jobs", {
+					method: "POST",
+					token: COLT_TOKEN,
+					body: { action: "read_plan_file", payload },
+				}),
+				env,
+			);
+			expect(res.status).toBe(400);
+		}
+
+		const validRes = await app.fetch(
+			req("/v1/machines/pendragon/jobs", {
+				method: "POST",
+				token: COLT_TOKEN,
+				body: {
+					action: "read_plan_file",
+					payload: {
+						repo_key: "GitHub.com/Org/Caravail",
+						rel_path: "tasks\\2026-12-08-caravail-app-plan.md",
+						source_worktree: "caravail-wt1",
+					},
+				},
+			}),
+			env,
+		);
+		expect(validRes.status).toBe(201);
+		const created = (await validRes.json()) as {
+			job: { action: string; payload: Record<string, unknown> };
+		};
+		expect(created.job.action).toBe("read_plan_file");
+		expect(created.job.payload.repo_key).toBe("github.com/org/caravail");
+		expect(created.job.payload.rel_path).toBe("tasks/2026-12-08-caravail-app-plan.md");
+		expect(created.job.payload.source_worktree).toBe("caravail-wt1");
+
+		// 200 KB Markdown passes under the 384 KB cap for read_plan_file
+		const mediumMd = `# Plan\n${"a".repeat(200_000)}`;
+		const uncapped = serializeResultCapped({
+			action: "read_plan_file",
+			content: mediumMd,
+			size_bytes: mediumMd.length,
+			truncated: false,
+		});
+		expect(uncapped).not.toBeNull();
+		const parsedOk = JSON.parse(uncapped ?? "{}") as { truncated: boolean; content: string };
+		expect(parsedOk.truncated).toBe(false);
+		expect(parsedOk.content.length).toBe(mediumMd.length);
+
+		// Above 384 KB falls back with action + size_bytes + truncated: true
+		const hugeMd = "x".repeat(420_000);
+		const capped = serializeResultCapped({
+			action: "read_plan_file",
+			content: hugeMd,
+			size_bytes: hugeMd.length,
+			truncated: false,
+		});
+		expect(capped).not.toBeNull();
+		const parsedFallback = JSON.parse(capped ?? "{}") as {
+			truncated: boolean;
+			action: string;
+			size_bytes: number;
+		};
+		expect(parsedFallback.truncated).toBe(true);
+		expect(parsedFallback.action).toBe("read_plan_file");
+		expect(parsedFallback.size_bytes).toBe(hugeMd.length);
+	});
 });

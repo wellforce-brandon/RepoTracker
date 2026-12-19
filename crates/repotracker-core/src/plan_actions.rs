@@ -8,6 +8,7 @@ use crate::probe_plans_tags::normalize_tag_slug;
 
 const VALID_PLAN_STATUSES: [&str; 5] = ["active", "done", "dropped", "parked", "superseded"];
 const MAX_READ_PLAN_BYTES: usize = 512 * 1024;
+pub const MAX_REMOTE_READ_PLAN_BYTES: usize = 256 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct PlanFileContent {
@@ -113,6 +114,15 @@ pub fn format_local_plan_file_path(path: &Path) -> String {
 }
 
 pub fn read_local_plan_file(repo_path: &Path, rel_path: &str) -> Result<PlanFileContent, String> {
+    read_local_plan_file_with_limit(repo_path, rel_path, MAX_READ_PLAN_BYTES)
+}
+
+pub fn read_local_plan_file_with_limit(
+    repo_path: &Path,
+    rel_path: &str,
+    max_bytes: usize,
+) -> Result<PlanFileContent, String> {
+    let cap = max_bytes.max(1);
     let target = validate_plan_rel_path(repo_path, rel_path)?;
     let meta = fs::metadata(&target)
         .map_err(|e| format!("Failed to inspect plan file '{}': {e}", target.display()))?;
@@ -120,14 +130,14 @@ pub fn read_local_plan_file(repo_path: &Path, rel_path: &str) -> Result<PlanFile
 
     let file = fs::File::open(&target)
         .map_err(|e| format!("Failed to open plan file '{}': {e}", target.display()))?;
-    let mut buf = Vec::with_capacity((size_bytes as usize).min(MAX_READ_PLAN_BYTES + 1));
-    file.take((MAX_READ_PLAN_BYTES + 1) as u64)
+    let mut buf = Vec::with_capacity((size_bytes as usize).min(cap + 1));
+    file.take((cap + 1) as u64)
         .read_to_end(&mut buf)
         .map_err(|e| format!("Failed to read plan file '{}': {e}", target.display()))?;
 
-    let truncated = buf.len() > MAX_READ_PLAN_BYTES;
+    let truncated = buf.len() > cap;
     if truncated {
-        buf.truncate(MAX_READ_PLAN_BYTES);
+        buf.truncate(cap);
     }
     let content = String::from_utf8_lossy(&buf).into_owned();
 

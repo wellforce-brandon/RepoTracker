@@ -224,3 +224,153 @@ fn classify_pull_safe_status_reports_failed_partial_and_succeeded() {
     assert_eq!(s_fail, "failed");
     assert!(e_fail.unwrap_or_default().contains("All 3"));
 }
+
+#[tokio::test]
+async fn read_plan_file_job_reads_discovered_plans_enforces_redaction_and_caps_size() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path().join("repos");
+    fs::create_dir_all(&root).unwrap();
+
+    let repo = root.join("caravail");
+    fs::create_dir_all(repo.join("tasks")).unwrap();
+    git(&repo, &["init", "-b", "main"]);
+    configure_git_user(&repo);
+    git(
+        &repo,
+        &[
+            "remote",
+            "add",
+            "origin",
+            "https://github.com/acme/caravail.git",
+        ],
+    );
+
+    let plan_content = "---\nstatus: active\n---\n# Caravail v1\n- [ ] Build remote fetch\n";
+    fs::write(repo.join("tasks").join("plan.md"), plan_content).unwrap();
+    let big_content = format!("# Big Plan\n{}\n", "x".repeat(300 * 1024));
+    fs::write(repo.join("tasks").join("big-plan.md"), &big_content).unwrap();
+    fs::write(repo.join("notes.txt"), "not markdown\n").unwrap();
+    git(&repo, &["add", "tasks/plan.md", "notes.txt"]);
+    git(&repo, &["commit", "-m", "add plan"]);
+
+    let mut cfg = AppScannerConfig {
+        machine_id: "pendragon".to_string(),
+        display_name: "Pendragon".to_string(),
+        scan_roots: vec![root.clone()],
+        excluded_paths: vec![],
+        server_url: Some("http://127.0.0.1:9".to_string()),
+        max_depth: 3,
+        redact_subjects: false,
+        redacted_repos: vec![],
+        allow_remote_actions: true,
+        ..AppScannerConfig::default()
+    };
+
+    // 1. Reads discovered committed plan file
+    let ok_res = execute_claimed_job_with_outbox(
+        &cfg,
+        "tok",
+        &sample_job(
+            "read_plan_file",
+            RemoteJobPayload {
+                repo_key: Some("github.com/acme/caravail".to_string()),
+                rel_path: Some("tasks/plan.md".to_string()),
+                ..Default::default()
+            },
+        ),
+        None,
+    )
+    .await;
+    assert_eq!(ok_res.status, "succeeded", "err={:?}", ok_res.error_message);
+    let ok_body = ok_res.result.unwrap();
+    assert_eq!(ok_body["action"].as_str(), Some("read_plan_file"));
+    assert_eq!(ok_body["repo_name"].as_str(), Some("caravail"));
+    assert_eq!(ok_body["path"].as_str(), Some("tasks/plan.md"));
+    assert_eq!(ok_body["truncated"].as_bool(), Some(false));
+    assert!(ok_body["content"]
+        .as_str()
+        .unwrap_or("")
+        .contains("# Caravail v1"));
+
+    // 2. Caps large >256 KB uncommitted plan with truncated = true
+    let big_res = execute_claimed_job_with_outbox(
+        &cfg,
+        "tok",
+        &sample_job(
+            "read_plan_file",
+            RemoteJobPayload {
+                repo_key: Some("github.com/acme/caravail".to_string()),
+                rel_path: Some("tasks/big-plan.md".to_string()),
+                ..Default::default()
+            },
+        ),
+        None,
+    )
+    .await;
+    assert_eq!(big_res.status, "succeeded");
+    let big_body = big_res.result.unwrap();
+    assert_eq!(big_body["truncated"].as_bool(), Some(true));
+    assert_eq!(
+        big_body["content"].as_str().map(str::len),
+        Some(256 * 1024)
+    );
+
+    // 3. Refuses traversal and non-plan files
+    let bad_path = execute_claimed_job_with_outbox(
+        &cfg,
+        "tok",
+        &sample_job(
+            "read_plan_file",
+            RemoteJobPayload {
+                repo_key: Some("github.com/acme/caravail".to_string()),
+                rel_path: Some("../escape.md".to_string()),
+                ..Default::default()
+            },
+        ),
+        None,
+    )
+    .await;
+    assert_eq!(bad_path.status, "failed");
+
+    let missing_repo = execute_claimed_job_with_outbox(
+        &cfg,
+        "tok",
+        &sample_job(
+            "read_plan_file",
+            RemoteJobPayload {
+                repo_key: Some("github.com/acme/missing".to_string()),
+                rel_path: Some("tasks/plan.md".to_string()),
+                ..Default::default()
+            },
+        ),
+        None,
+    )
+    .await;
+    assert_eq!(missing_repo.status, "failed");
+    assert!(missing_repo
+        .error_message
+        .unwrap_or_default()
+        .contains("not found"));
+
+    // 4. Refuses redacted repos
+    cfg.redacted_repos = vec!["caravail".to_string()];
+    let redacted = execute_claimed_job_with_outbox(
+        &cfg,
+        "tok",
+        &sample_job(
+            "read_plan_file",
+            RemoteJobPayload {
+                repo_key: Some("github.com/acme/caravail".to_string()),
+                rel_path: Some("tasks/plan.md".to_string()),
+                ..Default::default()
+            },
+        ),
+        None,
+    )
+    .await;
+    assert_eq!(redacted.status, "failed");
+    assert!(redacted
+        .error_message
+        .unwrap_or_default()
+        .contains("redacted"));
+}

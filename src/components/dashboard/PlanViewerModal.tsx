@@ -13,11 +13,13 @@ import { MarkdownView } from "@/components/ui/MarkdownView";
 import { V2Modal } from "@/components/ui/V2Modal";
 import { usePlanFileContent } from "@/hooks/usePlanFileContent";
 import type { PlanReviewActions } from "@/hooks/usePlanReviewLaunch";
+import type { RemotePlanFetchState } from "@/hooks/useRemotePlanFetch";
 import { cn } from "@/lib/cn";
 import { openT3Link } from "@/lib/tauri-t3";
 import type { WritablePlanStatus } from "@/types/cleanup";
 import type { GroupedPlanItem } from "@/types/plans";
 import { statusPillClasses } from "./PlanTagChips";
+import { RemotePlanViewerBanner } from "./RemotePlanViewerBanner";
 
 interface PlanViewerModalProps {
 	open: boolean;
@@ -25,6 +27,7 @@ interface PlanViewerModalProps {
 	planRootPath: string | null;
 	canWriteLocal: boolean;
 	reviewActions: PlanReviewActions;
+	remoteFetch?: RemotePlanFetchState;
 	onClose: () => void;
 	onRequestStatusUpdate: (group: GroupedPlanItem, status: WritablePlanStatus) => void;
 }
@@ -35,24 +38,35 @@ export function PlanViewerModal({
 	planRootPath,
 	canWriteLocal,
 	reviewActions,
+	remoteFetch,
 	onClose,
 	onRequestStatusUpdate,
 }: PlanViewerModalProps) {
 	const [viewMode, setViewMode] = useState<"rendered" | "raw">("rendered");
 	const [copiedPath, setCopiedPath] = useState(false);
+	const isRemoteMode = !planRootPath;
 	const { file, loading, error, reload } = usePlanFileContent(
-		open,
+		open && !isRemoteMode,
 		planRootPath,
 		group?.path ?? null,
 	);
 
 	if (!group) return null;
 
+	const remoteCopy = isRemoteMode ? (remoteFetch?.viewerCopy ?? null) : null;
+	const effectiveLoading = isRemoteMode ? Boolean(remoteFetch?.busy) : loading;
+	const effectiveError = isRemoteMode ? (remoteFetch?.error ?? null) : error;
+	const effectiveContent = isRemoteMode ? (remoteCopy?.content ?? null) : (file?.content ?? null);
+	const effectiveTruncated = isRemoteMode
+		? Boolean(remoteCopy?.meta.truncated)
+		: Boolean(file?.truncated);
 	const totalTasks = group.openTasks + group.doneTasks;
 	const subtitle = `${group.repoName} · ${group.path}${totalTasks > 0 ? ` · ${group.doneTasks}/${totalTasks} tasks` : ""}`;
 
 	function handleCopyPath() {
-		const target = file?.full_path ?? group?.path;
+		const target = isRemoteMode
+			? (remoteFetch?.savedCopy?.meta.saved_path ?? group?.path)
+			: (file?.full_path ?? group?.path);
 		if (!target) return;
 		void navigator.clipboard.writeText(target);
 		setCopiedPath(true);
@@ -141,54 +155,62 @@ export function PlanViewerModal({
 					</div>
 
 					<div className="flex flex-wrap items-center gap-1.5">
-						<button
-							type="button"
-							onClick={() => void reload()}
-							disabled={loading}
-							title="Reload plan from disk"
-							className="rt-key min-h-[28px] px-2 text-xs"
-						>
-							<IconRefresh size={13} className={loading ? "animate-spin" : ""} />
-						</button>
+						{!isRemoteMode && (
+							<button
+								type="button"
+								onClick={() => void reload()}
+								disabled={loading}
+								title="Reload plan from disk"
+								className="rt-key min-h-[28px] px-2 text-xs"
+							>
+								<IconRefresh size={13} className={loading ? "animate-spin" : ""} />
+							</button>
+						)}
 						<button
 							type="button"
 							onClick={handleCopyPath}
-							title="Copy full file path"
+							title={isRemoteMode ? "Copy plan path" : "Copy full file path"}
 							className="rt-key min-h-[28px] px-2.5 text-xs"
 						>
 							{copiedPath ? <IconCheck size={13} /> : <IconCopy size={13} />}
 							{copiedPath ? "Copied" : "Copy Path"}
 						</button>
-						<button
-							type="button"
-							disabled={!planRootPath || reviewActions.openingApp}
-							onClick={() => void reviewActions.openInDefaultApp()}
-							className="rt-key min-h-[28px] px-2.5 text-xs"
-						>
-							{reviewActions.openingApp ? (
-								<IconLoader2 size={13} className="animate-spin" />
-							) : (
-								<IconExternalLink size={13} />
-							)}
-							Open in App
-						</button>
-						<button
-							type="button"
-							disabled={!planRootPath || reviewActions.launchingT3}
-							onClick={() => void reviewActions.reviewInT3()}
-							className="rt-key-primary min-h-[28px] px-2.5 text-xs"
-						>
-							{reviewActions.launchingT3 ? (
-								<IconLoader2 size={13} className="animate-spin" />
-							) : (
-								<IconTerminal2 size={13} />
-							)}
-							{reviewActions.launchingT3 ? "Launching..." : "Review in T3 Code"}
-						</button>
+						{!isRemoteMode && (
+							<>
+								<button
+									type="button"
+									disabled={!planRootPath || reviewActions.openingApp}
+									onClick={() => void reviewActions.openInDefaultApp()}
+									className="rt-key min-h-[28px] px-2.5 text-xs"
+								>
+									{reviewActions.openingApp ? (
+										<IconLoader2 size={13} className="animate-spin" />
+									) : (
+										<IconExternalLink size={13} />
+									)}
+									Open in App
+								</button>
+								<button
+									type="button"
+									disabled={!planRootPath || reviewActions.launchingT3}
+									onClick={() => void reviewActions.reviewInT3()}
+									className="rt-key-primary min-h-[28px] px-2.5 text-xs"
+								>
+									{reviewActions.launchingT3 ? (
+										<IconLoader2 size={13} className="animate-spin" />
+									) : (
+										<IconTerminal2 size={13} />
+									)}
+									{reviewActions.launchingT3 ? "Launching..." : "Review in T3 Code"}
+								</button>
+							</>
+						)}
 					</div>
 				</div>
 
-				{(reviewActions.notice || reviewActions.error) && (
+				{isRemoteMode && remoteFetch && <RemotePlanViewerBanner remoteFetch={remoteFetch} />}
+
+				{!isRemoteMode && (reviewActions.notice || reviewActions.error) && (
 					<div
 						className={cn(
 							"flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-1.5 text-xs",
@@ -223,30 +245,32 @@ export function PlanViewerModal({
 					</div>
 				)}
 
-				{loading ? (
+				{effectiveLoading && effectiveContent === null ? (
 					<div className="space-y-2 py-6">
 						<div className="h-5 w-1/3 animate-pulse rounded bg-[var(--well)]" />
 						<div className="h-4 w-5/6 animate-pulse rounded bg-[var(--well)]" />
 						<div className="h-4 w-2/3 animate-pulse rounded bg-[var(--well)]" />
 					</div>
-				) : error ? (
+				) : effectiveError && effectiveContent === null ? (
 					<div className="rounded-lg border border-[var(--danger)]/40 bg-[var(--danger)]/10 p-3 text-xs text-[var(--danger)]">
-						{error}
+						{effectiveError}
 					</div>
-				) : file ? (
+				) : effectiveContent !== null ? (
 					<>
-						{file.truncated && (
+						{effectiveTruncated && (
 							<div className="rounded-lg border border-[var(--warning)]/40 bg-[var(--warning)]/10 px-3 py-1.5 text-xs text-[var(--warning)]">
-								Showing first 512 KB of this file. Use "Open in App" to inspect the full document.
+								{isRemoteMode
+									? "Partial remote preview: this file exceeded the remote preview size cap."
+									: 'Showing first 512 KB of this file. Use "Open in App" to inspect the full document.'}
 							</div>
 						)}
 						{viewMode === "raw" ? (
 							<pre className="overflow-x-auto whitespace-pre-wrap rounded-lg border border-[var(--line)] bg-[var(--well)] p-3.5 font-mono text-xs leading-relaxed text-[var(--text)]">
-								{file.content}
+								{effectiveContent}
 							</pre>
 						) : (
 							<div className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-5 py-4">
-								<MarkdownView content={file.content} />
+								<MarkdownView content={effectiveContent} />
 							</div>
 						)}
 					</>

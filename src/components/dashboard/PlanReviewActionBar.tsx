@@ -6,21 +6,28 @@ import {
 	IconTerminal2,
 } from "@tabler/icons-react";
 import type { PlanReviewActions } from "@/hooks/usePlanReviewLaunch";
+import type { RemotePlanFetchState } from "@/hooks/useRemotePlanFetch";
 import { cn } from "@/lib/cn";
 import { openT3Link } from "@/lib/tauri-t3";
+import { RemotePlanActionBar } from "./RemotePlanActionBar";
 
 interface PlanReviewActionBarProps {
 	canOpenLocal: boolean;
 	reviewActions: PlanReviewActions;
+	remoteFetch?: RemotePlanFetchState;
 	onOpenViewer: () => void;
 }
 
 export function PlanReviewActionBar({
 	canOpenLocal,
 	reviewActions,
+	remoteFetch,
 	onOpenViewer,
 }: PlanReviewActionBarProps) {
 	if (!canOpenLocal) {
+		if (remoteFetch) {
+			return <RemotePlanActionBar remoteFetch={remoteFetch} />;
+		}
 		return (
 			<div className="rt-sunken px-2.5 py-1.5 text-center text-[11px] text-[var(--text-3)]">
 				Clone locally to view, open in default app, or review in T3 Code.
