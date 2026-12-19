@@ -1,25 +1,25 @@
 # RepoTracker AI Handoff Checkpoint
 
-**Updated:** 2026-12-18 (v1.17.1 Live: Cross-Machine Plan Deduplication in Desktop UI and MCP `list_plans`)
+**Updated:** 2026-12-18 (v1.17.2 Live: Plans Column Layout, Machine Pill Styling, and T3 Auto-Project Registration Fix)
 **Repo:** `C:\Github\RepoTracker` (`wellforce-brandon/RepoTracker`)
-**Branch:** `main` (`eb3d6f7` plus this docs checkpoint; clean working tree)
+**Branch:** `main` (`ad28793` plus this docs checkpoint; clean working tree)
 
 ---
 
 ## 1. Current Deployed Baseline (Live Production)
 
-- **Desktop App Release:** Signed NSIS release **`v1.17.1`** live at `https://github.com/wellforce-brandon/RepoTracker/releases/tag/v1.17.1` (commit `eb3d6f7`, CI run `50444257070`, assets: `RepoTracker_1.17.1_x64-setup.exe`, `.sig`, `latest.json`). Previous signed releases: `v1.17.0` (CI run `50410090856`), `v1.16.0` (CI run `50408806878`), and `v1.15.0` (CI run `50405851458`).
+- **Desktop App Release:** Signed NSIS release **`v1.17.2`** live at `https://github.com/wellforce-brandon/RepoTracker/releases/tag/v1.17.2` (commit `ad28793`, CI run `50445736364`, assets: `RepoTracker_1.17.2_x64-setup.exe`, `.sig`, `latest.json`). Previous signed releases: `v1.17.1` (CI run `50444257070`), `v1.17.0` (CI run `50410090856`), `v1.16.0` (CI run `50408806878`), and `v1.15.0` (CI run `50405851458`).
 - **Cloudflare Worker & D1 (Personal Account ONLY):**
   - Account email: `rememberdafuture@gmail.com`
   - Account ID: `4d6f253ea9728a32ddb670e8289f7e2b` (pinned in `worker/wrangler.toml`; NEVER touch Wellforce company Cloudflare)
-  - Live Worker URL: `https://repotracker.repotracker-worker.workers.dev` (running **`1.17.1`**, Version ID `03682a9f-d645-4fcf-9258-7f873caff635`, `/health` ok, unauthenticated `POST /mcp` returns `401`, `ALLOW_STATIC_TOKENS = "false"`)
+  - Live Worker URL: `https://repotracker.repotracker-worker.workers.dev` (running **`1.17.1`**, Version ID `03682a9f-d645-4fcf-9258-7f873caff635`, `/health` ok, unauthenticated `POST /mcp` returns `401`, `ALLOW_STATIC_TOKENS = "false"`; no Worker changes in `v1.17.2`)
   - Secrets: `GITHUB_APP_ID` (`6291599`), `GITHUB_APP_PRIVATE_KEY`, and legacy `MCP_TOKEN_HASH` (`MACHINE_TOKENS_JSON` permanently deleted).
-  - D1 database: `repotracker` (`ddc912d3-0a10-4814-babc-6c39c63e0032`), migrations `0001` through `0008` applied remotely (`0008_snooze_and_plans.sql` applied `3` commands in `0.93ms`; no migration needed for `v1.17.0` or `v1.17.1`, next migration is `0009_...`).
+  - D1 database: `repotracker` (`ddc912d3-0a10-4814-babc-6c39c63e0032`), migrations `0001` through `0008` applied remotely (`0008_snooze_and_plans.sql` applied `3` commands in `0.93ms`; no migration needed for `v1.17.0` through `v1.17.2`, next migration is `0009_...`).
   - GitHub App `repotracker-pr-sync` (`6291599`): active on `wellforce-brandon` (`194678025`) and `boardpandas` (`194678052`). Live `POST /v1/github/sync` synced `41` repos and `18` open PRs (including `boardpandas/supportforge-platform #556`, `boardpandas/tcg #79`, `boardpandas/caravail #19-#24`, `wellforce-brandon/cleaning-planner #1`, `wellforce-brandon/tmnt-sf #2`). Additional orgs surfaced in `github_sync_status` as `missing_installation`: `aumatahq`, `ghost-foundry`, `h3ikablad3`, `redsovereignone`, `support-forge`.
 - **Wellforce MCP Hub:** Connected to `custom:repotracker` (`https://repotracker.repotracker-worker.workers.dev/mcp`, legacy Bearer auth `MCP_TOKEN_HASH` still active until swapped to a D1-managed `mcp_tokens` token, **33 tools** live: 19 read-only including deduplicated-by-default `list_plans` and `list_snoozes`, 14 write/admin including `snooze_attention`, `unsnooze_attention`, and `request_remote_t3_handoff`).
-- **Connected CLIs & Remote Agents (Both Verified Online at `1.17.0`, Pure D1 Auth, T3 Detected; no CLI changes in `v1.17.1`):**
-  - **Colt-Shine (Windows):** `C:\Github\RepoTracker\target\release\repotracker.exe` (`1.17.0`), `39` repos (`dirty=15`, snapshot `78a865db-8e18-4962-a137-822d14a3102b`, `token_source=keychain`, `auth=d1`, `agent=offline` until desktop app updates and enables remote actions), T3 detected (`source=t3_home`, `C:\Users\B_StL\.t3\bin\t3.cmd`, `t3 v0.1.17-nightly.20261218.6418`).
-  - **Pendragon (Linux, `ssh pendragon`):** `~/.local/bin/repotracker` (`1.17.0`), `29` repos (`dirty=10`, snapshot `3380c57d-352a-41b8-b4aa-66baf936691a`, `token_source=credentials` mode `600 brandon`, `auth=d1`), **`agent=ready`** (`repotracker-agent.service` active, `Linger=yes`, `allow_remote_actions=true`), T3 detected (`source=runtime_versions`, `/home/brandon/.t3/runtime/versions/0.1.17-nightly.20261218.6418/t3`, `t3 v0.1.17-nightly.20261218.6418`).
+- **Connected CLIs & Remote Agents (Both Verified Online at `1.17.2`, Pure D1 Auth, T3 Detected):**
+  - **Colt-Shine (Windows):** `C:\Github\RepoTracker\target\release\repotracker.exe` (`1.17.2`, snapshot `52c95198-bf1b-4270-b41a-e4c9385b912d`, `token_source=keychain`, `auth=d1`, `agent=offline` until desktop app updates and enables remote actions), T3 detected (`source=t3_home`, `C:\Users\B_StL\.t3\bin\t3.cmd`, `t3 v0.1.17-nightly.20261218.6418`).
+  - **Pendragon (Linux, `ssh pendragon`):** `~/.local/bin/repotracker` (`1.17.2`, built offline in `29.02s`, snapshot `9b83b0cd-4628-411e-a6c4-8572854ee8c2`, `token_source=credentials` mode `600 brandon`, `auth=d1`), **`agent=ready`** (`repotracker-agent.service` active, `Linger=yes`, `allow_remote_actions=true`), T3 detected (`source=runtime_versions`, `/home/brandon/.t3/runtime/versions/0.1.17-nightly.20261218.6418/t3`, `t3 v0.1.17-nightly.20261218.6418`).
 
 ---
 
@@ -35,6 +35,16 @@
 ---
 
 ## 3. Recently Shipped Releases
+
+### `v1.17.2` Plans Column Layout, Machine Pill Styling & T3 Auto-Project Registration Fix (Live)
+- **Shipped Commit & Release:** Commit `ad28793` pushed to `main` (Release CI run `50445736364`, `completed` / `success`). Signed assets live at `https://github.com/wellforce-brandon/RepoTracker/releases/tag/v1.17.2` (`RepoTracker_1.17.2_x64-setup.exe` 6417040 bytes, `RepoTracker_1.17.2_x64-setup.exe.sig` 444 bytes, `latest.json` 1455 bytes). Worker remains live at `1.17.1` (Version ID `03682a9f-d645-4fcf-9258-7f873caff635`, no backend changes).
+- **Features & Fixes Shipped:**
+  - **Plans Column Layout & Machine Pill Styling:** Exported `PLANS_GRID_COLS` in `src/components/dashboard/PlanRow.tsx` (`140` lines) to separate `Plan`, `Repository`, `Machines`, and `Tasks` into aligned columns with a sticky header in `PlansView.tsx` (`242` lines). Repository tags use neutral square-cornered bordered monospace chips with `IconFolder`; machine pills use `rounded-full` primary-tinted pills with blue `IconServer` (amber warning tint when uncommitted in a multi-machine group) across both Plans and `PullReviewRow.tsx` (`136` lines).
+  - **T3 Code Auto-Project Registration Matcher (bundled from sibling thread):** Updated `is_missing_project_error` in `crates/repotracker-core/src/t3_launcher.rs` (`483` lines) to also match `"no t3 code project"` and `"project matches"`, check combined `stderr` + `stdout` before auto-running `t3 project add <repo_path>`, and fall back to `stdout` when reporting registration errors, with `detects_missing_project_errors` in `crates/repotracker-core/tests/t3_launcher_integration.rs` (`92` lines).
+- **Live Verification Passed:**
+  - **Colt-Shine CLI `1.17.2`:** Built in `16.44s`; `t3 status --json` ok (`source=t3_home`, `t3 v0.1.17-nightly.20261218.6418`); pushed snapshot `52c95198-bf1b-4270-b41a-e4c9385b912d`.
+  - **Pendragon CLI `1.17.2`:** Built offline in `29.02s`; `repotracker-agent.service` restarted (`active`); `t3 status --json` ok (`source=runtime_versions`, `t3 v0.1.17-nightly.20261218.6418`); pushed snapshot `9b83b0cd-4628-411e-a6c4-8572854ee8c2`.
+- **Next Actions:** Update Colt-Shine Desktop App to signed `v1.17.2` via Settings > Check for Updates, confirm the Plans columns and distinct machine pills look right, and test `Run in T3 Code` against an unregistered repo.
 
 ### `v1.17.1` Cross-Machine Plan Deduplication (Desktop UI & MCP `list_plans`) (Live)
 - **Shipped Commit, Worker & Release:** Commit `eb3d6f7` pushed to `main` (Release CI run `50444257070`, `completed` / `success`). Signed assets live at `https://github.com/wellforce-brandon/RepoTracker/releases/tag/v1.17.1` (`RepoTracker_1.17.1_x64-setup.exe` 6414465 bytes, `RepoTracker_1.17.1_x64-setup.exe.sig` 444 bytes, `latest.json` 1455 bytes). Deployed Worker `1.17.1` (Version ID `03682a9f-d645-4fcf-9258-7f873caff635`, `1584.77 KiB / gzip: 286.66 KiB`, `ALLOW_STATIC_TOKENS = "false"`, `/health` ok, unauthenticated `POST /mcp` returns `401`, no D1 migration needed beyond `0008_snooze_and_plans.sql`). CLIs remain at `1.17.0` (no CLI changes).
