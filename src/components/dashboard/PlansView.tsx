@@ -3,11 +3,16 @@ import { useState } from "react";
 import { usePlansView } from "@/hooks/usePlansView";
 import { cn } from "@/lib/cn";
 import type { Snapshot } from "@/types/snapshot";
+import type { OverlapCluster } from "@/types/tags";
 import type { WorkerMachineSummary } from "@/types/worker";
+import { OverlapClusterDrawer } from "./OverlapClusterDrawer";
 import { PLANS_GRID_COLS, PlanRow } from "./PlanRow";
 import { PlanStatusConfirmModal } from "./PlanStatusConfirmModal";
+import { PlansTagFilterBar } from "./PlansTagFilterBar";
 import { PlansToolbar } from "./PlansToolbar";
 import { PrepModal } from "./PrepModal";
+import { TaxonomyModal } from "./TaxonomyModal";
+import { WriteTagsConfirmModal } from "./WriteTagsConfirmModal";
 
 interface PlansViewProps {
 	localSnapshot: Snapshot | null;
@@ -34,6 +39,8 @@ export function PlansView({
 		onRefreshLocalPlans,
 	});
 	const [prepOpen, setPrepOpen] = useState(false);
+	const [taxonomyOpen, setTaxonomyOpen] = useState(false);
+	const [activeOverlap, setActiveOverlap] = useState<OverlapCluster | null>(null);
 
 	return (
 		<div className="flex h-full flex-col gap-3 overflow-hidden">
@@ -64,6 +71,20 @@ export function PlansView({
 				onToggleSelectAll={vm.toggleSelectAll}
 				onRequestBulkWrite={vm.requestBulkWrite}
 				onOpenPrep={() => setPrepOpen(true)}
+			/>
+
+			<PlansTagFilterBar
+				availableTags={vm.availableTags}
+				selectedTags={vm.selectedTags}
+				onToggleTag={vm.toggleTagFilter}
+				onClearTags={vm.clearTagFilters}
+				needsReviewOnly={vm.needsReviewOnly}
+				needsReviewCount={vm.needsReviewCount}
+				onToggleNeedsReview={() => vm.setNeedsReviewOnly((prev) => !prev)}
+				hasOverlapOnly={vm.hasOverlapOnly}
+				overlapCount={vm.overlapCount}
+				onToggleHasOverlap={() => vm.setHasOverlapOnly((prev) => !prev)}
+				onOpenTaxonomy={() => setTaxonomyOpen(true)}
 			/>
 
 			{vm.error && (
@@ -100,8 +121,12 @@ export function PlansView({
 								localRepoPath={vm.resolveLocalRepoPath(group)}
 								triageMode={vm.mode === "triage"}
 								selected={vm.selectedKeys.has(group.groupKey)}
+								overlapCluster={vm.getOverlapForGroup(group)}
 								onToggleSelect={vm.toggleSelect}
 								onRequestStatusUpdate={vm.requestSingleWrite}
+								onRequestWriteTags={vm.requestTagWrite}
+								onClickTag={vm.toggleTagFilter}
+								onOpenOverlap={setActiveOverlap}
 								onSelectPlanRepo={onSelectPlanRepo}
 							/>
 						))}
@@ -123,6 +148,31 @@ export function PlansView({
 				workerConfigured={workerConfigured}
 				onClose={() => setPrepOpen(false)}
 				onRefreshLocalPlans={onRefreshLocalPlans}
+			/>
+
+			<TaxonomyModal
+				open={taxonomyOpen}
+				workerConfigured={workerConfigured}
+				onClose={() => setTaxonomyOpen(false)}
+				onUpdated={vm.loadPlans}
+			/>
+
+			<WriteTagsConfirmModal
+				item={vm.pendingTagWrite}
+				busy={vm.writeBusy}
+				error={vm.writeError}
+				onConfirm={(tags) => void vm.confirmPendingTagWrite(tags)}
+				onCancel={vm.cancelPendingTagWrite}
+			/>
+
+			<OverlapClusterDrawer
+				cluster={activeOverlap}
+				resolveLocalRepoPath={vm.resolveLocalRepoPathByKey}
+				onClose={() => setActiveOverlap(null)}
+				onResolved={async () => {
+					if (onRefreshLocalPlans) await onRefreshLocalPlans();
+					await vm.loadPlans();
+				}}
 			/>
 		</div>
 	);

@@ -16,6 +16,7 @@ import {
 	wrapTool,
 } from "./mcp_helpers";
 import { registerJobMcpTools } from "./mcp_job_tools";
+import { registerOverlapMcpTools } from "./mcp_overlaps_tools";
 import { registerPinMcpTools } from "./mcp_pin_tools";
 import { registerPrepAndHealthMcpTools } from "./mcp_prep_tools";
 import { queryPullSafety } from "./mcp_pull_safety";
@@ -35,12 +36,13 @@ import {
 	ToolRefusalError,
 } from "./mcp_queries_overview";
 import { registerSnoozeAndPlanMcpTools } from "./mcp_snooze_tools";
+import { registerTagAndReviewMcpTools } from "./mcp_tags_tools";
 import type { Env } from "./types";
 
 export function createRepoTrackerMcpServer(env: Env, scope: McpScope = "write"): McpServer {
 	const server = new McpServer({
 		name: "repotracker",
-		version: "1.17.1",
+		version: "1.18.0",
 	});
 
 	server.registerTool(
@@ -403,6 +405,8 @@ export function createRepoTrackerMcpServer(env: Env, scope: McpScope = "write"):
 	registerPinMcpTools(server, env, scope);
 	registerSnoozeAndPlanMcpTools(server, env, scope);
 	registerPrepAndHealthMcpTools(server, env, scope);
+	registerTagAndReviewMcpTools(server, env, scope);
+	registerOverlapMcpTools(server, env, scope);
 
 	return server;
 }

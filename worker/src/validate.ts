@@ -98,6 +98,10 @@ export const planEntrySchema = z.object({
 	open_task_items: z.array(z.string().max(256)).max(100).optional(),
 	phases: z.array(planPhaseSchema).max(64).optional(),
 	phase_items_truncated: z.boolean().optional(),
+	frontmatter_tags: z.array(z.string().max(64)).max(16).optional(),
+	keyword_tags: z.array(z.string().max(64)).max(16).optional(),
+	content_hash: z.string().max(64).nullable().optional(),
+	excerpt: z.string().max(2400).nullable().optional(),
 });
 
 export const branchStateSchema = z.object({

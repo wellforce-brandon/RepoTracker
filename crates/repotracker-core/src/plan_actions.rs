@@ -3,7 +3,9 @@ use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-const VALID_PLAN_STATUSES: [&str; 4] = ["active", "done", "dropped", "parked"];
+use crate::probe_plans_tags::normalize_tag_slug;
+
+const VALID_PLAN_STATUSES: [&str; 5] = ["active", "done", "dropped", "parked", "superseded"];
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct PlanStatusUpdateOutcome {
@@ -13,13 +15,28 @@ pub struct PlanStatusUpdateOutcome {
     pub added_frontmatter: bool,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PlanTagsWriteOutcome {
+    pub path: String,
+    pub tags: Vec<String>,
+    pub added_frontmatter: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PlanMergeOutcome {
+    pub source_path: String,
+    pub target_path: String,
+    pub appended_count: usize,
+    pub marked_source_superseded: bool,
+}
+
 pub fn validate_writable_plan_status(raw: &str) -> Result<String, String> {
     let norm = raw.trim().to_ascii_lowercase();
     if VALID_PLAN_STATUSES.contains(&norm.as_str()) {
         Ok(norm)
     } else {
         Err(format!(
-            "Invalid plan status '{raw}'. Allowed values: active, done, dropped, parked."
+            "Invalid plan status '{raw}'. Allowed values: active, done, dropped, parked, superseded."
         ))
     }
 }
@@ -174,6 +191,185 @@ pub fn update_local_plan_status(
     })
 }
 
+pub fn apply_plan_tags_update(
+    content: &str,
+    raw_tags: &[String],
+) -> Result<(String, Vec<String>, bool), String> {
+    let mut tags: Vec<String> = Vec::new();
+    for t in raw_tags {
+        if let Some(slug) = normalize_tag_slug(t) {
+            if !tags.contains(&slug) {
+                tags.push(slug);
+            }
+        }
+    }
+    if tags.is_empty() {
+        return Err("At least one valid tag is required to write frontmatter tags.".to_string());
+    }
+    tags.truncate(12);
+    let rendered = format!("[{}]", tags.join(", "));
+
+    let (bom, body) = if let Some(rest) = content.strip_prefix('\u{feff}') {
+        ("\u{feff}", rest)
+    } else {
+        ("", content)
+    };
+    let eol = if body.contains("\r\n") { "\r\n" } else { "\n" };
+    let lines: Vec<&str> = body.split_inclusive('\n').collect();
+    if lines.is_empty() {
+        let out = format!("{bom}---{eol}tags: {rendered}{eol}---{eol}");
+        return Ok((out, tags, true));
+    }
+
+    if lines[0].trim() == "---" {
+        let mut closing_idx: Option<usize> = None;
+        let mut tags_start: Option<usize> = None;
+        let mut tags_end: Option<usize> = None;
+
+        for (i, line) in lines.iter().enumerate().skip(1) {
+            let trimmed = line.trim();
+            if trimmed == "---" || trimmed == "..." {
+                closing_idx = Some(i);
+                break;
+            }
+            if let Some(start) = tags_start {
+                if tags_end.is_none() {
+                    if line.starts_with(' ') || line.starts_with('\t') || trimmed.starts_with('-') {
+                        continue;
+                    } else {
+                        tags_end = Some(i);
+                    }
+                }
+                let _ = start;
+            }
+            if !line.starts_with(' ') && !line.starts_with('\t') {
+                if let Some((k, _)) = trimmed.split_once(':') {
+                    if k.trim().eq_ignore_ascii_case("tags") {
+                        tags_start = Some(i);
+                    }
+                }
+            }
+        }
+
+        if let Some(close_i) = closing_idx {
+            let line_ending = if lines[0].ends_with("\r\n") {
+                "\r\n"
+            } else {
+                "\n"
+            };
+            let replacement = format!("tags: {rendered}{line_ending}");
+            let mut out = String::with_capacity(content.len() + 64);
+            out.push_str(bom);
+
+            if let Some(ts) = tags_start {
+                let te = tags_end.unwrap_or(close_i);
+                for line in &lines[..ts] {
+                    out.push_str(line);
+                }
+                out.push_str(&replacement);
+                for line in &lines[te..] {
+                    out.push_str(line);
+                }
+            } else {
+                for line in &lines[..close_i] {
+                    out.push_str(line);
+                }
+                out.push_str(&replacement);
+                for line in &lines[close_i..] {
+                    out.push_str(line);
+                }
+            }
+            return Ok((out, tags, false));
+        }
+    }
+
+    let mut out = String::with_capacity(content.len() + 64);
+    out.push_str(bom);
+    out.push_str("---");
+    out.push_str(eol);
+    out.push_str("tags: ");
+    out.push_str(&rendered);
+    out.push_str(eol);
+    out.push_str("---");
+    out.push_str(eol);
+    out.push_str(body);
+    Ok((out, tags, true))
+}
+
+pub fn update_local_plan_tags(
+    repo_path: &Path,
+    rel_path: &str,
+    raw_tags: &[String],
+) -> Result<PlanTagsWriteOutcome, String> {
+    let target = validate_plan_rel_path(repo_path, rel_path)?;
+    let original = fs::read_to_string(&target)
+        .map_err(|e| format!("Failed to read plan file '{}': {e}", target.display()))?;
+    let (updated, tags, added_frontmatter) = apply_plan_tags_update(&original, raw_tags)?;
+    fs::write(&target, updated)
+        .map_err(|e| format!("Failed to write plan file '{}': {e}", target.display()))?;
+    Ok(PlanTagsWriteOutcome {
+        path: rel_path.replace('\\', "/"),
+        tags,
+        added_frontmatter,
+    })
+}
+
+pub fn merge_items_into_local_plan(
+    repo_path: &Path,
+    source_rel_path: &str,
+    target_rel_path: &str,
+    items: &[String],
+    mark_source_superseded: bool,
+) -> Result<PlanMergeOutcome, String> {
+    let source = validate_plan_rel_path(repo_path, source_rel_path)?;
+    let target = validate_plan_rel_path(repo_path, target_rel_path)?;
+    if source == target {
+        return Err("Source and target plan files must be different.".to_string());
+    }
+
+    let target_content = fs::read_to_string(&target)
+        .map_err(|e| format!("Failed to read target plan '{}': {e}", target.display()))?;
+    let eol = if target_content.contains("\r\n") {
+        "\r\n"
+    } else {
+        "\n"
+    };
+    let lower_target = target_content.to_ascii_lowercase();
+    let unmatched: Vec<String> = items
+        .iter()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty() && !lower_target.contains(&s.to_ascii_lowercase()))
+        .collect();
+
+    if !unmatched.is_empty() {
+        let mut out = target_content;
+        if !out.ends_with('\n') && !out.is_empty() {
+            out.push_str(eol);
+        }
+        out.push_str(eol);
+        out.push_str(&format!(
+            "## Merged from `{}`{eol}",
+            source_rel_path.replace('\\', "/")
+        ));
+        for item in &unmatched {
+            out.push_str(&format!("- [ ] {item}{eol}"));
+        }
+        fs::write(&target, out)
+            .map_err(|e| format!("Failed to write target plan '{}': {e}", target.display()))?;
+    }
+
+    if mark_source_superseded {
+        update_local_plan_status(repo_path, source_rel_path, "superseded")?;
+    }
+
+    Ok(PlanMergeOutcome {
+        source_path: source_rel_path.replace('\\', "/"),
+        target_path: target_rel_path.replace('\\', "/"),
+        appended_count: unmatched.len(),
+        marked_source_superseded: mark_source_superseded,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -216,5 +412,17 @@ mod tests {
         assert!(validate_writable_plan_status("bogus").is_err());
         assert!(validate_plan_rel_path(Path::new("."), "../outside.md").is_err());
         assert!(validate_plan_rel_path(Path::new("."), "tasks/script.sh").is_err());
+    }
+
+    #[test]
+    fn updates_and_inserts_frontmatter_tags_preserving_line_endings() {
+        let src = "---\r\nstatus: active\r\ntags:\r\n  - old\r\nbranch: main\r\n---\r\n# Plan\r\n";
+        let (out, tags, added) = apply_plan_tags_update(src, &["AI & Agents".into(), "infra".into()]).unwrap();
+        assert_eq!(tags, vec!["ai-agents", "infra"]);
+        assert!(!added);
+        assert_eq!(
+            out,
+            "---\r\nstatus: active\r\ntags: [ai-agents, infra]\r\nbranch: main\r\n---\r\n# Plan\r\n"
+        );
     }
 }

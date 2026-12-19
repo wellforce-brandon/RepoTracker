@@ -12,6 +12,12 @@ import { isPinnedRepoKey, loadPinnedSet } from "./pins";
 import { evaluatePlanPhases } from "./plan_phases";
 import { extractPlanFamily, inferPlanStatus } from "./plan_status";
 import {
+	buildPlanTagKey,
+	loadPlanTagMaps,
+	normalizeTagSlug,
+	resolveEffectivePlanTags,
+} from "./plan_tags";
+import {
 	deduplicatePlanItems,
 	type PlanQueryItem,
 	pickPrimaryPlanEntry,
@@ -85,6 +91,8 @@ export async function queryPlans(
 		include_handoffs?: boolean;
 		include_reference?: boolean;
 		status?: string;
+		tag?: string;
+		needs_review?: boolean;
 		stale_days?: number;
 		stuck_in_phase_days?: number;
 		pinned_only?: boolean;
@@ -109,7 +117,12 @@ export async function queryPlans(
 	const deduplicate = filters.deduplicate === true;
 	const groupFamilies = filters.group_families !== false;
 
-	const [pinnedSet, aliasMap] = await Promise.all([loadPinnedSet(env.DB), loadRepoAliasMap(env)]);
+	const [pinnedSet, aliasMap, tagMaps] = await Promise.all([
+		loadPinnedSet(env.DB),
+		loadRepoAliasMap(env),
+		loadPlanTagMaps(env.DB),
+	]);
+	const tagFilter = filters.tag ? normalizeTagSlug(filters.tag) : undefined;
 	const mergedPrMap = await loadMergedPrsByRepo(env.DB, aliasMap);
 	const targetCanonicalRepo = filters.repo_key
 		? resolveCanonicalRepoKey(filters.repo_key, aliasMap)
@@ -165,13 +178,16 @@ export async function queryPlans(
 			const inf = inferPlanStatus(plan, state, mergedPrs, nowSecs, staleDays);
 			const fam = extractPlanFamily(plan.path);
 			const phaseProgress = evaluatePlanPhases(plan, state, mergedPrs, inf);
+			const pKey = buildPlanTagKey(canonicalKey, plan.path, plan.plan_id);
+			const tagInfo = resolveEffectivePlanTags(plan, pKey, tagMaps);
+			const effectiveStatus = tagInfo.status_override ?? inf.status;
 
 			if (plan.is_handoff && !includeHandoffs) {
 				if (deduplicate) excludedHandoffKeys.add(planGroupKey(canonicalKey, plan.path));
 				else summary.handoffs_excluded += 1;
 				continue;
 			}
-			if (inf.status === "reference" && !includeReference) {
+			if (effectiveStatus === "reference" && !includeReference) {
 				if (deduplicate) excludedRefKeys.add(planGroupKey(canonicalKey, plan.path));
 				else summary.reference_excluded += 1;
 				continue;
@@ -186,9 +202,9 @@ export async function queryPlans(
 				pinned,
 				...plan,
 				partial_tasks: plan.partial_tasks ?? 0,
-				status: inf.status,
-				status_source: inf.status_source,
-				status_confidence: inf.status_confidence,
+				status: effectiveStatus,
+				status_source: tagInfo.status_override ? "status_line" : inf.status_source,
+				status_confidence: tagInfo.status_override ? 0.95 : inf.status_confidence,
 				linked_branch: inf.linked_branch,
 				linked_pr: inf.linked_pr,
 				family_slug: fam.family_slug,
@@ -200,10 +216,15 @@ export async function queryPlans(
 				current_phase: phaseProgress.current_phase,
 				evidence_badge: phaseProgress.evidence_badge,
 				evaluated_phases: phaseProgress.phases,
+				tags: tagInfo.tags,
+				tag_source: tagInfo.tag_source,
+				needs_review: tagInfo.needs_review,
 			};
 
 			if (!deduplicate) {
 				if (statusFilter && item.status !== statusFilter) continue;
+				if (tagFilter && !tagInfo.tags.includes(tagFilter)) continue;
+				if (filters.needs_review === true && !tagInfo.needs_review) continue;
 				if (
 					stuckInPhaseDays !== undefined &&
 					(!item.current_phase ||
@@ -228,6 +249,8 @@ export async function queryPlans(
 	if (deduplicate) {
 		const grouped = deduplicatePlanItems(matched, groupFamilies).filter((g) => {
 			if (statusFilter && g.status !== statusFilter) return false;
+			if (tagFilter && !g.tags.includes(tagFilter)) return false;
+			if (filters.needs_review === true && !g.needs_review) return false;
 			if (
 				stuckInPhaseDays !== undefined &&
 				(!g.current_phase ||
@@ -384,6 +407,8 @@ export async function handleListPlans(c: Context<{ Bindings: Env }>): Promise<Re
 	const includeReference =
 		c.req.query("include_reference") === "true" || c.req.query("include_reference") === "1";
 	const status = c.req.query("status")?.trim() || undefined;
+	const tag = c.req.query("tag")?.trim() || undefined;
+	const needsReview = c.req.query("needs_review") === "true" || c.req.query("needs_review") === "1";
 	const staleDaysRaw = c.req.query("stale_days");
 	const staleDays = staleDaysRaw ? Number.parseInt(staleDaysRaw, 10) : undefined;
 	const stuckRaw = c.req.query("stuck_in_phase_days");
@@ -403,6 +428,8 @@ export async function handleListPlans(c: Context<{ Bindings: Env }>): Promise<Re
 				include_handoffs: includeHandoffs,
 				include_reference: includeReference,
 				status,
+				tag,
+				needs_review: needsReview || undefined,
 				stale_days: Number.isFinite(staleDays) ? staleDays : undefined,
 				stuck_in_phase_days: Number.isFinite(stuckInPhaseDays) ? stuckInPhaseDays : undefined,
 				pinned_only: pinnedOnly,

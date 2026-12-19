@@ -148,6 +148,7 @@ Prepare this repository for RepoTracker without losing a single rule, fact, or l
 4. Add `.repotracker/config.yml` with `convention_version: {version}` and `local_only: {local_only_flag}`.
 5. Add `.repotracker/CONVENTIONS.md` and `.repotracker/templates/plan.md` using the Convention Pack v{version} contents below.
 6. Insert the marked RepoTracker block into `AGENTS.md` (and any existing non-Claude agent file that points to `AGENTS.md`).
+7. (Optional) If Brandon asks to write confirmed topic tags into plan files, add `tags: [category, subtopic]` only to each plan's YAML frontmatter without altering the plan body.
 {cursor_note}
 ## Lossless Restructure & Conflict Stop Rule
 - Move existing rules word for word; only headings and order may change.

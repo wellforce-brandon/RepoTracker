@@ -237,7 +237,7 @@ describe("MCP remote endpoint", () => {
 		expect(initRes.status).toBe(200);
 		expect(initRes.headers.get("content-type")).toContain("application/json");
 		const initBody = (await initRes.json()) as { result: { serverInfo: { version: string } } };
-		expect(initBody.result.serverInfo.version).toBe("1.17.1");
+		expect(initBody.result.serverInfo.version).toBe("1.18.0");
 
 		const listRes = await mcpPost(
 			app,
@@ -256,12 +256,15 @@ describe("MCP remote endpoint", () => {
 		};
 		const readOnlyTools = new Set([
 			"compare_machines",
+			"find_similar_plans",
 			"generate_repo_handoff",
 			"get_attention_config",
 			"get_convention_health",
 			"get_history",
+			"get_overlap_cluster",
 			"get_overview",
 			"get_plan",
+			"get_plan_for_review",
 			"get_plan_progress",
 			"get_prep_questions",
 			"get_repo",
@@ -269,15 +272,20 @@ describe("MCP remote endpoint", () => {
 			"list_changes",
 			"list_machines",
 			"list_open_items",
+			"list_overlap_candidates",
+			"list_overlaps",
 			"list_pairing_codes",
 			"list_pinned_repos",
 			"list_plans",
+			"list_plans_needing_review",
 			"list_prep_status",
 			"list_prs",
 			"list_remote_jobs",
 			"list_repos",
 			"list_snoozes",
 			"list_stashes",
+			"list_tag_suggestions",
+			"list_tags",
 			"list_worktrees",
 			"review_pull_safety",
 		]);
@@ -303,12 +311,16 @@ describe("MCP remote endpoint", () => {
 			"cancel_remote_job",
 			"compare_machines",
 			"create_pairing_code",
+			"dismiss_overlap",
+			"find_similar_plans",
 			"generate_repo_handoff",
 			"get_attention_config",
 			"get_convention_health",
 			"get_history",
+			"get_overlap_cluster",
 			"get_overview",
 			"get_plan",
+			"get_plan_for_review",
 			"get_plan_progress",
 			"get_prep_questions",
 			"get_repo",
@@ -316,26 +328,37 @@ describe("MCP remote endpoint", () => {
 			"list_changes",
 			"list_machines",
 			"list_open_items",
+			"list_overlap_candidates",
+			"list_overlaps",
 			"list_pairing_codes",
 			"list_pinned_repos",
 			"list_plans",
+			"list_plans_needing_review",
 			"list_prep_status",
 			"list_prs",
 			"list_remote_jobs",
 			"list_repos",
 			"list_snoozes",
 			"list_stashes",
+			"list_tag_suggestions",
+			"list_tags",
 			"list_worktrees",
 			"mark_repo_prepped",
+			"mark_reviewed",
 			"pin_repo",
+			"record_overlap",
 			"record_prep_answers",
 			"remove_machine",
 			"request_remote_pull_safe",
 			"request_remote_rescan",
 			"request_remote_t3_handoff",
+			"resolve_overlap",
 			"review_pull_safety",
 			"revoke_machine_tokens",
 			"revoke_pairing_code",
+			"set_plan_status",
+			"set_plan_tag",
+			"set_plan_tags",
 			"snooze_attention",
 			"unpin_repo",
 			"unsnooze_attention",
@@ -1052,8 +1075,14 @@ describe("MCP remote endpoint", () => {
 		const listBody = (await listRes.json()) as {
 			result: { tools: Array<{ name: string; annotations?: { readOnlyHint?: boolean } }> };
 		};
-		expect(listBody.result.tools.length).toBe(25);
+		expect(listBody.result.tools.length).toBe(33);
 		expect(listBody.result.tools.every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
+		expect(listBody.result.tools.some((t) => t.name === "list_tags")).toBe(true);
+		expect(listBody.result.tools.some((t) => t.name === "list_plans_needing_review")).toBe(true);
+		expect(listBody.result.tools.some((t) => t.name === "list_overlaps")).toBe(true);
+		expect(listBody.result.tools.some((t) => t.name === "find_similar_plans")).toBe(true);
+		expect(listBody.result.tools.some((t) => t.name === "set_plan_tags")).toBe(false);
+		expect(listBody.result.tools.some((t) => t.name === "record_overlap")).toBe(false);
 		expect(listBody.result.tools.some((t) => t.name === "list_changes")).toBe(true);
 		expect(listBody.result.tools.some((t) => t.name === "get_plan")).toBe(true);
 		expect(listBody.result.tools.some((t) => t.name === "get_plan_progress")).toBe(true);

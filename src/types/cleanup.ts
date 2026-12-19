@@ -129,7 +129,7 @@ export type PlanStatus =
 	| "reference"
 	| "unknown";
 
-export type WritablePlanStatus = "active" | "done" | "dropped" | "parked";
+export type WritablePlanStatus = "active" | "done" | "dropped" | "parked" | "superseded";
 
 export interface WorkerPlanFamilyMember {
 	path: string;
@@ -214,6 +214,9 @@ export interface WorkerPlanItem extends PlanEntry {
 	current_phase?: WorkerCurrentPhaseSummary | null;
 	evidence_badge?: string | null;
 	evaluated_phases?: WorkerEvaluatedPhase[];
+	tags?: string[];
+	tag_source?: string;
+	needs_review?: boolean;
 }
 
 export interface WorkerPlansSummary {

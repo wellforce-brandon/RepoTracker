@@ -86,6 +86,10 @@ export interface PlanEntry {
 	open_task_items?: string[];
 	phases?: PlanPhase[];
 	phase_items_truncated?: boolean;
+	frontmatter_tags?: string[];
+	keyword_tags?: string[];
+	content_hash?: string | null;
+	excerpt?: string | null;
 }
 
 export interface BranchState {

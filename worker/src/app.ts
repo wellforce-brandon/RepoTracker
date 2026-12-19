@@ -35,6 +35,13 @@ import {
 import { handleMcpRequest } from "./mcp";
 import { handleGetPullSafety } from "./mcp_pull_safety";
 import { handleListPins, handlePinRepos, handleUnpinRepos } from "./pins_routes";
+import { handleListOverlaps, handleResolveOverlap } from "./plan_overlaps";
+import { handleSetPlanTags } from "./plan_tags";
+import {
+	handleListTagProposals,
+	handleListTags,
+	handleResolveTagProposal,
+} from "./plan_tags_proposals";
 import { handleGetPlanDetail, handleListPlans } from "./plans";
 import { handleGetPlanProgress, handleListOpenItems } from "./plans_progress";
 import { handleListPrepStatus, handleUpdatePrepState } from "./prep_state";
@@ -94,6 +101,12 @@ export function createApp(): Hono<{ Bindings: Env }> {
 	app.get("/v1/plans/detail", handleGetPlanDetail);
 	app.get("/v1/plans/progress", handleGetPlanProgress);
 	app.get("/v1/plans/open-items", handleListOpenItems);
+	app.get("/v1/tags", handleListTags);
+	app.get("/v1/tag-proposals", handleListTagProposals);
+	app.post("/v1/tag-proposals/resolve", handleResolveTagProposal);
+	app.post("/v1/plan-tags", handleSetPlanTags);
+	app.get("/v1/overlaps", handleListOverlaps);
+	app.post("/v1/overlaps/resolve", handleResolveOverlap);
 	app.get("/v1/prep/status", handleListPrepStatus);
 	app.post("/v1/prep/state", handleUpdatePrepState);
 	app.get("/v1/health-score", handleGetConventionHealth);

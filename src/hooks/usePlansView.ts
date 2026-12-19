@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { PendingPlanStatusWrite } from "@/components/dashboard/PlanStatusConfirmModal";
+import type { PendingTagWrite } from "@/components/dashboard/WriteTagsConfirmModal";
 import { updateLocalPlanStatus, workerFetchPlans } from "@/lib/tauri-cleanup";
+import { workerFetchOverlaps, writeLocalPlanTags } from "@/lib/tauri-tags";
 import type { PlanStatus, WorkerPlanItem, WritablePlanStatus } from "@/types/cleanup";
 import {
 	buildTriageQueue,
 	type GroupedPlanItem,
 	groupPlansAcrossMachines,
+	planGroupKey,
 	suggestTriageAction,
 } from "@/types/plans";
 import type { Snapshot } from "@/types/snapshot";
+import type { OverlapCluster } from "@/types/tags";
 import type { WorkerMachineSummary } from "@/types/worker";
 
 interface UsePlansViewArgs {
@@ -33,11 +37,16 @@ export function usePlansView({
 	const [machineFilter, setMachineFilter] = useState("all");
 	const [statusFilter, setStatusFilter] = useState<"all" | PlanStatus>("all");
 	const [openOnly, setOpenOnly] = useState(false);
+	const [needsReviewOnly, setNeedsReviewOnly] = useState(false);
+	const [hasOverlapOnly, setHasOverlapOnly] = useState(false);
+	const [overlapClusters, setOverlapClusters] = useState<OverlapCluster[]>([]);
+	const [selectedTags, setSelectedTags] = useState<string[]>([]);
 	const [commitFilter, setCommitFilter] = useState<"all" | "uncommitted" | "committed">("all");
 	const [includeReference, setIncludeReference] = useState(false);
 	const [query, setQuery] = useState("");
 	const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
 	const [pendingWrites, setPendingWrites] = useState<PendingPlanStatusWrite[]>([]);
+	const [pendingTagWrite, setPendingTagWrite] = useState<PendingTagWrite | null>(null);
 	const [writeBusy, setWriteBusy] = useState(false);
 	const [writeError, setWriteError] = useState<string | null>(null);
 
@@ -46,8 +55,12 @@ export function usePlansView({
 		setLoading(true);
 		setError(null);
 		try {
-			const res = await workerFetchPlans(undefined, includeReference);
+			const [res, overlapsRes] = await Promise.all([
+				workerFetchPlans(undefined, includeReference),
+				workerFetchOverlaps().catch(() => ({ cluster_count: 0, pair_count: 0, clusters: [] })),
+			]);
 			setWorkerPlans(res.plans);
+			setOverlapClusters(overlapsRes.clusters);
 		} catch (err) {
 			setError(err instanceof Error ? err.message : String(err));
 		} finally {
@@ -68,13 +81,36 @@ export function usePlansView({
 		return map;
 	}, [localSnapshot]);
 
-	const resolveLocalRepoPath = useCallback(
-		(group: GroupedPlanItem): string | null => {
-			const byKey = localRepoPathByKey.get(group.repoKey.trim().toLowerCase());
+	const resolveLocalRepoPathByKey = useCallback(
+		(repoKey: string, repoName: string): string | null => {
+			const byKey = localRepoPathByKey.get(repoKey.trim().toLowerCase());
 			if (byKey) return byKey;
-			return localRepoPathByKey.get(`name:${group.repoName.trim().toLowerCase()}`) ?? null;
+			return localRepoPathByKey.get(`name:${repoName.trim().toLowerCase()}`) ?? null;
 		},
 		[localRepoPathByKey],
+	);
+
+	const resolveLocalRepoPath = useCallback(
+		(group: GroupedPlanItem): string | null =>
+			resolveLocalRepoPathByKey(group.repoKey, group.repoName),
+		[resolveLocalRepoPathByKey],
+	);
+
+	const overlapByPlanKey = useMemo(() => {
+		const map = new Map<string, OverlapCluster>();
+		for (const cluster of overlapClusters) {
+			for (const m of cluster.members) {
+				map.set(m.plan_key.toLowerCase(), cluster);
+				map.set(planGroupKey(m.repo_key, m.path), cluster);
+			}
+		}
+		return map;
+	}, [overlapClusters]);
+
+	const getOverlapForGroup = useCallback(
+		(group: GroupedPlanItem): OverlapCluster | null =>
+			overlapByPlanKey.get(planGroupKey(group.repoKey, group.path)) ?? null,
+		[overlapByPlanKey],
 	);
 
 	const localPlans = useMemo<WorkerPlanItem[]>(() => {
@@ -125,6 +161,25 @@ export function usePlansView({
 
 	const triageBase = useMemo(() => buildTriageQueue(groupedBase), [groupedBase]);
 	const openCount = useMemo(() => groupedBase.filter((g) => g.openTasks > 0).length, [groupedBase]);
+	const needsReviewCount = useMemo(
+		() => groupedBase.filter((g) => g.needsReview).length,
+		[groupedBase],
+	);
+	const availableTags = useMemo(() => {
+		const counts = new Map<string, number>();
+		for (const g of groupedBase) {
+			for (const t of g.tags) counts.set(t, (counts.get(t) ?? 0) + 1);
+		}
+		return Array.from(counts.entries())
+			.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+			.map(([slug, count]) => ({ slug, count }));
+	}, [groupedBase]);
+
+	const toggleTagFilter = useCallback((tag: string) => {
+		setSelectedTags((prev) =>
+			prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag],
+		);
+	}, []);
 
 	const filtered = useMemo(() => {
 		const q = query.trim().toLowerCase();
@@ -133,15 +188,30 @@ export function usePlansView({
 			if (mode === "all" && !includeReference && g.status === "reference") return false;
 			if (statusFilter !== "all" && g.status !== statusFilter) return false;
 			if (openOnly && g.openTasks <= 0) return false;
+			if (needsReviewOnly && !g.needsReview) return false;
+			if (hasOverlapOnly && !getOverlapForGroup(g)) return false;
+			if (selectedTags.length > 0 && !selectedTags.every((t) => g.tags.includes(t))) return false;
 			if (q) {
 				const machineNames = g.machines.map((m) => `${m.displayName} ${m.machineId}`).join(" ");
 				const hay =
-					`${g.repoName} ${g.repoKey} ${g.title ?? ""} ${g.path} ${g.status} ${machineNames}`.toLowerCase();
+					`${g.repoName} ${g.repoKey} ${g.title ?? ""} ${g.path} ${g.status} ${g.tags.join(" ")} ${machineNames}`.toLowerCase();
 				if (!hay.includes(q)) return false;
 			}
 			return true;
 		});
-	}, [groupedBase, triageBase, mode, includeReference, statusFilter, openOnly, query]);
+	}, [
+		groupedBase,
+		triageBase,
+		mode,
+		includeReference,
+		statusFilter,
+		openOnly,
+		needsReviewOnly,
+		hasOverlapOnly,
+		getOverlapForGroup,
+		selectedTags,
+		query,
+	]);
 
 	const visibleWritableKeys = useMemo(
 		() =>
@@ -226,6 +296,48 @@ export function usePlansView({
 		}
 	}, [pendingWrites, onRefreshLocalPlans, workerConfigured, loadPlans]);
 
+	const requestTagWrite = useCallback(
+		(group: GroupedPlanItem) => {
+			const repoPath = resolveLocalRepoPath(group);
+			if (!repoPath) return;
+			setWriteError(null);
+			setPendingTagWrite({
+				repoPath,
+				repoName: group.repoName,
+				relPath: group.path,
+				title: group.title ?? group.path,
+				tags: group.tags,
+			});
+		},
+		[resolveLocalRepoPath],
+	);
+
+	const confirmPendingTagWrite = useCallback(
+		async (tags: string[]) => {
+			if (!pendingTagWrite) return;
+			setWriteBusy(true);
+			setWriteError(null);
+			try {
+				await writeLocalPlanTags(pendingTagWrite.repoPath, pendingTagWrite.relPath, tags);
+				setPendingTagWrite(null);
+				if (onRefreshLocalPlans) await onRefreshLocalPlans();
+				if (workerConfigured) await loadPlans();
+			} catch (err) {
+				setWriteError(err instanceof Error ? err.message : String(err));
+			} finally {
+				setWriteBusy(false);
+			}
+		},
+		[pendingTagWrite, onRefreshLocalPlans, workerConfigured, loadPlans],
+	);
+
+	const cancelPendingTagWrite = useCallback(() => {
+		if (!writeBusy) {
+			setPendingTagWrite(null);
+			setWriteError(null);
+		}
+	}, [writeBusy]);
+
 	const cancelPendingWrites = useCallback(() => {
 		if (!writeBusy) {
 			setPendingWrites([]);
@@ -245,6 +357,18 @@ export function usePlansView({
 		setStatusFilter,
 		openOnly,
 		setOpenOnly,
+		needsReviewOnly,
+		setNeedsReviewOnly,
+		needsReviewCount,
+		hasOverlapOnly,
+		setHasOverlapOnly,
+		overlapCount: overlapClusters.length,
+		getOverlapForGroup,
+		resolveLocalRepoPathByKey,
+		selectedTags,
+		availableTags,
+		toggleTagFilter,
+		clearTagFilters: () => setSelectedTags([]),
 		commitFilter,
 		setCommitFilter,
 		includeReference,
@@ -258,6 +382,7 @@ export function usePlansView({
 		selectedKeys,
 		visibleWritableKeys,
 		pendingWrites,
+		pendingTagWrite,
 		writeBusy,
 		writeError,
 		loadPlans,
@@ -266,6 +391,9 @@ export function usePlansView({
 		toggleSelectAll,
 		requestSingleWrite,
 		requestBulkWrite,
+		requestTagWrite,
+		confirmPendingTagWrite,
+		cancelPendingTagWrite,
 		confirmPendingWrites,
 		cancelPendingWrites,
 	};

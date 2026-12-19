@@ -8,6 +8,7 @@ use crate::probe_plans_parse::{
     glob_matches, parse_changelog_metadata, parse_plan_document, ParsedPlanDoc,
 };
 use crate::probe_plans_phases::{parse_plan_phases, ParsedPhaseTree};
+use crate::probe_plans_tags::{extract_plan_tag_metadata, PlanTagMetadata};
 use crate::process::{run_git, GitCommandOptions};
 use crate::schema::{PlanEntry, WorktreeState};
 
@@ -189,13 +190,14 @@ pub async fn probe_plans(
         };
 
         let full_owned = item.full_path.clone();
+        let rel_owned = item.rel_path.clone();
         let root_for_hints = item
             .source_worktree
             .as_deref()
             .map(PathBuf::from)
             .unwrap_or_else(|| repo_path.to_path_buf());
-        let (parsed, phase_tree) = tokio::task::spawn_blocking(move || {
-            parse_plan_file(&full_owned, &root_for_hints, strip_text)
+        let (parsed, phase_tree, tag_meta) = tokio::task::spawn_blocking(move || {
+            parse_plan_file(&full_owned, &rel_owned, &root_for_hints, strip_text)
         })
         .await
         .unwrap_or_default();
@@ -224,6 +226,10 @@ pub async fn probe_plans(
             open_task_items: parsed.open_task_items,
             phases: phase_tree.phases,
             phase_items_truncated: phase_tree.truncated,
+            frontmatter_tags: tag_meta.frontmatter_tags,
+            keyword_tags: tag_meta.keyword_tags,
+            content_hash: tag_meta.content_hash,
+            excerpt: tag_meta.excerpt,
         });
     }
 
@@ -551,27 +557,43 @@ fn files_content_equal_normalized(a: &Path, b: &Path) -> bool {
 
 fn parse_plan_file(
     path: &Path,
+    rel_path: &str,
     repo_root: &Path,
     redact_subjects: bool,
-) -> (ParsedPlanDoc, ParsedPhaseTree) {
+) -> (ParsedPlanDoc, ParsedPhaseTree, PlanTagMetadata) {
     let Ok(meta) = fs::metadata(path) else {
-        return (ParsedPlanDoc::default(), ParsedPhaseTree::default());
+        return (
+            ParsedPlanDoc::default(),
+            ParsedPhaseTree::default(),
+            PlanTagMetadata::default(),
+        );
     };
     let text = if meta.len() > MAX_PLAN_FILE_BYTES {
         let Ok(bytes) = fs::read(path) else {
-            return (ParsedPlanDoc::default(), ParsedPhaseTree::default());
+            return (
+                ParsedPlanDoc::default(),
+                ParsedPhaseTree::default(),
+                PlanTagMetadata::default(),
+            );
         };
         let slice = &bytes[..bytes.len().min(MAX_PLAN_FILE_BYTES as usize)];
         String::from_utf8_lossy(slice).into_owned()
     } else {
         match fs::read_to_string(path) {
             Ok(s) => s,
-            Err(_) => return (ParsedPlanDoc::default(), ParsedPhaseTree::default()),
+            Err(_) => {
+                return (
+                    ParsedPlanDoc::default(),
+                    ParsedPhaseTree::default(),
+                    PlanTagMetadata::default(),
+                )
+            }
         }
     };
     let doc = parse_plan_document(&text, redact_subjects);
     let phases = parse_plan_phases(&text, Some(repo_root), redact_subjects);
-    (doc, phases)
+    let tags = extract_plan_tag_metadata(rel_path, doc.title.as_deref(), &text, redact_subjects);
+    (doc, phases, tags)
 }
 
 pub fn parse_plan_markdown(content: &str) -> (Option<String>, u32, u32) {

@@ -8,6 +8,7 @@ pub mod pull_safety;
 pub mod scan;
 pub mod snapshot;
 pub mod t3_launcher;
+pub mod tags;
 pub mod worker;
 pub mod worker_admin;
 pub mod worker_jobs;

@@ -38,6 +38,7 @@ function sanitizePrivatePlans(repo: RepoState): RepoState {
 		plans: repo.plans.map((p) => ({
 			...p,
 			title: null,
+			excerpt: null,
 			open_task_items: [],
 			phases: (p.phases ?? []).map((ph) => ({
 				...ph,

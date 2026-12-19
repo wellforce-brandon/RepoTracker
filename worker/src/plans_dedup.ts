@@ -21,6 +21,9 @@ export interface PlanQueryItem extends PlanEntry {
 	current_phase?: CurrentPhaseSummary | null;
 	evidence_badge?: string | null;
 	evaluated_phases?: EvaluatedPhase[];
+	tags?: string[];
+	tag_source?: "frontmatter" | "manual" | "ai" | "keyword" | "none";
+	needs_review?: boolean;
 }
 
 export interface PlanMachineOccurrence {
@@ -63,6 +66,9 @@ export interface DeduplicatedPlanItem {
 	percent_done: number | null;
 	current_phase: CurrentPhaseSummary | null;
 	evidence_badge: string | null;
+	tags: string[];
+	tag_source: "frontmatter" | "manual" | "ai" | "keyword" | "none";
+	needs_review: boolean;
 	machines: string[];
 	machine_details: PlanMachineOccurrence[];
 }
@@ -247,6 +253,9 @@ export function deduplicatePlanItems(
 			percent_done: primary.percent_done ?? null,
 			current_phase: primary.current_phase ?? null,
 			evidence_badge: primary.evidence_badge ?? null,
+			tags: primary.tags ?? [],
+			tag_source: primary.tag_source ?? "none",
+			needs_review: primary.needs_review ?? false,
 			machines: machineDetails.map((d) => d.machine_id),
 			machine_details: machineDetails,
 		});

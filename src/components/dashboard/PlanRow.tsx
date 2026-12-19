@@ -14,9 +14,16 @@ import {
 } from "@tabler/icons-react";
 import { useState } from "react";
 import { cn } from "@/lib/cn";
-import type { PlanStatus, WritablePlanStatus } from "@/types/cleanup";
-import type { GroupedPlanItem, GroupedPlanMachine } from "@/types/plans";
+import type { WritablePlanStatus } from "@/types/cleanup";
+import type { GroupedPlanItem } from "@/types/plans";
+import type { OverlapCluster } from "@/types/tags";
 import { PlanPhaseTree } from "./PlanPhaseTree";
+import {
+	buildMachineTooltip,
+	formatPlanDate,
+	PlanTagChips,
+	statusPillClasses,
+} from "./PlanTagChips";
 
 export const PLANS_GRID_COLS =
 	"sm:grid sm:grid-cols-[minmax(0,1fr)_150px_190px_138px] lg:grid-cols-[minmax(0,1fr)_170px_215px_165px] sm:items-center sm:gap-3";
@@ -26,45 +33,13 @@ interface PlanRowProps {
 	localRepoPath: string | null;
 	triageMode?: boolean;
 	selected?: boolean;
+	overlapCluster?: OverlapCluster | null;
 	onToggleSelect?: (groupKey: string) => void;
 	onRequestStatusUpdate?: (group: GroupedPlanItem, status: WritablePlanStatus) => void;
+	onRequestWriteTags?: (group: GroupedPlanItem) => void;
+	onClickTag?: (tag: string) => void;
+	onOpenOverlap?: (cluster: OverlapCluster) => void;
 	onSelectPlanRepo: (machineId: string, repoKey: string) => void;
-}
-
-function formatPlanDate(unixSeconds: number): string {
-	if (unixSeconds <= 0) return "";
-	return new Date(unixSeconds * 1000).toLocaleDateString();
-}
-
-function buildMachineTooltip(m: GroupedPlanMachine): string {
-	const parts = [
-		`${m.openTasks} open`,
-		`${m.doneTasks} done`,
-		m.committed ? "committed" : "uncommitted",
-	];
-	const date = formatPlanDate(m.modifiedAt);
-	if (date) parts.push(`updated ${date}`);
-	return `${m.displayName}: ${parts.join(", ")}. Click to open repo.`;
-}
-
-function statusPillClasses(status: PlanStatus): string {
-	switch (status) {
-		case "done":
-			return "bg-success/15 text-success border-success/35";
-		case "active":
-			return "bg-primary/15 text-primary border-primary/35";
-		case "stale":
-			return "bg-warning/20 text-warning border-warning/40";
-		case "dropped":
-		case "superseded":
-			return "bg-destructive/15 text-destructive border-destructive/35";
-		case "parked":
-			return "bg-muted text-muted-foreground border-border";
-		case "reference":
-			return "bg-accent/50 text-accent-foreground border-border";
-		default:
-			return "bg-muted/70 text-muted-foreground border-border";
-	}
 }
 
 export function PlanRow({
@@ -72,8 +47,12 @@ export function PlanRow({
 	localRepoPath,
 	triageMode = false,
 	selected = false,
+	overlapCluster,
 	onToggleSelect,
 	onRequestStatusUpdate,
+	onRequestWriteTags,
+	onClickTag,
+	onOpenOverlap,
 	onSelectPlanRepo,
 }: PlanRowProps) {
 	const [expanded, setExpanded] = useState(false);
@@ -195,6 +174,14 @@ export function PlanRow({
 							</button>
 						)}
 					</div>
+					<PlanTagChips
+						group={group}
+						canWriteLocal={canWriteLocal}
+						overlapCluster={overlapCluster}
+						onClickTag={onClickTag}
+						onRequestWriteTags={onRequestWriteTags}
+						onOpenOverlap={onOpenOverlap}
+					/>
 				</div>
 
 				<div className="min-w-0">

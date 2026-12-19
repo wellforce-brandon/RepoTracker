@@ -176,10 +176,22 @@
         "committed": {
           "type": "boolean"
         },
+        "content_hash": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "done_tasks": {
           "type": "integer",
           "format": "uint32",
           "minimum": 0.0
+        },
+        "excerpt": {
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "frontmatter_branch": {
           "type": [
@@ -193,8 +205,20 @@
             "null"
           ]
         },
+        "frontmatter_tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "is_handoff": {
           "type": "boolean"
+        },
+        "keyword_tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         },
         "modified_at": {
           "type": "integer",

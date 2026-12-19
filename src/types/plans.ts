@@ -55,6 +55,10 @@ export interface GroupedPlanItem {
 	currentPhase: WorkerCurrentPhaseSummary | null;
 	evidenceBadge: string | null;
 	evaluatedPhases: WorkerEvaluatedPhase[];
+	tags: string[];
+	tagSource: string;
+	needsReview: boolean;
+	openTaskItems: string[];
 }
 
 export interface GroupPlansOptions {
@@ -354,6 +358,20 @@ export function groupPlansAcrossMachines(
 		const resolvedStatus = resolvePlanStatusFallback(primaryBucket.plan, nowSecs, staleDays);
 		const famInfo = extractLocalPlanFamily(primaryBucket.plan.path);
 		const phaseRollup = resolveLocalPhaseRollup(primaryBucket.plan, resolvedStatus.status);
+		const fmTags = primaryBucket.plan.frontmatter_tags ?? [];
+		const kwTags = primaryBucket.plan.keyword_tags ?? [];
+		const resolvedTags =
+			primaryBucket.plan.tags && primaryBucket.plan.tags.length > 0
+				? primaryBucket.plan.tags
+				: fmTags.length > 0
+					? fmTags
+					: kwTags;
+		const resolvedTagSource =
+			primaryBucket.plan.tag_source ??
+			(fmTags.length > 0 ? "frontmatter" : kwTags.length > 0 ? "keyword" : "none");
+		const resolvedNeedsReview =
+			primaryBucket.plan.needs_review ??
+			(fmTags.length === 0 && !isHandoff && Boolean(firstNonNullTitle));
 
 		grouped.push({
 			groupKey:
@@ -385,6 +403,10 @@ export function groupPlansAcrossMachines(
 			familyMembers,
 			plansTruncated,
 			...phaseRollup,
+			tags: resolvedTags,
+			tagSource: resolvedTagSource,
+			needsReview: resolvedNeedsReview,
+			openTaskItems: primaryBucket.plan.open_task_items ?? [],
 		});
 	}
 

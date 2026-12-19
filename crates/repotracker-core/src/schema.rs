@@ -235,6 +235,14 @@ pub struct PlanEntry {
     pub phases: Vec<PlanPhase>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub phase_items_truncated: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub frontmatter_tags: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub keyword_tags: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_hash: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub excerpt: Option<String>,
 }
 
 fn is_false(v: &bool) -> bool {
