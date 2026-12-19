@@ -258,10 +258,12 @@ describe("MCP remote endpoint", () => {
 			"compare_machines",
 			"generate_repo_handoff",
 			"get_attention_config",
+			"get_convention_health",
 			"get_history",
 			"get_overview",
 			"get_plan",
 			"get_plan_progress",
+			"get_prep_questions",
 			"get_repo",
 			"list_attention",
 			"list_changes",
@@ -270,6 +272,7 @@ describe("MCP remote endpoint", () => {
 			"list_pairing_codes",
 			"list_pinned_repos",
 			"list_plans",
+			"list_prep_status",
 			"list_prs",
 			"list_remote_jobs",
 			"list_repos",
@@ -302,10 +305,12 @@ describe("MCP remote endpoint", () => {
 			"create_pairing_code",
 			"generate_repo_handoff",
 			"get_attention_config",
+			"get_convention_health",
 			"get_history",
 			"get_overview",
 			"get_plan",
 			"get_plan_progress",
+			"get_prep_questions",
 			"get_repo",
 			"list_attention",
 			"list_changes",
@@ -314,13 +319,16 @@ describe("MCP remote endpoint", () => {
 			"list_pairing_codes",
 			"list_pinned_repos",
 			"list_plans",
+			"list_prep_status",
 			"list_prs",
 			"list_remote_jobs",
 			"list_repos",
 			"list_snoozes",
 			"list_stashes",
 			"list_worktrees",
+			"mark_repo_prepped",
 			"pin_repo",
+			"record_prep_answers",
 			"remove_machine",
 			"request_remote_pull_safe",
 			"request_remote_rescan",
@@ -1044,12 +1052,17 @@ describe("MCP remote endpoint", () => {
 		const listBody = (await listRes.json()) as {
 			result: { tools: Array<{ name: string; annotations?: { readOnlyHint?: boolean } }> };
 		};
-		expect(listBody.result.tools.length).toBe(22);
+		expect(listBody.result.tools.length).toBe(25);
 		expect(listBody.result.tools.every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
 		expect(listBody.result.tools.some((t) => t.name === "list_changes")).toBe(true);
 		expect(listBody.result.tools.some((t) => t.name === "get_plan")).toBe(true);
 		expect(listBody.result.tools.some((t) => t.name === "get_plan_progress")).toBe(true);
 		expect(listBody.result.tools.some((t) => t.name === "list_open_items")).toBe(true);
+		expect(listBody.result.tools.some((t) => t.name === "list_prep_status")).toBe(true);
+		expect(listBody.result.tools.some((t) => t.name === "get_prep_questions")).toBe(true);
+		expect(listBody.result.tools.some((t) => t.name === "get_convention_health")).toBe(true);
+		expect(listBody.result.tools.some((t) => t.name === "mark_repo_prepped")).toBe(false);
+		expect(listBody.result.tools.some((t) => t.name === "record_prep_answers")).toBe(false);
 		expect(listBody.result.tools.some((t) => t.name === "pin_repo")).toBe(false);
 		expect(listBody.result.tools.some((t) => t.name === "request_remote_pull_safe")).toBe(false);
 		expect(listBody.result.tools.some((t) => t.name === "request_remote_t3_handoff")).toBe(false);

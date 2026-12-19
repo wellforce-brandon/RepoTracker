@@ -3,6 +3,7 @@ mod agent_commands;
 mod cleanup_commands;
 mod commands;
 mod pins_commands;
+mod prep_commands;
 mod pull_commands;
 mod t3_commands;
 
@@ -51,6 +52,8 @@ enum Commands {
     Cleanup(CleanupArgs),
     /// Inspect local T3 Code CLI integration status
     T3(t3_commands::T3Args),
+    /// Scan, generate handoffs, or verify RepoTracker Prep conventions
+    Prep(prep_commands::PrepArgs),
     /// Print the snapshot JSON Schema to stdout
     Schema,
 }
@@ -480,6 +483,7 @@ async fn main() -> ExitCode {
         Commands::Plans(args) => cleanup_commands::run_plans_cmd(args).await,
         Commands::Cleanup(args) => cleanup_commands::run_cleanup_cmd(args).await,
         Commands::T3(args) => t3_commands::run_t3_cmd(args).await,
+        Commands::Prep(args) => prep_commands::run_prep_cmd(args).await,
         Commands::Schema => match serde_json::to_string_pretty(&snapshot_json_schema()) {
             Ok(json) => {
                 println!("{json}");

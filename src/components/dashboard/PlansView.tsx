@@ -1,4 +1,5 @@
 import { IconChecklist } from "@tabler/icons-react";
+import { useState } from "react";
 import { usePlansView } from "@/hooks/usePlansView";
 import { cn } from "@/lib/cn";
 import type { Snapshot } from "@/types/snapshot";
@@ -6,6 +7,7 @@ import type { WorkerMachineSummary } from "@/types/worker";
 import { PLANS_GRID_COLS, PlanRow } from "./PlanRow";
 import { PlanStatusConfirmModal } from "./PlanStatusConfirmModal";
 import { PlansToolbar } from "./PlansToolbar";
+import { PrepModal } from "./PrepModal";
 
 interface PlansViewProps {
 	localSnapshot: Snapshot | null;
@@ -31,6 +33,7 @@ export function PlansView({
 		workerConfigured,
 		onRefreshLocalPlans,
 	});
+	const [prepOpen, setPrepOpen] = useState(false);
 
 	return (
 		<div className="flex h-full flex-col gap-3 overflow-hidden">
@@ -60,6 +63,7 @@ export function PlansView({
 				visibleWritableCount={vm.visibleWritableKeys.length}
 				onToggleSelectAll={vm.toggleSelectAll}
 				onRequestBulkWrite={vm.requestBulkWrite}
+				onOpenPrep={() => setPrepOpen(true)}
 			/>
 
 			{vm.error && (
@@ -111,6 +115,14 @@ export function PlansView({
 				error={vm.writeError}
 				onConfirm={() => void vm.confirmPendingWrites()}
 				onCancel={vm.cancelPendingWrites}
+			/>
+
+			<PrepModal
+				open={prepOpen}
+				repos={localSnapshot?.repos ?? []}
+				workerConfigured={workerConfigured}
+				onClose={() => setPrepOpen(false)}
+				onRefreshLocalPlans={onRefreshLocalPlans}
 			/>
 		</div>
 	);

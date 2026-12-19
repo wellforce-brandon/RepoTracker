@@ -7,8 +7,10 @@ import {
 	toInt,
 	toNullableInt,
 } from "./db";
+import { computeRepoConventionHealth } from "./health_score";
 import { ToolRefusalError } from "./mcp_queries_overview";
 import { isPinnedRepoKey, loadPinnedSet } from "./pins";
+import { getTargetConventionVersion, listPrepStatus } from "./prep_state";
 import { loadRepoAliasMap, resolveCanonicalRepoKey } from "./repo_identity";
 import type { Env, RepoState } from "./types";
 
@@ -76,9 +78,20 @@ export async function queryRepoDetail(env: Env, repoKey: string, machine?: strin
 		.all<Record<string, unknown>>();
 
 	const pinnedSet = await loadPinnedSet(env.DB);
+	const nowSecs = Math.floor(Date.now() / 1000);
+	const targetVersion = getTargetConventionVersion(env);
+	const prepRes = await listPrepStatus(env, { repo_key: repoKey }, nowSecs);
+	const firstState = rows.results
+		.map((r) => parseRepoStateJson(r.state_json))
+		.find((s): s is RepoState => s !== null);
+	const health = firstState
+		? computeRepoConventionHealth(firstState, repoKey, nowSecs, targetVersion)
+		: null;
 	return {
 		repo_key: repoKey,
 		pinned: isPinnedRepoKey(pinnedSet, repoKey),
+		prep_status: prepRes.repos[0] ?? null,
+		convention_health: health,
 		machines: rows.results.map((r) => {
 			const state = parseRepoStateJson(r.state_json);
 			if (!state) {

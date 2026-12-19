@@ -105,7 +105,9 @@ export function deduplicatePlanItems(
 	for (const item of items) {
 		const repoKey = item.canonical_repo_key || item.repo_key;
 		const wtSuffix = item.source_worktree ? `@@${item.source_branch ?? item.source_worktree}` : "";
-		const key = `${planGroupKey(repoKey, item.path)}${wtSuffix}`;
+		const idKey = item.plan_id?.trim().toLowerCase();
+		const baseKey = idKey ? `${repoKey}::id::${idKey}` : planGroupKey(repoKey, item.path);
+		const key = `${baseKey}${wtSuffix}`;
 		let byMachine = pathBuckets.get(key);
 		if (!byMachine) {
 			byMachine = new Map<string, PlanQueryItem>();

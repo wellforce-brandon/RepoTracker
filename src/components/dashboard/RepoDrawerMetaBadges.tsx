@@ -1,7 +1,8 @@
-import { IconEye, IconEyeOff, IconRefresh } from "@tabler/icons-react";
+import { IconEye, IconEyeOff, IconRefresh, IconShieldCheck } from "@tabler/icons-react";
 import { useState } from "react";
 import type { RepoRow } from "@/hooks/useRepos";
 import { cn } from "@/lib/cn";
+import { computeLocalConventionHealth } from "@/types/prep";
 import { StatusBadge } from "./StatusBadge";
 
 interface RepoDrawerMetaBadgesProps {
@@ -42,6 +43,15 @@ export function RepoDrawerMetaBadges({
 					entry.toLowerCase() === repo.name.toLowerCase(),
 			),
 	);
+	const health = repo.prepSummary
+		? computeLocalConventionHealth({
+				repoKey: repo.repoKey,
+				remoteUrl: repo.cloneUrl,
+				prepSummary: repo.prepSummary,
+				plansTruncated: repo.plansTruncated,
+				plans: repo.plans,
+			})
+		: null;
 
 	async function handleRedactionClick() {
 		if (!repoKey || !onToggleRedaction || globalRedactSubjects || redactionBusy) return;
@@ -77,6 +87,26 @@ export function RepoDrawerMetaBadges({
 						{repo.defaultBranch} {repo.defaultBehindOrigin} behind origin
 					</span>
 				)}
+			{health && (
+				<span
+					title={
+						health.fixes.length > 0
+							? `Convention health ${health.score}/100:\n- ${health.fixes.join("\n- ")}`
+							: "Convention health 100/100: All checks passing"
+					}
+					className={cn(
+						"inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium",
+						health.score >= 85
+							? "bg-success/15 text-success"
+							: health.score >= 60
+								? "bg-warning/20 text-warning"
+								: "bg-muted text-muted-foreground",
+					)}
+				>
+					<IconShieldCheck size={12} />
+					Health {health.score}/100
+				</span>
+			)}
 			{repoKey && onToggleRedaction && (
 				<button
 					type="button"

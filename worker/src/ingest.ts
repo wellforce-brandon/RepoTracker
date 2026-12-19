@@ -4,6 +4,7 @@ import { authenticateMachine } from "./auth";
 import { parseRepoStateJson, toInt } from "./db";
 import { evaluatePlanPhases } from "./plan_phases";
 import { inferPlanStatus } from "./plan_status";
+import { reconcilePrepStatesFromRepos } from "./prep_state";
 import type { Env, RepoState } from "./types";
 import {
 	completeSnapshotPayloadSchema,
@@ -27,6 +28,30 @@ function summarizeRepoCounts(repo: RepoState) {
 		planFileCount: repo.working_tree.plan_files.length,
 		hasError: repo.error ? 1 : 0,
 	};
+}
+
+function sanitizePrivatePlans(repo: RepoState): RepoState {
+	const countsOnly = Boolean(repo.prep_summary?.counts_only || repo.prep_summary?.local_only);
+	if (!countsOnly || !repo.plans || repo.plans.length === 0) return repo;
+	return {
+		...repo,
+		plans: repo.plans.map((p) => ({
+			...p,
+			title: null,
+			open_task_items: [],
+			phases: (p.phases ?? []).map((ph) => ({
+				...ph,
+				title: ph.label,
+				items: (ph.items ?? []).map((it) => ({ ...it, text: "" })),
+			})),
+		})),
+	};
+}
+
+function planIdentityKey(plan: { plan_id?: string | null; path: string }): string {
+	const id = plan.plan_id?.trim().toLowerCase();
+	if (id) return `id:${id}`;
+	return `path:${plan.path.replace(/\\/g, "/").trim().toLowerCase()}`;
 }
 
 export async function handleIngestRepos(c: Context<{ Bindings: Env }>): Promise<Response> {
@@ -104,15 +129,18 @@ export async function handleIngestRepos(c: Context<{ Bindings: Env }>): Promise<
 		}
 
 		const planEventStmts: D1PreparedStatement[] = [];
-		for (const repo of body.repos) {
+		const sanitizedRepos = body.repos.map(sanitizePrivatePlans);
+		for (const repo of sanitizedRepos) {
 			const prev = prevRepoStates.get(repo.repo_key);
 			const nextPlans = repo.plans ?? [];
-			if (prev && nextPlans.length > 0) {
-				const prevByPath = new Map((prev.plans ?? []).map((p) => [p.path.toLowerCase(), p]));
+			const parserUpgraded =
+				prev !== undefined && (prev.plan_parser_version ?? 1) !== (repo.plan_parser_version ?? 1);
+			if (prev && nextPlans.length > 0 && !parserUpgraded) {
+				const prevByIdentity = new Map((prev.plans ?? []).map((p) => [planIdentityKey(p), p]));
 				for (const plan of nextPlans) {
 					if (plan.is_handoff) continue;
-					const key = plan.path.toLowerCase();
-					const oldPlan = prevByPath.get(key);
+					const key = planIdentityKey(plan);
+					const oldPlan = prevByIdentity.get(key);
 					const nextInf = inferPlanStatus(plan, repo, [], receivedAt, 30);
 					if (!oldPlan) {
 						planEventStmts.push(
@@ -262,7 +290,8 @@ export async function handleIngestRepos(c: Context<{ Bindings: Env }>): Promise<
 				// Gracefully ignore if migration 0009 is not applied yet
 			}
 		}
-		return c.json({ ok: true, snapshot_id: snapshotId, accepted: body.repos.length });
+		await reconcilePrepStatesFromRepos(c.env, sanitizedRepos, receivedAt);
+		return c.json({ ok: true, snapshot_id: snapshotId, accepted: sanitizedRepos.length });
 	} catch (err) {
 		console.error("ingest_repos_error", err instanceof Error ? err.name : typeof err);
 		return c.json({ error: "Internal storage error" }, 500);

@@ -28,6 +28,7 @@ pub async fn scan_local_snapshot(
         plan_max_per_repo: cfg.plan_max_per_repo,
         plan_globs: cfg.plan_globs,
         repo_plan_globs: cfg.repo_plan_globs,
+        repo_overrides: cfg.repo_overrides,
         repo_aliases: cfg.repo_aliases,
         ..ProbeOptions::default()
     };

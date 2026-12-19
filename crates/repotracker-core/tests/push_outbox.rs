@@ -35,6 +35,8 @@ fn make_sample_snapshot(repo_count: usize) -> Snapshot {
             changelog_versions: Vec::new(),
             changelog_titles: Vec::new(),
             recent_commits: Vec::new(),
+            prep_summary: None,
+            plan_parser_version: 2,
             pull_safety: None,
             error: None,
         })

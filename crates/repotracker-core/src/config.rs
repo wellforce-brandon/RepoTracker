@@ -8,6 +8,7 @@ use thiserror::Error;
 use crate::discovery::DEFAULT_MAX_DEPTH;
 use crate::handoff_fs::DEFAULT_HANDOFF_DIR;
 use crate::remote::slugify_machine_id;
+use crate::repo_config::RepoPlanOverride;
 
 fn default_handoff_dir() -> String {
     DEFAULT_HANDOFF_DIR.to_string()
@@ -64,6 +65,8 @@ pub struct AppScannerConfig {
     #[serde(default)]
     pub repo_plan_globs: BTreeMap<String, Vec<String>>,
     #[serde(default)]
+    pub repo_overrides: BTreeMap<String, RepoPlanOverride>,
+    #[serde(default)]
     pub repo_aliases: BTreeMap<String, String>,
 }
 
@@ -94,6 +97,7 @@ impl Default for AppScannerConfig {
             plan_max_per_repo: DEFAULT_PLAN_MAX_PER_REPO,
             plan_globs: Vec::new(),
             repo_plan_globs: BTreeMap::new(),
+            repo_overrides: BTreeMap::new(),
             repo_aliases: BTreeMap::new(),
         }
     }

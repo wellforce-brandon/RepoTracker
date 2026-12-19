@@ -17,6 +17,7 @@ import {
 } from "./mcp_helpers";
 import { registerJobMcpTools } from "./mcp_job_tools";
 import { registerPinMcpTools } from "./mcp_pin_tools";
+import { registerPrepAndHealthMcpTools } from "./mcp_prep_tools";
 import { queryPullSafety } from "./mcp_pull_safety";
 import {
 	queryCompareMachines,
@@ -401,6 +402,7 @@ export function createRepoTrackerMcpServer(env: Env, scope: McpScope = "write"):
 	registerJobMcpTools(server, env, scope);
 	registerPinMcpTools(server, env, scope);
 	registerSnoozeAndPlanMcpTools(server, env, scope);
+	registerPrepAndHealthMcpTools(server, env, scope);
 
 	return server;
 }

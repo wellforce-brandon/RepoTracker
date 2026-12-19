@@ -10,6 +10,7 @@ export interface Env {
 	ALLOWED_HOSTNAMES?: string;
 	DEFAULT_SCAN_INTERVAL_SECS?: string;
 	REPO_ALIASES_JSON?: string;
+	CONVENTION_VERSION?: string;
 }
 
 export interface MachineInfo {
@@ -208,6 +209,19 @@ export interface PullSafetyReport {
 	stash_count: number;
 }
 
+export interface RepoPrepSummary {
+	config_present: boolean;
+	convention_version?: number | null;
+	local_only?: boolean;
+	counts_only?: boolean;
+	instruction_file_count?: number;
+	marked_block_count?: number;
+	coverage_report_version?: number | null;
+	coverage_report_passed?: boolean;
+	backup_dir_present?: boolean;
+	is_shared_org?: boolean;
+}
+
 export interface RepoState {
 	repo_key: string;
 	name: string;
@@ -232,6 +246,8 @@ export interface RepoState {
 	changelog_versions?: string[];
 	changelog_titles?: string[];
 	recent_commits?: CommitInfo[];
+	prep_summary?: RepoPrepSummary | null;
+	plan_parser_version?: number;
 	pull_safety?: PullSafetyReport | null;
 	error: string | null;
 }

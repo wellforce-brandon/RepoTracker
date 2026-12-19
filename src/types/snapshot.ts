@@ -1,4 +1,5 @@
 import type { RepoRow, SyncStatus } from "@/hooks/useRepos";
+import type { RepoPrepSummary } from "@/types/prep";
 import { isPullSafetyReport, type PullSafetyReport } from "@/types/pull-safety";
 
 export interface CommitInfo {
@@ -123,6 +124,8 @@ export interface RepoState {
 	changelog_versions?: string[];
 	changelog_titles?: string[];
 	recent_commits?: CommitInfo[];
+	prep_summary?: RepoPrepSummary | null;
+	plan_parser_version?: number;
 	pull_safety?: PullSafetyReport | null;
 	error: string | null;
 }
@@ -356,6 +359,8 @@ export function repoStateToRepoRow(repo: RepoState, index: number): RepoRow {
 		stashes: repo.stashes,
 		branches: repo.branches,
 		plans: repo.plans ?? [],
+		plansTruncated: repo.plans_truncated ?? false,
+		prepSummary: repo.prep_summary ?? null,
 		pullSafety: repo.pull_safety ?? null,
 		probeError: repo.error,
 		isRemote: true,
@@ -388,6 +393,8 @@ export function enrichLocalRepoRow(row: RepoRow, state: RepoState | undefined): 
 		stashes: state.stashes,
 		branches: state.branches,
 		plans: state.plans ?? [],
+		plansTruncated: state.plans_truncated ?? false,
+		prepSummary: state.prep_summary ?? null,
 		pullSafety: state.pull_safety ?? null,
 		probeError: state.error,
 		isRemote: false,

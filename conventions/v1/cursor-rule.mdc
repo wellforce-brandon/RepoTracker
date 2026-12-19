@@ -1,0 +1,6 @@
+---
+description: RepoTracker plan conventions for tasks/ and status frontmatter
+globs: ["tasks/**/*.md", "plans/**/*.md", "planning/**/*.md", "docs/plans/**/*.md"]
+alwaysApply: false
+---
+Follow `.repotracker/CONVENTIONS.md` for every plan: save to `tasks/` as `YYYY-MM-DD-slug.md` from `.repotracker/templates/plan.md`, keep `status:` current (`active`, `done`, `dropped`, `parked`), and tick checkboxes as you finish them.

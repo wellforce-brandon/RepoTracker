@@ -50,6 +50,8 @@ const SKIP_DIRS: [&str; 9] = [
 pub struct PlanProbeConfig {
     pub max_plans_per_repo: usize,
     pub plan_globs: Vec<String>,
+    pub plan_ignores: Vec<String>,
+    pub counts_only: bool,
 }
 
 impl Default for PlanProbeConfig {
@@ -57,6 +59,8 @@ impl Default for PlanProbeConfig {
         Self {
             max_plans_per_repo: DEFAULT_PLAN_MAX_PER_REPO,
             plan_globs: Vec::new(),
+            plan_ignores: Vec::new(),
+            counts_only: false,
         }
     }
 }
@@ -135,6 +139,16 @@ pub async fn probe_plans(
         all_discovered.extend(wt_plans);
     }
 
+    // Step 17: Honor plan_ignores from .repotracker/config.yml or per-repo app overrides
+    if !config.plan_ignores.is_empty() {
+        all_discovered.retain(|item| {
+            !config
+                .plan_ignores
+                .iter()
+                .any(|ig| glob_matches(ig, &item.rel_path))
+        });
+    }
+
     if all_discovered.is_empty() {
         return (Vec::new(), false);
     }
@@ -162,6 +176,7 @@ pub async fn probe_plans(
         }
     }
 
+    let strip_text = redact_subjects || config.counts_only;
     let mut entries = Vec::with_capacity(all_discovered.len());
     for item in all_discovered {
         let lower = item.rel_path.to_ascii_lowercase();
@@ -180,12 +195,12 @@ pub async fn probe_plans(
             .map(PathBuf::from)
             .unwrap_or_else(|| repo_path.to_path_buf());
         let (parsed, phase_tree) = tokio::task::spawn_blocking(move || {
-            parse_plan_file(&full_owned, &root_for_hints, redact_subjects)
+            parse_plan_file(&full_owned, &root_for_hints, strip_text)
         })
         .await
         .unwrap_or_default();
 
-        let final_title = if redact_subjects {
+        let final_title = if strip_text {
             None
         } else {
             parsed.title.or_else(|| fallback_title_from_path(&item.rel_path))
@@ -621,7 +636,7 @@ mod tests {
 
         let cfg = PlanProbeConfig {
             max_plans_per_repo: 3,
-            plan_globs: Vec::new(),
+            ..PlanProbeConfig::default()
         };
         let (plans, truncated) = probe_plans(&dir, &[], false, &cfg, &GitCommandOptions::default()).await;
         assert!(truncated);
@@ -629,7 +644,7 @@ mod tests {
 
         let full_cfg = PlanProbeConfig {
             max_plans_per_repo: 20,
-            plan_globs: Vec::new(),
+            ..PlanProbeConfig::default()
         };
         let (all_plans, not_trunc) =
             probe_plans(&dir, &[], false, &full_cfg, &GitCommandOptions::default()).await;

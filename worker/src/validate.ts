@@ -143,6 +143,19 @@ export const pullSafetyReportSchema = z.object({
 	stash_count: z.number().int().min(0),
 });
 
+export const repoPrepSummarySchema = z.object({
+	config_present: z.boolean(),
+	convention_version: z.number().int().min(0).nullable().optional(),
+	local_only: z.boolean().optional(),
+	counts_only: z.boolean().optional(),
+	instruction_file_count: z.number().int().min(0).optional(),
+	marked_block_count: z.number().int().min(0).optional(),
+	coverage_report_version: z.number().int().min(0).nullable().optional(),
+	coverage_report_passed: z.boolean().optional(),
+	backup_dir_present: z.boolean().optional(),
+	is_shared_org: z.boolean().optional(),
+});
+
 export const repoStateSchema = z.object({
 	repo_key: z.string().min(1).max(512),
 	name: z.string().min(1).max(256),
@@ -167,6 +180,8 @@ export const repoStateSchema = z.object({
 	changelog_versions: z.array(z.string().max(64)).max(100).optional(),
 	changelog_titles: z.array(z.string().max(160)).max(120).optional(),
 	recent_commits: z.array(commitInfoSchema).max(60).optional(),
+	prep_summary: repoPrepSummarySchema.nullable().optional(),
+	plan_parser_version: z.number().int().min(0).optional(),
 	pull_safety: pullSafetyReportSchema.nullable().optional(),
 	error: z.string().max(2048).nullable(),
 });

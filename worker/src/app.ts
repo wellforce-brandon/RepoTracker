@@ -21,6 +21,7 @@ import {
 	handleUpdateMachine,
 } from "./enrollment_routes";
 import { handleGetHandoff } from "./handoff";
+import { handleGetConventionHealth } from "./health_score";
 import { handleCompleteSnapshot, handleIngestRepos } from "./ingest";
 import {
 	handleCancelRemoteJob,
@@ -36,6 +37,7 @@ import { handleGetPullSafety } from "./mcp_pull_safety";
 import { handleListPins, handlePinRepos, handleUnpinRepos } from "./pins_routes";
 import { handleGetPlanDetail, handleListPlans } from "./plans";
 import { handleGetPlanProgress, handleListOpenItems } from "./plans_progress";
+import { handleListPrepStatus, handleUpdatePrepState } from "./prep_state";
 import {
 	handleGetAttentionChanges,
 	handleGetHistory,
@@ -92,6 +94,9 @@ export function createApp(): Hono<{ Bindings: Env }> {
 	app.get("/v1/plans/detail", handleGetPlanDetail);
 	app.get("/v1/plans/progress", handleGetPlanProgress);
 	app.get("/v1/plans/open-items", handleListOpenItems);
+	app.get("/v1/prep/status", handleListPrepStatus);
+	app.post("/v1/prep/state", handleUpdatePrepState);
+	app.get("/v1/health-score", handleGetConventionHealth);
 	app.get("/v1/pull-safety", handleGetPullSafety);
 	app.get("/v1/handoff", handleGetHandoff);
 	app.get("/v1/history", handleGetHistory);

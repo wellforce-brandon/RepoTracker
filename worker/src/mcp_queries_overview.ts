@@ -9,8 +9,10 @@ import {
 	toInt,
 	toNullableInt,
 } from "./db";
+import { computeRepoConventionHealth } from "./health_score";
 import { AGENT_ONLINE_WINDOW_SECS, parseAcceptJobsFrom } from "./jobs";
 import { isPinnedRepoKey, loadPinnedSet } from "./pins";
+import { getTargetConventionVersion } from "./prep_state";
 import type { Env } from "./types";
 
 export class ToolRefusalError extends Error {
@@ -299,6 +301,8 @@ export async function queryRepos(
 	const limit = clampLimit(filters.limit, 25, 100);
 	const offset = decodeOffsetCursor(filters.cursor);
 	const pinnedSet = await loadPinnedSet(env.DB);
+	const nowSecs = Math.floor(Date.now() / 1000);
+	const targetVersion = getTargetConventionVersion(env);
 	const where: string[] = [];
 	const binds: unknown[] = [];
 
@@ -325,6 +329,9 @@ export async function queryRepos(
 		.map((r) => {
 			const state = parseRepoStateJson(r.state_json);
 			const repoKey = String(r.repo_key ?? "");
+			const health = state
+				? computeRepoConventionHealth(state, repoKey, nowSecs, targetVersion)
+				: null;
 			return {
 				machine_id: String(r.machine_id ?? ""),
 				repo_key: repoKey,
@@ -343,6 +350,7 @@ export async function queryRepos(
 				has_error: toInt(r.has_error) === 1,
 				received_at: toInt(r.received_at),
 				pinned: isPinnedRepoKey(pinnedSet, repoKey),
+				convention_health_score: health?.score ?? null,
 			};
 		})
 		.filter((repo) => (filters.pinned_only === true ? repo.pinned : true));

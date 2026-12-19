@@ -347,7 +347,7 @@ pub async fn fetch_repos(
     })
 }
 
-pub(crate) fn percent_encode(input: &str) -> String {
+pub fn percent_encode(input: &str) -> String {
     const HEX: &[u8; 16] = b"0123456789ABCDEF";
     let mut out = String::with_capacity(input.len());
     for &b in input.as_bytes() {

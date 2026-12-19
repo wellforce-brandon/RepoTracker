@@ -1,0 +1,13 @@
+convention_version: 1
+plan_globs:
+  - tasks/**
+  - plans/**
+  - planning/**
+  - docs/plans/**
+  - .claude/plans/**
+  - TODO.md
+  - ROADMAP.md
+plan_ignores:
+  - tasks/handoffs/**
+local_only: false
+counts_only: false

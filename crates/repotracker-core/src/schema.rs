@@ -56,6 +56,10 @@ pub struct RepoState {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub recent_commits: Vec<CommitInfo>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prep_summary: Option<RepoPrepSummary>,
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub plan_parser_version: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pull_safety: Option<PullSafetyReport>,
     pub error: Option<String>,
 }
@@ -149,6 +153,29 @@ pub struct StashEntry {
     pub deletions: Option<u32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]
+pub struct RepoPrepSummary {
+    pub config_present: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub convention_version: Option<u32>,
+    #[serde(default)]
+    pub local_only: bool,
+    #[serde(default)]
+    pub counts_only: bool,
+    #[serde(default)]
+    pub instruction_file_count: u32,
+    #[serde(default)]
+    pub marked_block_count: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coverage_report_version: Option<u32>,
+    #[serde(default)]
+    pub coverage_report_passed: bool,
+    #[serde(default)]
+    pub backup_dir_present: bool,
+    #[serde(default)]
+    pub is_shared_org: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]

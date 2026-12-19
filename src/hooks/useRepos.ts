@@ -9,6 +9,7 @@ import {
 	type LocalRepoInfo,
 	scanDirectoriesSequential,
 } from "@/lib/tauri";
+import type { RepoPrepSummary } from "@/types/prep";
 import type { PullSafetyReport } from "@/types/pull-safety";
 import type {
 	BranchState,
@@ -59,6 +60,8 @@ export interface RepoRow {
 	stashes?: StashEntry[];
 	branches?: BranchState[];
 	plans?: PlanEntry[];
+	plansTruncated?: boolean;
+	prepSummary?: RepoPrepSummary | null;
 	pullSafety?: PullSafetyReport | null;
 	probeError?: string | null;
 	isRemote?: boolean;

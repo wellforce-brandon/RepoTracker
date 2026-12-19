@@ -1,4 +1,10 @@
-import { IconFilter, IconLoader2, IconRefresh, IconSearch } from "@tabler/icons-react";
+import {
+	IconFilter,
+	IconLoader2,
+	IconRefresh,
+	IconSearch,
+	IconSparkles,
+} from "@tabler/icons-react";
 import { cn } from "@/lib/cn";
 import type { PlanStatus, WritablePlanStatus } from "@/types/cleanup";
 import type { WorkerMachineSummary } from "@/types/worker";
@@ -40,6 +46,7 @@ interface PlansToolbarProps {
 	visibleWritableCount: number;
 	onToggleSelectAll: () => void;
 	onRequestBulkWrite: (target: WritablePlanStatus | "inferred") => void;
+	onOpenPrep?: () => void;
 }
 
 export function PlansToolbar(props: PlansToolbarProps) {
@@ -144,6 +151,16 @@ export function PlansToolbar(props: PlansToolbarProps) {
 				</div>
 
 				<div className="flex items-center gap-2">
+					{props.onOpenPrep && (
+						<button
+							type="button"
+							onClick={props.onOpenPrep}
+							className="inline-flex items-center gap-1 rounded-lg border border-primary/40 bg-primary/10 px-2.5 py-1.5 text-xs font-medium text-primary hover:bg-primary/20"
+						>
+							<IconSparkles size={14} />
+							Prep Repos
+						</button>
+					)}
 					<div className="relative">
 						<IconSearch
 							size={14}

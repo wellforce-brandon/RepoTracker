@@ -449,6 +449,65 @@
         "unknown"
       ]
     },
+    "RepoPrepSummary": {
+      "type": "object",
+      "required": [
+        "config_present"
+      ],
+      "properties": {
+        "backup_dir_present": {
+          "default": false,
+          "type": "boolean"
+        },
+        "config_present": {
+          "type": "boolean"
+        },
+        "convention_version": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "counts_only": {
+          "default": false,
+          "type": "boolean"
+        },
+        "coverage_report_passed": {
+          "default": false,
+          "type": "boolean"
+        },
+        "coverage_report_version": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "instruction_file_count": {
+          "default": 0,
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "is_shared_org": {
+          "default": false,
+          "type": "boolean"
+        },
+        "local_only": {
+          "default": false,
+          "type": "boolean"
+        },
+        "marked_block_count": {
+          "default": 0,
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        }
+      }
+    },
     "RepoState": {
       "type": "object",
       "required": [
@@ -550,6 +609,11 @@
         "path": {
           "type": "string"
         },
+        "plan_parser_version": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
         "plans": {
           "type": "array",
           "items": {
@@ -558,6 +622,16 @@
         },
         "plans_truncated": {
           "type": "boolean"
+        },
+        "prep_summary": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RepoPrepSummary"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "pull_safety": {
           "anyOf": [
