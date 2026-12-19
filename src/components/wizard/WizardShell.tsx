@@ -32,27 +32,25 @@ export function WizardShell({ onComplete }: WizardShellProps) {
 	}
 
 	return (
-		<div className="flex h-screen flex-col items-center justify-center bg-background">
-			{/* Step indicator */}
-			<div className="mb-8 flex gap-2">
+		<div className="flex h-screen flex-col items-center justify-center bg-[var(--bg)] p-6 text-[var(--text)]">
+			<div className="mb-6 flex items-center gap-2">
 				{STEPS.map((name, i) => (
 					<div key={name} className="flex items-center gap-2">
 						<div
 							className={`h-2.5 w-2.5 rounded-full transition-colors ${
-								i <= step ? "bg-primary" : "bg-muted"
+								i <= step ? "bg-[var(--accent)]" : "bg-[var(--raised)]"
 							}`}
 						/>
 						{i < STEPS.length - 1 && (
 							<div
-								className={`h-0.5 w-8 transition-colors ${i < step ? "bg-primary" : "bg-muted"}`}
+								className={`h-0.5 w-8 transition-colors ${i < step ? "bg-[var(--accent)]" : "bg-[var(--line-2)]"}`}
 							/>
 						)}
 					</div>
 				))}
 			</div>
 
-			{/* Step content */}
-			<div className="w-full max-w-lg px-6">
+			<div className="rt-panel w-full max-w-lg p-6">
 				{step === 0 && <StepWelcome onNext={next} />}
 				{step === 1 && (
 					<StepDirectories

@@ -4,6 +4,48 @@
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 		<title>RepoTracker</title>
+		<link rel="preconnect" href="https://fonts.googleapis.com" />
+		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+		<link
+			href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&family=Geist+Mono:wght@400;500;600&family=Instrument+Serif:ital@0;1&display=swap"
+			rel="stylesheet"
+		/>
+		<script>
+			(() => {
+				try {
+					const raw = localStorage.getItem("repotracker:theme");
+					const prefs = raw ? JSON.parse(raw) : {};
+					const validPalettes = [
+						"nightfall",
+						"graphite",
+						"daylight",
+						"solarized-dark",
+						"solarized-light",
+					];
+					const validAccents = ["mint", "blue", "amber", "violet", "coral", "slate"];
+					const rawPalette = prefs.palette || "nightfall";
+					const resolved =
+						rawPalette === "system"
+							? window.matchMedia("(prefers-color-scheme: light)").matches
+								? "daylight"
+								: "nightfall"
+							: validPalettes.includes(rawPalette)
+								? rawPalette
+								: "nightfall";
+					const accent = validAccents.includes(prefs.accent) ? prefs.accent : "mint";
+					const density = prefs.density === "compact" ? "compact" : "roomy";
+					const root = document.documentElement;
+					root.setAttribute("data-palette", resolved);
+					root.setAttribute("data-accent", accent);
+					root.setAttribute("data-density", density);
+				} catch {
+					const root = document.documentElement;
+					root.setAttribute("data-palette", "nightfall");
+					root.setAttribute("data-accent", "mint");
+					root.setAttribute("data-density", "roomy");
+				}
+			})();
+		</script>
 	</head>
 	<body>
 		<div id="root"></div>

@@ -111,14 +111,18 @@ export function OverlapClusterDrawer({
 	}
 
 	return (
-		<div className="fixed inset-y-0 right-0 z-50 flex">
+		<div data-rt-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4">
 			<button
 				type="button"
-				aria-label="Close overlap drawer"
-				className="fixed inset-0 bg-black/50"
+				aria-label="Close overlap modal"
+				className="fixed inset-0"
+				style={{ background: "var(--scrim)" }}
 				onClick={onClose}
 			/>
-			<div className="relative ml-auto flex h-full w-[560px] max-w-full flex-col border-l border-border bg-background p-5 shadow-2xl">
+			<div
+				className="relative z-10 flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[var(--line-2)] p-5"
+				style={{ background: "var(--float)", boxShadow: "var(--depth-float)" }}
+			>
 				<div className="flex items-start justify-between gap-2 border-b border-border pb-3">
 					<div className="flex items-center gap-2">
 						<IconGitMerge size={18} className="text-warning" />

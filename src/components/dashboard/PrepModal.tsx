@@ -44,12 +44,17 @@ export function PrepModal({
 	const report = wizard.scanReport;
 
 	return (
-		<div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
+		<div
+			data-rt-modal="true"
+			className="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-xs"
+			style={{ background: "var(--scrim)" }}
+		>
 			<div
 				role="dialog"
 				aria-modal="true"
 				aria-labelledby="prep-modal-title"
-				className="flex h-[84vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xl"
+				className="flex h-[84vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-[var(--line-2)]"
+				style={{ background: "var(--float)", boxShadow: "var(--depth-float)" }}
 			>
 				<div className="flex items-center justify-between border-b border-border px-4 py-3">
 					<div className="flex items-center gap-2">

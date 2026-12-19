@@ -1,29 +1,23 @@
-import { IconGitBranch } from "@tabler/icons-react";
+import { IconEye, IconEyeOff, IconStarFilled } from "@tabler/icons-react";
 import { useMemo, useState } from "react";
 import { usePinnedRepos } from "@/hooks/usePinnedRepos";
 import type { RepoRow } from "@/hooks/useRepos";
 import { cn } from "@/lib/cn";
 import {
 	buildCompareGroups,
-	type CompareDiffReason,
 	countGithubOnlyRepos,
 	filterMachinesForCompare,
 	isCompareGroupPinned,
-	isGithubOnlyRepo,
 	type MachineReposInput,
 	sortCompareGroupsWithPins,
 } from "@/types/compare";
-import { CompareToolbar } from "./CompareToolbar";
-import { PinRepoButton } from "./PinRepoButton";
-import { StatusBadge } from "./StatusBadge";
+import { CompareTable } from "./CompareTable";
 
 const HIDE_GITHUB_ONLY_KEY = "repotracker:compare:hideGithubOnly";
 
 function readHideGithubOnlyPref(): boolean {
 	try {
-		const raw = localStorage.getItem(HIDE_GITHUB_ONLY_KEY);
-		if (raw === "false") return false;
-		return true;
+		return localStorage.getItem(HIDE_GITHUB_ONLY_KEY) !== "false";
 	} catch {
 		return true;
 	}
@@ -31,21 +25,19 @@ function readHideGithubOnlyPref(): boolean {
 
 interface CompareViewProps {
 	machines: MachineReposInput[];
+	query: string;
 	loading: boolean;
+	selectedRepoKey?: string | null;
 	onSelectRepo: (repo: RepoRow, machineId: string) => void;
 }
 
-const REASON_LABELS: Record<CompareDiffReason, string> = {
-	branch: "branch differs",
-	commit: "commit differs",
-	unpushed: "unpushed",
-	dirty: "dirty",
-	stashes: "stashes",
-	missing: "missing on machine",
-};
-
-export function CompareView({ machines, loading, onSelectRepo }: CompareViewProps) {
-	const [query, setQuery] = useState("");
+export function CompareView({
+	machines,
+	query,
+	loading,
+	selectedRepoKey,
+	onSelectRepo,
+}: CompareViewProps) {
 	const [onlyDiff, setOnlyDiff] = useState(true);
 	const [onlyPinned, setOnlyPinned] = useState(false);
 	const [hideGithubOnly, setHideGithubOnly] = useState<boolean>(readHideGithubOnlyPref);
@@ -92,134 +84,75 @@ export function CompareView({ machines, loading, onSelectRepo }: CompareViewProp
 	}, [groups, onlyDiff, showOnlyPinned, query, pinnedKeys]);
 
 	return (
-		<div className="flex h-full flex-col gap-4 overflow-hidden">
-			<CompareToolbar
-				query={query}
-				onQueryChange={setQuery}
-				onlyDiff={onlyDiff}
-				onOnlyDiffChange={setOnlyDiff}
-				diffCount={diffCount}
-				totalCount={groups.length}
-				pinnedInViewCount={pinnedInViewCount}
-				showOnlyPinned={showOnlyPinned}
-				onToggleOnlyPinned={() => setOnlyPinned((prev) => !prev)}
-				hideGithubOnly={hideGithubOnly}
-				githubOnlyCount={githubOnlyCount}
-				onToggleHideGithubOnly={toggleHideGithubOnly}
+		<div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
+			<div className="flex shrink-0 flex-wrap items-center gap-2">
+				<div className="rt-sunken inline-flex gap-0.5 p-0.5">
+					<button
+						type="button"
+						aria-pressed={onlyDiff}
+						onClick={() => setOnlyDiff(true)}
+						className={cn(
+							"rounded-md px-2.5 py-1 text-xs font-semibold transition-colors",
+							onlyDiff
+								? "border border-[var(--accent-dim)] bg-[var(--raised)] text-[var(--accent-ink)]"
+								: "border border-transparent text-[var(--text-3)] hover:text-[var(--text)]",
+						)}
+					>
+						Diffs ({diffCount})
+					</button>
+					<button
+						type="button"
+						aria-pressed={!onlyDiff}
+						onClick={() => setOnlyDiff(false)}
+						className={cn(
+							"rounded-md px-2.5 py-1 text-xs font-semibold transition-colors",
+							!onlyDiff
+								? "border border-[var(--accent-dim)] bg-[var(--raised)] text-[var(--accent-ink)]"
+								: "border border-transparent text-[var(--text-3)] hover:text-[var(--text)]",
+						)}
+					>
+						All ({groups.length})
+					</button>
+				</div>
+
+				<button
+					type="button"
+					aria-pressed={hideGithubOnly}
+					onClick={toggleHideGithubOnly}
+					className={cn("rt-key min-h-[28px] text-xs", hideGithubOnly && "rt-key-active")}
+				>
+					{hideGithubOnly ? <IconEyeOff size={13} /> : <IconEye size={13} />}
+					<span>
+						GitHub-only {hideGithubOnly ? "hidden" : "shown"}
+						{githubOnlyCount > 0 ? ` (${githubOnlyCount})` : ""}
+					</span>
+				</button>
+
+				{pinnedInViewCount > 0 && (
+					<button
+						type="button"
+						aria-pressed={showOnlyPinned}
+						onClick={() => setOnlyPinned((prev) => !prev)}
+						className={cn("rt-key min-h-[28px] text-xs", showOnlyPinned && "rt-key-active")}
+					>
+						<IconStarFilled size={12} />
+						Pinned ({pinnedInViewCount})
+					</button>
+				)}
+			</div>
+
+			<CompareTable
+				visible={visible}
+				totalGroupCount={groups.length}
+				shownMachines={machines.slice(0, 2)}
+				loading={loading}
+				selectedRepoKey={selectedRepoKey}
+				pinnedKeys={pinnedKeys}
+				resetKey={`${query}|${onlyDiff}|${showOnlyPinned}|${hideGithubOnly}`}
+				onSelectRepo={onSelectRepo}
+				onToggleRepoPin={toggleRepoPin}
+				onToggleKeyPin={toggleKeyPin}
 			/>
-
-			{loading && groups.length === 0 ? (
-				<div className="py-12 text-center text-sm text-muted-foreground">
-					Loading cross-machine repository data...
-				</div>
-			) : visible.length === 0 ? (
-				<div className="py-12 text-center text-sm text-muted-foreground">
-					No repositories match the current filter.
-				</div>
-			) : (
-				<div className="flex-1 space-y-3 overflow-auto pr-1">
-					{visible.map((group) => {
-						const pinned = isCompareGroupPinned(group, pinnedKeys);
-						return (
-							<div
-								key={group.repoKey}
-								className={cn(
-									"overflow-hidden rounded-lg border bg-card",
-									pinned ? "border-warning/35" : "border-border",
-								)}
-							>
-								<div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/30 px-4 py-2">
-									<div className="min-w-0">
-										<div className="flex items-center gap-2">
-											<PinRepoButton
-												pinned={pinned}
-												repoName={group.name}
-												size={14}
-												onToggle={() => {
-													const preferredRepo =
-														group.entries.find((e) => !isGithubOnlyRepo(e.repo))?.repo ??
-														group.entries[0]?.repo;
-													if (preferredRepo) toggleRepoPin(preferredRepo);
-													else toggleKeyPin(group.repoKey);
-												}}
-											/>
-											<span className="font-semibold text-sm">{group.name}</span>
-											<span className="truncate font-mono text-xs text-muted-foreground">
-												{group.repoKey}
-											</span>
-										</div>
-									</div>
-									<div className="flex flex-wrap items-center gap-1.5">
-										{group.diffReasons.map((reason) => (
-											<span
-												key={reason}
-												className="rounded bg-warning/20 px-1.5 py-0.5 text-[11px] font-medium text-warning"
-											>
-												{REASON_LABELS[reason]}
-											</span>
-										))}
-										{group.missingMachines.length > 0 && (
-											<span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
-												absent on {group.missingMachines.join(", ")}
-											</span>
-										)}
-									</div>
-								</div>
-
-								<div className="divide-y divide-border">
-									{group.entries.map((entry) => (
-										<button
-											key={`${entry.machineId}-${entry.repo.localPath ?? entry.repo.name}`}
-											type="button"
-											onClick={() => onSelectRepo(entry.repo, entry.machineId)}
-											className="flex w-full flex-wrap items-center justify-between gap-3 px-4 py-2 text-left text-xs transition-colors hover:bg-muted/40"
-										>
-											<div className="flex items-center gap-3 min-w-0">
-												<span className="w-24 shrink-0 font-medium text-foreground">
-													{entry.displayName}
-												</span>
-												<span className="inline-flex items-center gap-1 font-mono text-muted-foreground">
-													<IconGitBranch size={12} />
-													{entry.repo.currentBranch ?? "-"}
-												</span>
-												{entry.repo.lastCommitSha && (
-													<span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
-														{entry.repo.lastCommitSha.slice(0, 7)}
-													</span>
-												)}
-											</div>
-
-											<div className="flex flex-wrap items-center gap-3">
-												<StatusBadge
-													status={entry.repo.syncStatus}
-													aheadCount={entry.repo.aheadCount}
-													behindCount={entry.repo.behindCount}
-												/>
-												{entry.dirtyCount > 0 && (
-													<span className="font-mono text-warning">{entry.dirtyCount} dirty</span>
-												)}
-												{entry.stashCount > 0 && (
-													<span className="font-mono text-muted-foreground">
-														{entry.stashCount} stash
-													</span>
-												)}
-												{entry.worktreeCount > 1 && (
-													<span className="font-mono text-muted-foreground">
-														{entry.worktreeCount} wt
-													</span>
-												)}
-												{entry.planFileCount > 0 && (
-													<span className="font-mono text-warning">{entry.planFileCount} plan</span>
-												)}
-											</div>
-										</button>
-									))}
-								</div>
-							</div>
-						);
-					})}
-				</div>
-			)}
 		</div>
 	);
 }

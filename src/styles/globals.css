@@ -1,37 +1,44 @@
 @import "tailwindcss";
+@import "./palettes.css";
+@import "./tokens.css";
 
 @theme {
-	--color-background: #0a0a0b;
-	--color-foreground: #fafafa;
-	--color-muted: #27272a;
-	--color-muted-foreground: #a1a1aa;
-	--color-border: #27272a;
-	--color-card: #111113;
-	--color-card-foreground: #fafafa;
-	--color-primary: #3b82f6;
-	--color-primary-foreground: #ffffff;
-	--color-accent: #1e40af;
-	--color-accent-foreground: #dbeafe;
-	--color-destructive: #ef4444;
-	--color-success: #22c55e;
-	--color-warning: #f59e0b;
+	--color-background: #0c1120;
+	--color-foreground: #e8ecf5;
+	--color-muted: #1a2338;
+	--color-muted-foreground: #afbace;
+	--color-border: rgba(150, 172, 214, 0.28);
+	--color-card: #121a2b;
+	--color-card-foreground: #e8ecf5;
+	--color-primary: #5cd8a4;
+	--color-primary-foreground: #06140f;
+	--color-accent: rgba(92, 216, 164, 0.16);
+	--color-accent-foreground: #7be6b8;
+	--color-destructive: #ff8787;
+	--color-success: #52c58c;
+	--color-warning: #e7b24f;
+	--color-info: #7db3ff;
+	--font-sans: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+	--font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
 	--radius: 0.5rem;
 }
 
-body {
-	background-color: var(--color-background);
-	color: var(--color-foreground);
-	font-family:
-		ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+html,
+body,
+#root {
+	height: 100%;
 	margin: 0;
-	min-height: 100vh;
 	overflow: hidden;
+	background-color: var(--bg);
+	color: var(--text);
+	font-family: var(--font-sans);
+	-webkit-font-smoothing: antialiased;
 }
 
-/* Scrollbar styling */
+/* Subtle scrollbar styling for secondary modals only */
 ::-webkit-scrollbar {
-	width: 8px;
-	height: 8px;
+	width: 7px;
+	height: 7px;
 }
 
 ::-webkit-scrollbar-track {
@@ -39,12 +46,12 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-	background: var(--color-muted);
+	background: var(--line-2);
 	border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-	background: var(--color-muted-foreground);
+	background: var(--text-3);
 }
 
 @keyframes repotracker-indeterminate {

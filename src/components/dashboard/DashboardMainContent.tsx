@@ -5,17 +5,21 @@ import type { UseUpdaterResult } from "@/hooks/useUpdater";
 import type { MachineReposInput } from "@/types/compare";
 import type { Snapshot } from "@/types/snapshot";
 import type { WorkerAttentionItem, WorkerConfig, WorkerMachineSummary } from "@/types/worker";
-import type { DashboardView } from "./DashboardHeader";
-import { DashboardRemoteBody } from "./DashboardRemoteBody";
 import { MachinesView } from "./MachinesView";
 import { PlansView } from "./PlansView";
 import { PullReviewView } from "./PullReviewView";
 import { RadarView } from "./RadarView";
+import { ReposWorkspace } from "./ReposWorkspace";
+import type { DashboardView } from "./WorkspaceTopbar";
 
 interface DashboardMainContentProps {
 	view: DashboardView;
 	onChangeView: (view: DashboardView) => void;
 	activeMachine: MachineTab;
+	onSelectMachine: (machine: MachineTab) => void;
+	localLabel: string;
+	sshLabel: string;
+	localCount: number;
 	activeRepos: RepoRow[];
 	compareMachines: MachineReposInput[];
 	localMachineId: string;
@@ -23,8 +27,10 @@ interface DashboardMainContentProps {
 	localSnapshotLoading: boolean;
 	workerConfig: WorkerConfig | null;
 	workerConfigured: boolean;
+	canShowAllTab: boolean;
 	workerMachines: WorkerMachineSummary[];
 	remoteMachines: WorkerMachineSummary[];
+	activeRemoteSummary: WorkerMachineSummary | null;
 	remoteSnapshot: Snapshot | null;
 	remoteLoading: boolean;
 	remoteError: string | null;
@@ -39,13 +45,24 @@ interface DashboardMainContentProps {
 	attentionCacheFetchedAt: number | null;
 	sshHost: string;
 	updater: UseUpdaterResult;
+	railOpen: boolean;
+	inspectorOpen: boolean;
+	onToggleInspector: () => void;
+	selectedRepo: RepoRow | null;
+	selectedMachineId?: string;
+	selectedMachineName?: string;
+	selectedMachineOs?: string;
+	onToggleRedaction: (repoKey: string, redacted: boolean) => Promise<void>;
+	onToggleAutoFetch: (repoKey: string, enabled: boolean) => Promise<void>;
 	onPullRemote: () => void;
+	onRescan: () => void;
 	onLoadAllMachines: () => Promise<void>;
 	onFetchLocalSnapshot: () => Promise<void>;
 	onReload: () => Promise<void>;
 	onWorkerChanged: () => Promise<void>;
 	onSelectLocalOrRemoteRepo: (repo: RepoRow) => void;
 	onSelectOverrideRepo: (repo: RepoRow, machineId?: string) => void;
+	onCloseInspector: () => void;
 	onSelectAttentionItem: (item: WorkerAttentionItem) => void;
 	onSelectPlanRepo: (machineId: string, repoKey: string) => void;
 	onSwitchMachineFromMachines: (machineId: string) => void;
@@ -63,6 +80,9 @@ export function DashboardMainContent(props: DashboardMainContentProps) {
 				workerConfigured={props.workerConfigured}
 				localSnapshotLoading={props.localSnapshotLoading}
 				remoteLoading={props.remoteLoading}
+				railOpen={props.railOpen}
+				inspectorOpen={props.inspectorOpen}
+				onToggleInspector={props.onToggleInspector}
 				onSelectRepo={props.onSelectOverrideRepo}
 				onLoadAllMachines={props.onLoadAllMachines}
 				onFetchLocalSnapshot={props.onFetchLocalSnapshot}
@@ -79,6 +99,9 @@ export function DashboardMainContent(props: DashboardMainContentProps) {
 				localMachineId={props.localMachineId}
 				machines={props.workerMachines}
 				workerConfigured={props.workerConfigured}
+				railOpen={props.railOpen}
+				inspectorOpen={props.inspectorOpen}
+				onToggleInspector={props.onToggleInspector}
 				onSelectPlanRepo={props.onSelectPlanRepo}
 				onRefreshLocalPlans={props.onFetchLocalSnapshot}
 			/>
@@ -98,6 +121,9 @@ export function DashboardMainContent(props: DashboardMainContentProps) {
 				loading={props.attentionLoading}
 				error={props.attentionError}
 				cacheFetchedAt={props.attentionCacheFetchedAt}
+				railOpen={props.railOpen}
+				inspectorOpen={props.inspectorOpen}
+				onToggleInspector={props.onToggleInspector}
 				onSelectAttentionItem={props.onSelectAttentionItem}
 				onOpenSettings={() => props.onChangeView("settings")}
 			/>
@@ -111,6 +137,8 @@ export function DashboardMainContent(props: DashboardMainContentProps) {
 				localMachineId={props.localMachineId}
 				workerServerUrl={props.workerConfig?.server_url ?? null}
 				workerConfigured={props.workerConfigured}
+				inspectorOpen={props.inspectorOpen}
+				onToggleInspector={props.onToggleInspector}
 				onViewRepos={props.onSwitchMachineFromMachines}
 				onOpenSettings={() => props.onChangeView("settings")}
 				onWorkerChanged={props.onWorkerChanged}
@@ -121,19 +149,45 @@ export function DashboardMainContent(props: DashboardMainContentProps) {
 
 	if (props.view === "dashboard") {
 		return (
-			<DashboardRemoteBody
+			<ReposWorkspace
 				activeMachine={props.activeMachine}
+				onSelectMachine={props.onSelectMachine}
+				localLabel={props.localLabel}
+				sshLabel={props.sshLabel}
+				localCount={props.localCount}
 				activeRepos={props.activeRepos}
 				compareMachines={props.compareMachines}
 				workerConfigured={props.workerConfigured}
+				canShowAllTab={props.canShowAllTab}
+				localSnapshot={props.localSnapshot}
+				localSnapshotLoading={props.localSnapshotLoading}
+				remoteMachines={props.remoteMachines}
+				activeRemoteSummary={props.activeRemoteSummary}
 				remoteSnapshot={props.remoteSnapshot}
 				remoteLoading={props.remoteLoading}
 				remoteError={props.remoteError}
 				remoteCacheFetchedAt={props.remoteCacheFetchedAt}
 				sshHost={props.sshHost}
+				railOpen={props.railOpen}
+				inspectorOpen={props.inspectorOpen}
+				onToggleInspector={props.onToggleInspector}
+				selectedRepo={props.selectedRepo}
+				selectedMachineId={props.selectedMachineId}
+				selectedMachineName={props.selectedMachineName}
+				selectedMachineOs={props.selectedMachineOs}
+				globalRedactSubjects={props.workerConfig?.redact_subjects ?? false}
+				redactedRepos={props.workerConfig?.redacted_repos ?? []}
+				autoFetchRepos={props.workerConfig?.auto_fetch_repos ?? []}
+				onToggleRedaction={props.onToggleRedaction}
+				onToggleAutoFetch={props.onToggleAutoFetch}
 				onPullRemote={props.onPullRemote}
+				onRescan={props.onRescan}
 				onSelectRepo={props.onSelectLocalOrRemoteRepo}
 				onSelectCompareRepo={props.onSelectOverrideRepo}
+				onCloseInspector={props.onCloseInspector}
+				onReload={props.selectedRepo?.isRemote ? props.onLoadAllMachines : props.onReload}
+				onPullBusyChange={props.onPullBusyChange}
+				onJumpToPlans={() => props.onChangeView("plans")}
 			/>
 		);
 	}
@@ -141,6 +195,7 @@ export function DashboardMainContent(props: DashboardMainContentProps) {
 	return (
 		<SettingsPanel
 			updater={props.updater}
+			railOpen={props.railOpen}
 			onReload={props.onReload}
 			onWorkerChanged={props.onWorkerChanged}
 		/>

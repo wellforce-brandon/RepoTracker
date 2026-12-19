@@ -1,0 +1,389 @@
+/* Derived tokens, depth tiers, density controls, Tailwind v4 live overrides,
+   and reusable v2 surface/control classes modeled on TCG Dec 2026 design system. */
+
+:root {
+	--font-sans: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+	--font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+	--font-display: "Instrument Serif", Georgia, "Times New Roman", serif;
+
+	--rt-row-h: 44px;
+	--rt-ctl-h: 34px;
+	--rt-pad: 12px;
+	--rt-radius-panel: 12px;
+	--rt-radius-control: 8px;
+	--rt-radius-sm: 6px;
+}
+
+:root[data-density="compact"],
+[data-density="compact"] {
+	--rt-row-h: 36px;
+	--rt-ctl-h: 30px;
+	--rt-pad: 8px;
+}
+
+:root,
+[data-palette] {
+	--acc-l: calc(var(--is-dark) * var(--acc-l-dark) + (1 - var(--is-dark)) * var(--acc-l-light));
+	--accent: oklch(var(--acc-l) var(--acc-c) var(--acc-h));
+	--accent-top: oklch(calc(var(--acc-l) + 0.04) var(--acc-c) var(--acc-h));
+	--accent-edge: oklch(calc(var(--acc-l) - 0.2) var(--acc-c) var(--acc-h));
+	--accent-row: oklch(var(--acc-l) var(--acc-c) var(--acc-h) / 0.035);
+	--accent-soft: oklch(var(--acc-l) var(--acc-c) var(--acc-h) / 0.16);
+	--accent-ring: oklch(var(--acc-l) var(--acc-c) var(--acc-h) / 0.45);
+	--accent-ink: oklch(var(--acc-ink-l) calc(var(--acc-c) * var(--acc-ink-cs)) var(--acc-h));
+	--on-accent: color-mix(
+		in srgb,
+		var(--on-acc-dark) calc(var(--is-dark) * 100%),
+		var(--on-acc-light)
+	);
+	--accent-hover: var(--accent-top);
+	--accent-dim: var(--accent-edge);
+	--focus: var(--accent-ink);
+	--focus-ring: 0 0 0 2.5px var(--focus);
+
+	--depth-raised: inset 0 1px 0 var(--hi), 0 3px 0 var(--edge), 0 8px 14px -8px var(--shade);
+	--depth-pressed: inset 0 1px 0 var(--hi), 0 1px 0 var(--edge), 0 3px 6px -4px var(--shade);
+	--depth-tile: inset 0 1px 0 var(--hi), 0 2px 0 var(--edge), 0 8px 16px -12px var(--shade);
+	--depth-tile-hover: inset 0 1px 0 var(--hi), 0 3px 0 var(--edge), 0 12px 20px -12px var(--shade);
+	--depth-panel: inset 0 1px 0 var(--hi), 0 1px 0 var(--edge), 0 22px 40px -28px var(--shade);
+	--depth-float: inset 0 1px 0 var(--hi), 0 3px 0 var(--edge), 0 24px 50px -16px var(--shade);
+	--depth-sunken: inset 0 2px 5px var(--shade-in), inset 0 0 0 1px var(--line);
+	--depth-primary:
+		inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 3px 0 var(--accent-edge),
+		0 10px 20px -10px var(--accent-ring);
+	--depth-primary-pressed:
+		inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 1px 0 var(--accent-edge),
+		0 4px 8px -6px var(--accent-ring);
+
+	/* Live Tailwind v4 semantic color overrides so all existing utilities retint */
+	--color-background: var(--bg);
+	--color-foreground: var(--text);
+	--color-card: var(--panel);
+	--color-card-foreground: var(--text);
+	--color-muted: var(--raised);
+	--color-muted-foreground: var(--text-2);
+	--color-border: var(--line-2);
+	--color-primary: var(--accent);
+	--color-primary-foreground: var(--on-accent);
+	--color-accent: var(--accent-soft);
+	--color-accent-foreground: var(--accent-ink);
+	--color-destructive: var(--danger);
+	--color-success: var(--success);
+	--color-warning: var(--warning);
+	--color-info: var(--info);
+}
+
+/* Display editorial serif italic heading */
+.rt-display {
+	font-family: var(--font-display);
+	font-style: italic;
+	font-weight: 400;
+	letter-spacing: 0.01em;
+}
+
+/* Surface tiers */
+.rt-panel {
+	background: var(--panel);
+	border: 1px solid var(--line-2);
+	border-radius: var(--rt-radius-panel);
+	box-shadow: var(--depth-panel);
+}
+
+.rt-sunken {
+	background: var(--well);
+	border-radius: var(--rt-radius-control);
+	box-shadow: var(--depth-sunken);
+}
+
+.rt-inspector {
+	background: linear-gradient(180deg, var(--float), var(--panel) 55%);
+	border: 1px solid var(--line-2);
+	border-radius: var(--rt-radius-panel);
+	box-shadow: var(--depth-panel);
+}
+
+.rt-float-bar {
+	background: linear-gradient(180deg, var(--float), var(--raised));
+	border: 1px solid var(--accent-dim);
+	border-radius: var(--rt-radius-panel);
+	box-shadow: var(--depth-float);
+}
+
+/* Tactile raised keys */
+.rt-key {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	min-height: var(--rt-ctl-h);
+	padding: 0 12px;
+	border: 1px solid var(--line-2);
+	border-radius: var(--rt-radius-control);
+	background: linear-gradient(180deg, var(--raised-top), var(--raised));
+	color: var(--text);
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 1;
+	white-space: nowrap;
+	box-shadow: var(--depth-raised);
+	cursor: pointer;
+	transition:
+		transform 80ms ease,
+		box-shadow 120ms ease,
+		border-color 120ms ease,
+		color 120ms ease;
+}
+
+.rt-key:hover:not(:disabled) {
+	border-color: var(--accent-dim);
+	background: linear-gradient(180deg, var(--float), var(--raised-top));
+}
+
+.rt-key:active:not(:disabled) {
+	transform: translateY(2px);
+	box-shadow: var(--depth-pressed);
+}
+
+.rt-key:disabled {
+	opacity: 0.45;
+	cursor: not-allowed;
+}
+
+.rt-key-active,
+.rt-key[aria-pressed="true"],
+.rt-key[aria-expanded="true"] {
+	border-color: var(--accent);
+	background: var(--accent-soft);
+	color: var(--accent-ink);
+}
+
+.rt-key-primary {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	min-height: var(--rt-ctl-h);
+	padding: 0 14px;
+	border: 1px solid var(--accent-edge);
+	border-radius: var(--rt-radius-control);
+	background: linear-gradient(180deg, var(--accent-top), var(--accent));
+	color: var(--on-accent);
+	font-size: 13px;
+	font-weight: 650;
+	line-height: 1;
+	white-space: nowrap;
+	box-shadow: var(--depth-primary);
+	cursor: pointer;
+	transition:
+		transform 80ms ease,
+		box-shadow 120ms ease,
+		filter 120ms ease;
+}
+
+.rt-key-primary:hover:not(:disabled) {
+	filter: brightness(1.04);
+}
+
+.rt-key-primary:active:not(:disabled) {
+	transform: translateY(2px);
+	box-shadow: var(--depth-primary-pressed);
+}
+
+.rt-key-primary:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+/* Sunken left contextual slice rail */
+.rt-rail {
+	background: var(--well);
+	border-right: 1px solid var(--line);
+	box-shadow: inset -6px 0 14px -10px var(--shade-in);
+}
+
+.rt-rail-item {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	width: 100%;
+	min-height: calc(var(--rt-ctl-h) - 2px);
+	padding: 0 10px;
+	border: 1px solid transparent;
+	border-radius: var(--rt-radius-sm);
+	background: transparent;
+	color: var(--text-2);
+	font-size: 13px;
+	font-weight: 500;
+	text-align: left;
+	cursor: pointer;
+	transition:
+		background-color 120ms ease,
+		color 120ms ease,
+		border-color 120ms ease;
+}
+
+.rt-rail-item:hover {
+	background: color-mix(in srgb, var(--raised) 45%, transparent);
+	color: var(--text);
+}
+
+.rt-rail-item[aria-current="true"] {
+	border-color: var(--accent-dim);
+	background: linear-gradient(180deg, var(--raised-top), var(--raised));
+	color: var(--text);
+	font-weight: 600;
+	box-shadow: var(--depth-tile);
+}
+
+/* Sunken search / text inputs */
+.rt-input {
+	min-height: var(--rt-ctl-h);
+	border: 1px solid var(--line);
+	border-radius: var(--rt-radius-control);
+	background: var(--well);
+	box-shadow: var(--depth-sunken);
+	color: var(--text);
+	font-size: 13px;
+	outline: none;
+	transition: border-color 120ms ease;
+}
+
+.rt-input::placeholder {
+	color: var(--text-3);
+}
+
+.rt-input:focus {
+	border-color: var(--accent);
+}
+
+/* Paged fixed-layout data table */
+.rt-table {
+	width: 100%;
+	table-layout: fixed;
+	border-collapse: separate;
+	border-spacing: 0;
+	font-size: 13px;
+	font-variant-numeric: tabular-nums;
+}
+
+.rt-table thead th {
+	height: 36px;
+	padding: 0 10px;
+	border-bottom: 1px solid var(--line-2);
+	background: color-mix(in srgb, var(--well) 45%, transparent);
+	color: var(--text-3);
+	font-size: 11.5px;
+	font-weight: 600;
+	text-align: left;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.rt-table thead th.rt-sort-active {
+	color: var(--accent-ink);
+}
+
+.rt-table tbody td {
+	height: var(--rt-row-h);
+	padding: 0 10px;
+	border-bottom: 1px solid var(--line);
+	vertical-align: middle;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.rt-table tbody tr {
+	cursor: pointer;
+	transition: background-color 90ms ease;
+}
+
+.rt-table tbody tr:nth-child(even) > td {
+	background: var(--accent-row);
+}
+
+.rt-table tbody tr:hover > td {
+	background: var(--bg-hover);
+}
+
+.rt-table tbody tr[aria-selected="true"] > td {
+	background: linear-gradient(180deg, var(--raised-top), var(--raised));
+	border-top: 1px solid var(--accent);
+	border-bottom: 1px solid var(--accent);
+	color: var(--text);
+}
+
+.rt-table tbody tr[aria-selected="true"] > td:first-child {
+	border-left: 1px solid var(--accent);
+}
+
+.rt-table tbody tr[aria-selected="true"] > td:last-child {
+	border-right: 1px solid var(--accent);
+}
+
+/* Darker page-turner footer bar */
+.rt-pager {
+	background: color-mix(in srgb, var(--well) 72%, var(--panel));
+	border-top: 1px solid var(--line);
+}
+
+.rt-page-keys {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	padding: 3px;
+	border-radius: var(--rt-radius-control);
+	background: var(--well);
+	box-shadow: var(--depth-sunken);
+}
+
+.rt-page-key {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 26px;
+	min-width: 28px;
+	padding: 0 9px;
+	border: 1px solid transparent;
+	border-radius: var(--rt-radius-sm);
+	background: transparent;
+	color: var(--text-3);
+	font-family: var(--font-mono);
+	font-size: 11px;
+	font-weight: 600;
+	cursor: pointer;
+	white-space: nowrap;
+}
+
+.rt-page-key:hover:not(:disabled) {
+	color: var(--text);
+}
+
+.rt-page-key[aria-current="page"] {
+	border-color: var(--accent-dim);
+	background: linear-gradient(180deg, var(--float), var(--raised));
+	color: var(--accent-ink);
+	box-shadow: var(--depth-tile);
+}
+
+/* Accessible focus rings */
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+	outline: none;
+	box-shadow: var(--focus-ring);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.rt-key,
+	.rt-key-primary,
+	.rt-rail-item,
+	.rt-input,
+	.rt-table tbody tr {
+		transition: none;
+	}
+	.rt-key:active:not(:disabled),
+	.rt-key-primary:active:not(:disabled) {
+		transform: none;
+	}
+}

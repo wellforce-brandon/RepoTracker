@@ -9,29 +9,36 @@ export function GeneralSettings() {
 	const [sshRemoteHost, setSshRemoteHost] = useState("pendragon");
 	const [handoffDir, setHandoffDir] = useState(DEFAULT_HANDOFF_DIR);
 	const [handoffDirError, setHandoffDirError] = useState<string | null>(null);
+	const [savedNote, setSavedNote] = useState<string | null>(null);
 
 	useEffect(() => {
-		getConfig("stale_threshold_days").then((v) => {
+		void getConfig("stale_threshold_days").then((v) => {
 			if (v) setStaleThreshold(v);
 		});
-		getConfig("skip_sync_hours").then((v) => {
+		void getConfig("skip_sync_hours").then((v) => {
 			if (v) setSkipSyncHours(v);
 		});
-		getConfig("scan_history_limit").then((v) => {
+		void getConfig("scan_history_limit").then((v) => {
 			if (v) setScanHistoryLimit(v);
 		});
-		getConfig("ssh_remote_host").then((v) => {
+		void getConfig("ssh_remote_host").then((v) => {
 			if (v) setSshRemoteHost(v);
 		});
-		getConfig("handoff_dir").then((v) => {
+		void getConfig("handoff_dir").then((v) => {
 			if (v) setHandoffDir(sanitizeHandoffDir(v) ?? DEFAULT_HANDOFF_DIR);
 		});
 	}, []);
 
+	function flashSaved() {
+		setSavedNote("Saved automatically");
+		window.setTimeout(() => setSavedNote(null), 1500);
+	}
+
 	function saveStaleThreshold() {
 		const num = Number.parseInt(staleThreshold, 10);
 		if (num > 0) {
-			setConfig("stale_threshold_days", String(num));
+			void setConfig("stale_threshold_days", String(num));
+			flashSaved();
 		}
 	}
 
@@ -40,21 +47,24 @@ export function GeneralSettings() {
 		if (!Number.isNaN(num) && num >= 0) {
 			const clamped = Math.min(num, 168);
 			setSkipSyncHours(String(clamped));
-			setConfig("skip_sync_hours", String(clamped));
+			void setConfig("skip_sync_hours", String(clamped));
+			flashSaved();
 		}
 	}
 
 	function saveHistoryLimit() {
 		const num = Number.parseInt(scanHistoryLimit, 10);
 		if (num > 0) {
-			setConfig("scan_history_limit", String(num));
+			void setConfig("scan_history_limit", String(num));
+			flashSaved();
 		}
 	}
 
 	function saveSshRemoteHost() {
 		const trimmed = sshRemoteHost.trim();
 		if (trimmed.length > 0) {
-			setConfig("ssh_remote_host", trimmed);
+			void setConfig("ssh_remote_host", trimmed);
+			flashSaved();
 		}
 	}
 
@@ -68,22 +78,29 @@ export function GeneralSettings() {
 		}
 		setHandoffDirError(null);
 		setHandoffDir(clean);
-		setConfig("handoff_dir", clean);
+		void setConfig("handoff_dir", clean);
+		flashSaved();
 	}
 
 	return (
-		<section>
-			<h3 className="mb-1 text-lg font-semibold">General</h3>
-			<p className="mb-4 text-sm text-muted-foreground">Application preferences.</p>
+		<section className="space-y-4">
+			<div className="flex items-center justify-between">
+				<p className="text-xs text-[var(--text-2)]">Changes persist on blur.</p>
+				{savedNote && (
+					<span className="rounded-full border border-[var(--success)]/35 bg-[var(--success)]/12 px-2 py-0.5 font-mono text-[10px] text-[var(--success)]">
+						{savedNote}
+					</span>
+				)}
+			</div>
 
-			<div className="space-y-4">
-				<div>
-					<label htmlFor="stale-threshold" className="mb-1 block text-sm font-medium">
+			<div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+				<div className="rt-sunken space-y-1.5 p-3">
+					<label
+						htmlFor="stale-threshold"
+						className="block text-xs font-semibold text-[var(--text)]"
+					>
 						Stale threshold (days)
 					</label>
-					<p className="mb-2 text-xs text-muted-foreground">
-						Repos with no commits for this many days are marked as stale.
-					</p>
 					<input
 						id="stale-threshold"
 						type="number"
@@ -92,18 +109,20 @@ export function GeneralSettings() {
 						value={staleThreshold}
 						onChange={(e) => setStaleThreshold(e.target.value)}
 						onBlur={saveStaleThreshold}
-						className="w-24 rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
+						className="rt-input w-28 px-2.5"
 					/>
+					<p className="text-[11px] text-[var(--text-3)]">
+						Repos idle longer than this mark stale.
+					</p>
 				</div>
 
-				<div>
-					<label htmlFor="skip-sync-hours" className="mb-1 block text-sm font-medium">
-						Skip launch sync if synced within (hours)
+				<div className="rt-sunken space-y-1.5 p-3">
+					<label
+						htmlFor="skip-sync-hours"
+						className="block text-xs font-semibold text-[var(--text)]"
+					>
+						Skip launch sync (hours)
 					</label>
-					<p className="mb-2 text-xs text-muted-foreground">
-						Open straight to the dashboard if repos were synced within this window (0 = always sync
-						on launch).
-					</p>
 					<input
 						id="skip-sync-hours"
 						type="number"
@@ -112,17 +131,15 @@ export function GeneralSettings() {
 						value={skipSyncHours}
 						onChange={(e) => setSkipSyncHours(e.target.value)}
 						onBlur={saveSkipSyncHours}
-						className="w-24 rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
+						className="rt-input w-28 px-2.5"
 					/>
+					<p className="text-[11px] text-[var(--text-3)]">0 always runs a full launch sync.</p>
 				</div>
 
-				<div>
-					<label htmlFor="history-limit" className="mb-1 block text-sm font-medium">
+				<div className="rt-sunken space-y-1.5 p-3">
+					<label htmlFor="history-limit" className="block text-xs font-semibold text-[var(--text)]">
 						Scan history limit
 					</label>
-					<p className="mb-2 text-xs text-muted-foreground">
-						Number of scan snapshots to keep per repository.
-					</p>
 					<input
 						id="history-limit"
 						type="number"
@@ -131,17 +148,18 @@ export function GeneralSettings() {
 						value={scanHistoryLimit}
 						onChange={(e) => setScanHistoryLimit(e.target.value)}
 						onBlur={saveHistoryLimit}
-						className="w-24 rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
+						className="rt-input w-28 px-2.5"
 					/>
+					<p className="text-[11px] text-[var(--text-3)]">Snapshots retained per repository.</p>
 				</div>
 
-				<div>
-					<label htmlFor="ssh-remote-host" className="mb-1 block text-sm font-medium">
-						Remote SSH Host (Phase 1 stopgap)
+				<div className="rt-sunken space-y-1.5 p-3">
+					<label
+						htmlFor="ssh-remote-host"
+						className="block text-xs font-semibold text-[var(--text)]"
+					>
+						Remote SSH host alias
 					</label>
-					<p className="mb-2 text-xs text-muted-foreground">
-						SSH host alias used to pull Pendragon snapshots via repotracker scan.
-					</p>
 					<input
 						id="ssh-remote-host"
 						type="text"
@@ -149,18 +167,17 @@ export function GeneralSettings() {
 						onChange={(e) => setSshRemoteHost(e.target.value)}
 						onBlur={saveSshRemoteHost}
 						placeholder="pendragon"
-						className="w-56 rounded-lg border border-border bg-card px-3 py-2 font-mono text-sm text-foreground outline-none focus:border-primary"
+						className="rt-input w-full px-2.5 font-mono"
 					/>
+					<p className="text-[11px] text-[var(--text-3)]">
+						Fallback alias when Worker sync is off.
+					</p>
 				</div>
 
-				<div>
-					<label htmlFor="handoff-dir" className="mb-1 block text-sm font-medium">
+				<div className="rt-sunken space-y-1.5 p-3 sm:col-span-2">
+					<label htmlFor="handoff-dir" className="block text-xs font-semibold text-[var(--text)]">
 						AI handoff folder
 					</label>
-					<p className="mb-2 text-xs text-muted-foreground">
-						Relative folder inside each repository where AI resolution handoffs are saved (created
-						automatically if missing).
-					</p>
 					<input
 						id="handoff-dir"
 						type="text"
@@ -168,9 +185,12 @@ export function GeneralSettings() {
 						onChange={(e) => setHandoffDir(e.target.value)}
 						onBlur={saveHandoffDir}
 						placeholder={DEFAULT_HANDOFF_DIR}
-						className="w-64 rounded-lg border border-border bg-card px-3 py-2 font-mono text-sm text-foreground outline-none focus:border-primary"
+						className="rt-input w-full max-w-md px-2.5 font-mono"
 					/>
-					{handoffDirError && <p className="mt-1 text-xs text-destructive">{handoffDirError}</p>}
+					<p className="text-[11px] text-[var(--text-3)]">
+						Relative folder inside each repo where AI resolution handoffs are saved.
+					</p>
+					{handoffDirError && <p className="text-[11px] text-[var(--danger)]">{handoffDirError}</p>}
 				</div>
 			</div>
 		</section>

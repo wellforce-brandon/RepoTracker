@@ -28,12 +28,17 @@ export function PlanStatusConfirmModal({
 	const single = items.length === 1 ? items[0] : null;
 
 	return (
-		<div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs">
+		<div
+			data-rt-modal="true"
+			className="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-xs"
+			style={{ background: "var(--scrim)" }}
+		>
 			<div
 				role="dialog"
 				aria-modal="true"
 				aria-labelledby="plan-status-confirm-title"
-				className="w-full max-w-lg rounded-xl border border-border bg-card p-5 shadow-xl"
+				className="w-full max-w-lg rounded-2xl border border-[var(--line-2)] p-5"
+				style={{ background: "var(--float)", boxShadow: "var(--depth-float)" }}
 			>
 				<div className="flex items-start justify-between gap-3">
 					<div className="flex items-center gap-2">

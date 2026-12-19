@@ -1,4 +1,4 @@
-import { IconCheck, IconKey } from "@tabler/icons-react";
+import { IconCheck, IconEyeOff, IconKey } from "@tabler/icons-react";
 import { useEffect, useId, useState } from "react";
 import { getConfig, setConfig } from "@/hooks/useConfig";
 import {
@@ -10,8 +10,7 @@ import {
 } from "@/lib/tauri";
 import type { WorkerConfig } from "@/types/worker";
 import { MachineTokenSection } from "./MachineTokenSection";
-import { PairMachineForm } from "./PairMachineForm";
-import { RedactedReposList } from "./RedactedReposList";
+import { WorkerSettingsModals } from "./WorkerSettingsModals";
 
 interface WorkerSettingsProps {
 	onWorkerChanged?: () => Promise<void>;
@@ -28,7 +27,8 @@ export function WorkerSettings({ onWorkerChanged }: WorkerSettingsProps) {
 	const [tokenInput, setTokenInput] = useState("");
 	const [statusMsg, setStatusMsg] = useState<string | null>(null);
 	const [errorMsg, setErrorMsg] = useState<string | null>(null);
-	const [showPairForm, setShowPairForm] = useState(false);
+	const [pairOpen, setPairOpen] = useState(false);
+	const [redactedOpen, setRedactedOpen] = useState(false);
 
 	const urlId = useId();
 	const machineIdInputId = useId();
@@ -48,16 +48,24 @@ export function WorkerSettings({ onWorkerChanged }: WorkerSettingsProps) {
 				setAllowRemoteActions(loaded.allow_remote_actions === true);
 			})
 			.catch((err) => setErrorMsg(err instanceof Error ? err.message : String(err)));
-
-		getConfig("scan_interval_minutes").then((v) => {
+		void getConfig("scan_interval_minutes").then((v) => {
 			if (v) setScanInterval(v);
 		});
 	}, []);
 
-	async function handleSaveConfig() {
+	async function runWorkerOp(fn: () => Promise<string>) {
 		setErrorMsg(null);
 		setStatusMsg(null);
 		try {
+			setStatusMsg(await fn());
+			await onWorkerChanged?.();
+		} catch (err) {
+			setErrorMsg(err instanceof Error ? err.message : String(err));
+		}
+	}
+
+	async function handleSaveConfig() {
+		await runWorkerOp(async () => {
 			const saved = await workerSaveConfig({
 				serverUrl: serverUrl.trim() || null,
 				machineId: machineId.trim(),
@@ -70,47 +78,31 @@ export function WorkerSettings({ onWorkerChanged }: WorkerSettingsProps) {
 			if (Number.isFinite(mins) && mins >= 5) {
 				await setConfig("scan_interval_minutes", String(mins));
 			}
-			setStatusMsg("Saved Worker settings.");
-			await onWorkerChanged?.();
-		} catch (err) {
-			setErrorMsg(err instanceof Error ? err.message : String(err));
-		}
+			return "Saved Worker settings.";
+		});
 	}
 
 	async function handleSaveToken() {
 		const trimmed = tokenInput.trim();
 		if (!trimmed) return;
-		setErrorMsg(null);
-		setStatusMsg(null);
-		try {
-			const updated = await workerSetToken(trimmed);
-			setCfg(updated);
+		await runWorkerOp(async () => {
+			setCfg(await workerSetToken(trimmed));
 			setTokenInput("");
-			setStatusMsg("Saved token in OS keychain.");
-			await onWorkerChanged?.();
-		} catch (err) {
-			setErrorMsg(err instanceof Error ? err.message : String(err));
-		}
+			return "Saved token in OS keychain.";
+		});
 	}
 
 	async function handleClearToken() {
-		setErrorMsg(null);
-		setStatusMsg(null);
-		try {
-			const updated = await workerClearToken();
-			setCfg(updated);
-			setStatusMsg("Cleared token from OS keychain.");
-			await onWorkerChanged?.();
-		} catch (err) {
-			setErrorMsg(err instanceof Error ? err.message : String(err));
-		}
+		await runWorkerOp(async () => {
+			setCfg(await workerClearToken());
+			return "Cleared token from OS keychain.";
+		});
 	}
 
 	async function handleToggleRedactedRepo(repoKey: string, redacted: boolean) {
 		setErrorMsg(null);
 		try {
-			const updated = await workerToggleRepoRedaction(repoKey, redacted);
-			setCfg(updated);
+			setCfg(await workerToggleRepoRedaction(repoKey, redacted));
 			await onWorkerChanged?.();
 		} catch (err) {
 			setErrorMsg(err instanceof Error ? err.message : String(err));
@@ -125,48 +117,34 @@ export function WorkerSettings({ onWorkerChanged }: WorkerSettingsProps) {
 				: "Not set";
 
 	return (
-		<section>
-			<div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-				<div>
-					<h3 className="mb-1 text-lg font-semibold">Cloudflare Worker Sync</h3>
-					<p className="text-sm text-muted-foreground">
-						Push snapshots to your personal Worker and read other machines without SSH.
-					</p>
+		<section className="space-y-3">
+			<div className="flex flex-wrap items-center justify-between gap-2">
+				<p className="text-xs text-[var(--text-2)]">
+					Push snapshots to your personal Worker and read other machines without SSH.
+				</p>
+				<div className="flex items-center gap-2">
+					<button
+						type="button"
+						onClick={() => setRedactedOpen(true)}
+						className="rt-key min-h-[30px] text-xs"
+					>
+						<IconEyeOff size={13} />
+						Redacted Repos ({cfg?.redacted_repos?.length ?? 0})
+					</button>
+					<button
+						type="button"
+						onClick={() => setPairOpen(true)}
+						className="rt-key min-h-[30px] text-xs"
+					>
+						<IconKey size={13} />
+						Pair with Code...
+					</button>
 				</div>
-				<button
-					type="button"
-					onClick={() => setShowPairForm((prev) => !prev)}
-					className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted"
-				>
-					<IconKey size={14} />
-					{showPairForm ? "Close Pairing" : "Pair with a Pairing Code"}
-				</button>
 			</div>
 
-			{showPairForm && (
-				<div className="mb-4 rounded-lg border border-primary/30 bg-card p-4">
-					<PairMachineForm
-						initialServerUrl={serverUrl}
-						initialMachineId={machineId}
-						initialDisplayName={displayName}
-						submitLabel="Pair This Machine"
-						onPaired={(updatedCfg, count) => {
-							setCfg(updatedCfg);
-							setServerUrl(updatedCfg.server_url ?? "");
-							setMachineId(updatedCfg.machine_id);
-							setDisplayName(updatedCfg.display_name);
-							setShowPairForm(false);
-							setStatusMsg(`Paired cleanly (${count} machine(s) registered).`);
-							void onWorkerChanged?.();
-						}}
-						onError={(msg) => setErrorMsg(msg || null)}
-					/>
-				</div>
-			)}
-
-			<div className="space-y-4">
-				<div>
-					<label htmlFor={urlId} className="mb-1 block text-sm font-medium">
+			<div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+				<div className="sm:col-span-2">
+					<label htmlFor={urlId} className="mb-1 block text-xs font-semibold text-[var(--text)]">
 						Worker URL
 					</label>
 					<input
@@ -175,98 +153,101 @@ export function WorkerSettings({ onWorkerChanged }: WorkerSettingsProps) {
 						value={serverUrl}
 						onChange={(e) => setServerUrl(e.target.value)}
 						placeholder="https://repotracker.your-subdomain.workers.dev"
-						className="w-full rounded-lg border border-border bg-card px-3 py-2 font-mono text-sm text-foreground outline-none focus:border-primary"
+						className="rt-input w-full px-3 font-mono text-xs"
 					/>
 				</div>
-
-				<div className="grid grid-cols-2 gap-4">
-					<div>
-						<label htmlFor={machineIdInputId} className="mb-1 block text-sm font-medium">
-							Machine ID
-						</label>
-						<input
-							id={machineIdInputId}
-							type="text"
-							value={machineId}
-							onChange={(e) => setMachineId(e.target.value)}
-							placeholder="colt-shine"
-							className="w-full rounded-lg border border-border bg-card px-3 py-2 font-mono text-sm text-foreground outline-none focus:border-primary"
-						/>
-					</div>
-					<div>
-						<label htmlFor={displayNameId} className="mb-1 block text-sm font-medium">
-							Display Name
-						</label>
-						<input
-							id={displayNameId}
-							type="text"
-							value={displayName}
-							onChange={(e) => setDisplayName(e.target.value)}
-							placeholder="Colt-Shine"
-							className="w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
-						/>
-					</div>
-				</div>
-
-				<div className="flex flex-wrap items-center justify-between gap-4">
-					<div>
-						<label htmlFor={intervalId} className="mb-1 block text-sm font-medium">
-							Scan Interval (minutes)
-						</label>
-						<input
-							id={intervalId}
-							type="number"
-							min={5}
-							max={1440}
-							value={scanInterval}
-							onChange={(e) => setScanInterval(e.target.value)}
-							className="w-24 rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
-						/>
-					</div>
-
-					<label htmlFor={redactId} className="flex items-center gap-2 text-sm">
-						<input
-							id={redactId}
-							type="checkbox"
-							checked={redactSubjects}
-							onChange={(e) => setRedactSubjects(e.target.checked)}
-							className="h-4 w-4 rounded border-border"
-						/>
-						Redact commit & stash subjects
+				<div>
+					<label
+						htmlFor={machineIdInputId}
+						className="mb-1 block text-xs font-semibold text-[var(--text)]"
+					>
+						Machine ID
 					</label>
+					<input
+						id={machineIdInputId}
+						type="text"
+						value={machineId}
+						onChange={(e) => setMachineId(e.target.value)}
+						placeholder="colt-shine"
+						className="rt-input w-full px-3 font-mono text-xs"
+					/>
 				</div>
-
+				<div>
+					<label
+						htmlFor={displayNameId}
+						className="mb-1 block text-xs font-semibold text-[var(--text)]"
+					>
+						Display Name
+					</label>
+					<input
+						id={displayNameId}
+						type="text"
+						value={displayName}
+						onChange={(e) => setDisplayName(e.target.value)}
+						placeholder="Colt-Shine"
+						className="rt-input w-full px-3 text-xs"
+					/>
+				</div>
+				<div className="rt-sunken flex items-center justify-between gap-3 px-3 py-2">
+					<label htmlFor={intervalId} className="text-xs font-semibold text-[var(--text)]">
+						Scan Interval (min)
+					</label>
+					<input
+						id={intervalId}
+						type="number"
+						min={5}
+						max={1440}
+						value={scanInterval}
+						onChange={(e) => setScanInterval(e.target.value)}
+						className="rt-input min-h-[28px] w-20 px-2 text-xs"
+					/>
+				</div>
+				<label
+					htmlFor={redactId}
+					className="rt-sunken flex cursor-pointer items-center gap-2 px-3 py-2 text-xs text-[var(--text)]"
+				>
+					<input
+						id={redactId}
+						type="checkbox"
+						checked={redactSubjects}
+						onChange={(e) => setRedactSubjects(e.target.checked)}
+						className="h-4 w-4 accent-[var(--accent)]"
+					/>
+					Redact commit & stash subjects globally
+				</label>
 				<label
 					htmlFor={remoteActionsId}
-					className="flex items-start gap-2 rounded-lg border border-border bg-card/50 p-3 text-sm"
+					className="rt-sunken flex cursor-pointer items-start gap-2 px-3 py-2 text-xs sm:col-span-2"
 				>
 					<input
 						id={remoteActionsId}
 						type="checkbox"
 						checked={allowRemoteActions}
 						onChange={(e) => setAllowRemoteActions(e.target.checked)}
-						className="mt-0.5 h-4 w-4 rounded border-border"
+						className="mt-0.5 h-4 w-4 accent-[var(--accent)]"
 					/>
 					<span>
-						<span className="font-medium text-foreground">
+						<span className="font-semibold text-[var(--text)]">
 							Allow remote safe fast-forward & rescan jobs on this machine
 						</span>
-						<span className="mt-0.5 block text-xs text-muted-foreground">
-							Polls your personal Worker every 30s while RepoTracker is open. Only strict{" "}
-							<code className="font-mono">--ff-only</code> on clean repos and rescans are allowed.
+						<span className="block text-[11px] text-[var(--text-3)]">
+							Only strict <code className="font-mono">--ff-only</code> on clean repos and rescans
+							are allowed.
 						</span>
 					</span>
 				</label>
+			</div>
 
-				<button
-					type="button"
-					onClick={handleSaveConfig}
-					className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-				>
-					<IconCheck size={16} />
+			<div className="flex items-center gap-3">
+				<button type="button" onClick={() => void handleSaveConfig()} className="rt-key-primary">
+					<IconCheck size={15} />
 					Save Worker Config
 				</button>
+				{statusMsg && <span className="text-xs text-[var(--success)]">{statusMsg}</span>}
+				{errorMsg && <span className="text-xs text-[var(--danger)]">{errorMsg}</span>}
+			</div>
 
+			<div className="border-t border-[var(--line)] pt-3">
 				<MachineTokenSection
 					tokenBadge={tokenBadge}
 					tokenInput={tokenInput}
@@ -274,12 +255,29 @@ export function WorkerSettings({ onWorkerChanged }: WorkerSettingsProps) {
 					onSaveToken={() => void handleSaveToken()}
 					onClearToken={() => void handleClearToken()}
 				/>
-
-				<RedactedReposList repos={cfg?.redacted_repos ?? []} onToggle={handleToggleRedactedRepo} />
-
-				{statusMsg && <p className="text-xs text-success">{statusMsg}</p>}
-				{errorMsg && <p className="text-xs text-destructive">{errorMsg}</p>}
 			</div>
+
+			<WorkerSettingsModals
+				pairOpen={pairOpen}
+				redactedOpen={redactedOpen}
+				serverUrl={serverUrl}
+				machineId={machineId}
+				displayName={displayName}
+				redactedRepos={cfg?.redacted_repos ?? []}
+				onClosePair={() => setPairOpen(false)}
+				onCloseRedacted={() => setRedactedOpen(false)}
+				onPaired={(updatedCfg, count) => {
+					setCfg(updatedCfg);
+					setServerUrl(updatedCfg.server_url ?? "");
+					setMachineId(updatedCfg.machine_id);
+					setDisplayName(updatedCfg.display_name);
+					setPairOpen(false);
+					setStatusMsg(`Paired cleanly (${count} machine(s) registered).`);
+					void onWorkerChanged?.();
+				}}
+				onError={setErrorMsg}
+				onToggleRedactedRepo={handleToggleRedactedRepo}
+			/>
 		</section>
 	);
 }

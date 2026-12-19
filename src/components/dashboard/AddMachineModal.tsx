@@ -77,7 +77,11 @@ export function AddMachineModal({
 	}
 
 	return (
-		<div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+		<div
+			data-rt-modal="true"
+			className="fixed inset-0 z-50 flex items-center justify-center p-4"
+			style={{ background: "var(--scrim)" }}
+		>
 			<div
 				role="dialog"
 				aria-modal="true"

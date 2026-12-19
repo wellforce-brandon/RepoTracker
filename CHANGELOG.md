@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.19.0.0] - 2026-12-19
+
+### Added
+- **TCG v2 Design System & Theme Controls**: Added 5 palettes (`nightfall`, `graphite`, `daylight`, `solarized-dark`, `solarized-light`) plus `system` auto-matching, 6 OKLCH accents (`mint`, `blue`, `amber`, `violet`, `coral`, `slate`), `roomy` / `compact` desktop row density, Google Fonts (`Geist`, `Geist Mono`, `Instrument Serif`) with pre-paint bootstrap (`index.html`, `src/styles/palettes.css`, `src/styles/tokens.css`, `src/hooks/useTheme.ts`), and automated WCAG AA (`>= 4.5:1`) contrast guard test (`src/styles/palettes-contrast.test.ts`)
+- **Zero-Scroll Pagination & Shared v2 Primitives**: Added `src/lib/pagination.ts` (with unit tests), `src/hooks/usePagedTable.ts` (`ResizeObserver`-driven row fit + throttled wheel paging), `src/lib/keyboard.ts`, and reusable `PagerFooter`, `V2Modal`, `WorkspaceFrame`, and `ShortcutsModal` components
+- **Option C Top Workspace Tabs & Keyboard Navigation**: Added `WorkspaceTopbar` (5 top workflow tabs, collapsible left rail toggle `[`, Settings with update dot, shortcuts `?`) and single-key shortcuts (`1` to `5`, `,`, `[`, `P`, `/`, `?`, `ArrowUp`/`ArrowDown`, `ArrowLeft`/`ArrowRight`, `Shift+ArrowLeft/Right`) in `DashboardShell`
+- **3-Zone Workspaces & Docked Inspectors (100% Feature Parity)**:
+  - **Repos & Compare**: Collapsible `ReposSliceRail` (machines + status views), paged `RepoTable` with `+N` column turning and named page keys, paged `CompareTable`, and 4-tab docked `RepoInspector` (`Info`, `Pull`, `Git`, `Notes`) replacing the overlay drawer
+  - **Pull Review**: `PullReviewSliceRail`, paged `PullReviewTable`, floating batch safe fast-forward bar, `PullReviewInspector`, and `usePullReviewState` hook
+  - **Plans**: `PlansSliceRail`, paged `PlansTable`, and docked `PlanInspector` with phase tree modal expansion, overlap alerts, status/tag write actions, Repo Prep, and Taxonomy
+  - **Radar**: `RadarSliceRail`, paged `RadarTable`, and docked `RadarInspector` with snooze/unsnooze and jump-to-repo actions
+  - **Machines**: 2-pane paged `MachinesTable` + `MachineInspector` with pairing codes inside a `V2Modal`
+  - **Settings**: 9-category left rail with single-screen panes, new `AppearanceSettings`, 2-column `GeneralSettings`, and `WorkerSettings` modals for pairing and redacted repos (`WorkerSettingsModals`)
+
+### Changed
+- Restyled `AddMachineModal`, `PlanStatusConfirmModal`, `WriteTagsConfirmModal`, `PrepModal`, `TaxonomyModal`, `OverlapClusterDrawer`, `StatusBadge`, `SyncScreen`, and `WizardShell` onto v2 depth tokens and modal chrome
+- Removed 9 superseded zero-reference components (`DashboardSidebar`, `DashboardHeader`, `DashboardRemoteBody`, `RepoDetailDrawer`, `MachineCard`, `CompareToolbar`, `PlansToolbar`, `PlansTagFilterBar`, `PlanRow`)
+- Bumped workspace crates and Tauri app (`1.19.0` / `1.19.0.0`); Worker remains on `1.18.1`
+
 ## [1.18.1.0] - 2026-12-19
 
 ### Added
