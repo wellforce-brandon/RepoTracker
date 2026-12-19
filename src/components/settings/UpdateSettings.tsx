@@ -1,8 +1,8 @@
 import { IconCheck, IconDownload, IconRefresh, IconSparkles } from "@tabler/icons-react";
-import { useId } from "react";
+import { useEffect, useId, useState } from "react";
 import type { UseUpdaterResult } from "@/hooks/useUpdater";
 import { cn } from "@/lib/cn";
-import { formatByteCount } from "@/lib/updater-format";
+import { formatByteCount, formatDelayRemaining } from "@/lib/updater-format";
 import { formatCacheAge } from "@/types/worker";
 
 interface UpdateSettingsProps {
@@ -19,12 +19,25 @@ export function UpdateSettings({ updater }: UpdateSettingsProps) {
 		lastCheckedAt,
 		error,
 		enforceAutoUpdate,
+		pendingRestart,
+		restartDelayedUntil,
 		setEnforceAutoUpdate,
 		checkForUpdates,
 		installUpdate,
+		confirmRestartNow,
 	} = updater;
 
+	const [nowMs, setNowMs] = useState(() => Date.now());
+
+	useEffect(() => {
+		if (restartDelayedUntil === null) return;
+		setNowMs(Date.now());
+		const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+		return () => window.clearInterval(id);
+	}, [restartDelayedUntil]);
+
 	const isBusy = status === "checking" || status === "downloading" || status === "installing";
+	const hasPendingRestart = pendingRestart !== null;
 
 	return (
 		<section className="space-y-4">
@@ -56,6 +69,12 @@ export function UpdateSettings({ updater }: UpdateSettingsProps) {
 								</span>
 							)}
 
+							{status === "ready_to_restart" && pendingRestart && (
+								<span className="inline-flex items-center gap-1 rounded-full border border-[var(--accent-dim)] bg-[var(--accent-soft)] px-2 py-0.5 text-xs font-medium text-[var(--accent-ink)]">
+									<IconSparkles size={12} />v{pendingRestart.version} ready to restart
+								</span>
+							)}
+
 							{enforceAutoUpdate && (
 								<span className="inline-flex items-center gap-1 rounded-full border border-[var(--info)]/35 bg-[var(--info)]/12 px-2 py-0.5 font-mono text-[10.5px] font-medium text-[var(--info)]">
 									Auto-update active
@@ -73,7 +92,7 @@ export function UpdateSettings({ updater }: UpdateSettingsProps) {
 					<div className="flex items-center gap-2">
 						<button
 							type="button"
-							disabled={isBusy}
+							disabled={isBusy || hasPendingRestart}
 							onClick={() => {
 								void checkForUpdates(false);
 							}}
@@ -83,21 +102,44 @@ export function UpdateSettings({ updater }: UpdateSettingsProps) {
 							{status === "checking" ? "Checking..." : "Check for Updates"}
 						</button>
 
-						{status === "available" && availableUpdate && (
+						{status === "ready_to_restart" && pendingRestart ? (
 							<button
 								type="button"
 								disabled={isBusy}
 								onClick={() => {
-									void installUpdate();
+									void confirmRestartNow();
 								}}
 								className="rt-key-primary"
 							>
-								<IconDownload size={14} />
-								Update Now
+								<IconRefresh size={14} />
+								Restart & Install Now
 							</button>
+						) : (
+							status === "available" &&
+							availableUpdate && (
+								<button
+									type="button"
+									disabled={isBusy}
+									onClick={() => {
+										void installUpdate("manual");
+									}}
+									className="rt-key-primary"
+								>
+									<IconDownload size={14} />
+									Update Now
+								</button>
+							)
 						)}
 					</div>
 				</div>
+
+				{status === "ready_to_restart" && pendingRestart && (
+					<div className="rounded-lg border border-[var(--accent-dim)] bg-[var(--accent-soft)] p-3 text-xs text-[var(--accent-ink)]">
+						{restartDelayedUntil !== null
+							? `Update v${pendingRestart.version} is staged. Restart reminder will return in ${formatDelayRemaining(restartDelayedUntil, nowMs)}.`
+							: `Update v${pendingRestart.version} is downloaded and staged. Restart when ready to finish installing.`}
+					</div>
+				)}
 
 				<label
 					htmlFor={enforceId}
@@ -115,8 +157,8 @@ export function UpdateSettings({ updater }: UpdateSettingsProps) {
 					<span className="space-y-0.5">
 						<span className="block font-semibold text-[var(--text)]">Enforce Auto-Update</span>
 						<span className="block text-[11px] text-[var(--text-3)]">
-							Automatically download, install, and restart RepoTracker whenever a new signed release
-							is available (checks on launch and every 15 minutes).
+							Automatically download signed releases and show a 10-second restart countdown to
+							install and relaunch RepoTracker (checks on launch and every 15 minutes).
 						</span>
 					</span>
 				</label>

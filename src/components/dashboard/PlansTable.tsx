@@ -27,6 +27,7 @@ interface PlansTableProps {
 	resolveLocalRepoPath: (g: GroupedPlanItem) => string | null;
 	getOverlapForGroup: (g: GroupedPlanItem) => OverlapCluster | null;
 	onSelectRow: (groupKey: string) => void;
+	onOpenRow?: (groupKey: string) => void;
 	onToggleCheck: (groupKey: string) => void;
 }
 
@@ -41,6 +42,7 @@ export function PlansTable({
 	resolveLocalRepoPath,
 	getOverlapForGroup,
 	onSelectRow,
+	onOpenRow,
 	onToggleCheck,
 }: PlansTableProps) {
 	const wrapRef = useRef<HTMLDivElement>(null);
@@ -96,6 +98,7 @@ export function PlansTable({
 										key={group.groupKey}
 										aria-selected={activeGroupKey === group.groupKey}
 										onClick={() => onSelectRow(group.groupKey)}
+										onDoubleClick={() => onOpenRow?.(group.groupKey)}
 									>
 										<td>
 											<div className="flex min-w-0 items-center gap-2">

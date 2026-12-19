@@ -11,7 +11,9 @@ use repotracker_core::worker_jobs::{
 use serde::Serialize;
 use tauri::Emitter;
 
-use super::self_update::{install_and_restart_desktop_update, prepare_desktop_self_update};
+use super::self_update::{
+    prepare_desktop_self_update, stage_pending_desktop_update, DEFAULT_RESTART_COUNTDOWN_SECS,
+};
 use super::worker::require_worker_creds;
 
 const AGENT_INITIAL_DELAY_SECS: u64 = 10;
@@ -126,6 +128,7 @@ pub fn spawn_local_agent_loop(app: tauri::AppHandle) {
                 Ok(claim) => {
                     backoff_secs = AGENT_POLL_INTERVAL_SECS;
                     if let Some(job) = claim.job {
+                        let job_id_for_update = job.job_id.clone();
                         let _ = app.emit(
                             "remote_agent:job_started",
                             AgentJobEvent {
@@ -173,8 +176,12 @@ pub fn spawn_local_agent_loop(app: tauri::AppHandle) {
                             },
                         );
                         if let Some(ready) = ready_desktop_update {
-                            tokio::time::sleep(Duration::from_millis(350)).await;
-                            install_and_restart_desktop_update(&app, ready);
+                            stage_pending_desktop_update(
+                                &app,
+                                ready,
+                                Some(job_id_for_update),
+                                DEFAULT_RESTART_COUNTDOWN_SECS,
+                            );
                         }
                         // Check immediately for any additional queued jobs
                         0

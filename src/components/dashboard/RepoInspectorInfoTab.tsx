@@ -154,40 +154,46 @@ export function RepoInspectorInfoTab({
 				<button
 					type="button"
 					onClick={() => onSwitchTab("pull")}
-					className="rt-key min-h-[48px] flex-col items-start px-3 py-2 text-left"
+					className="rt-key min-h-[48px] flex-col items-start gap-0.5 px-3 py-2 text-left"
 				>
-					<span className="text-[10px] font-medium text-[var(--text-3)]">Pull Safety</span>
-					<span className="truncate text-xs font-semibold text-[var(--text)]">
+					<span className="text-[10px] leading-snug font-medium text-[var(--text-3)]">
+						Pull Safety
+					</span>
+					<span className="max-w-full truncate text-xs leading-snug font-semibold text-[var(--text)]">
 						{repo.behindCount > 0 ? `${repo.behindCount} behind` : "Up to date"}
 					</span>
 				</button>
 				<button
 					type="button"
 					onClick={() => onSwitchTab("git")}
-					className="rt-key min-h-[48px] flex-col items-start px-3 py-2 text-left"
+					className="rt-key min-h-[48px] flex-col items-start gap-0.5 px-3 py-2 text-left"
 				>
-					<span className="text-[10px] font-medium text-[var(--text-3)]">Git Objects</span>
-					<span className="truncate text-xs font-semibold text-[var(--text)]">
+					<span className="text-[10px] leading-snug font-medium text-[var(--text-3)]">
+						Git Objects
+					</span>
+					<span className="max-w-full truncate text-xs leading-snug font-semibold text-[var(--text)]">
 						{wtCount} wt · {stashCount} stash
 					</span>
 				</button>
 				<button
 					type="button"
 					onClick={() => onJumpToPlans?.()}
-					className="rt-key min-h-[48px] flex-col items-start px-3 py-2 text-left"
+					className="rt-key min-h-[48px] flex-col items-start gap-0.5 px-3 py-2 text-left"
 				>
-					<span className="text-[10px] font-medium text-[var(--text-3)]">Plans</span>
-					<span className="truncate text-xs font-semibold text-[var(--text)]">
+					<span className="text-[10px] leading-snug font-medium text-[var(--text-3)]">Plans</span>
+					<span className="max-w-full truncate text-xs leading-snug font-semibold text-[var(--text)]">
 						{planCount} tracked
 					</span>
 				</button>
 				<button
 					type="button"
 					onClick={() => onSwitchTab("notes")}
-					className="rt-key min-h-[48px] flex-col items-start px-3 py-2 text-left"
+					className="rt-key min-h-[48px] flex-col items-start gap-0.5 px-3 py-2 text-left"
 				>
-					<span className="text-[10px] font-medium text-[var(--text-3)]">History & Notes</span>
-					<span className="truncate text-xs font-semibold text-[var(--text)]">
+					<span className="text-[10px] leading-snug font-medium text-[var(--text-3)]">
+						History & Notes
+					</span>
+					<span className="max-w-full truncate text-xs leading-snug font-semibold text-[var(--text)]">
 						{branchCount} br · chart
 					</span>
 				</button>

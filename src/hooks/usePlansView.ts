@@ -96,6 +96,17 @@ export function usePlansView({
 		[resolveLocalRepoPathByKey],
 	);
 
+	const resolveLocalPlanRoot = useCallback(
+		(group: GroupedPlanItem): string | null => {
+			if (group.sourceWorktree) {
+				const hasLocalMachine = group.machines.some((m) => m.machineId === localMachineId);
+				return hasLocalMachine ? group.sourceWorktree : null;
+			}
+			return resolveLocalRepoPath(group);
+		},
+		[localMachineId, resolveLocalRepoPath],
+	);
+
 	const overlapByPlanKey = useMemo(() => {
 		const map = new Map<string, OverlapCluster>();
 		for (const cluster of overlapClusters) {
@@ -387,6 +398,7 @@ export function usePlansView({
 		writeError,
 		loadPlans,
 		resolveLocalRepoPath,
+		resolveLocalPlanRoot,
 		toggleSelect,
 		toggleSelectAll,
 		requestSingleWrite,

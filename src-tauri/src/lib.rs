@@ -8,6 +8,7 @@ pub fn run() {
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
+        .manage(commands::self_update::PendingDesktopUpdateState::default())
         .setup(|app| {
             if cfg!(debug_assertions) {
                 app.handle().plugin(
@@ -62,6 +63,8 @@ pub fn run() {
             commands::cleanup::batch_remove_safe_worktrees_cmd,
             commands::cleanup::delete_merged_branch_cmd,
             commands::plans::update_plan_status_cmd,
+            commands::plans::read_plan_file_cmd,
+            commands::plans::open_plan_file_cmd,
             commands::prep::prep_scan_repo_cmd,
             commands::prep::prep_build_handoff_cmd,
             commands::prep::prep_launch_t3_cmd,
@@ -85,6 +88,10 @@ pub fn run() {
             commands::pull_safety::save_repo_handoff_file_cmd,
             commands::t3_launcher::detect_t3_launcher_cmd,
             commands::t3_launcher::launch_t3_handoff_cmd,
+            commands::self_update::updater_get_pending_restart,
+            commands::self_update::updater_confirm_restart,
+            commands::self_update::updater_delay_restart,
+            commands::self_update::updater_postpone_restart,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

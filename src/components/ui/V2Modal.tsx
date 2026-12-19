@@ -7,6 +7,8 @@ interface V2ModalProps {
 	title: string;
 	subtitle?: string;
 	maxWidthClass?: string;
+	dismissOnBackdrop?: boolean;
+	disableClose?: boolean;
 	onClose: () => void;
 	children: ReactNode;
 	footer?: ReactNode;
@@ -17,6 +19,8 @@ export function V2Modal({
 	title,
 	subtitle,
 	maxWidthClass = "max-w-xl",
+	dismissOnBackdrop = true,
+	disableClose = false,
 	onClose,
 	children,
 	footer,
@@ -26,12 +30,12 @@ export function V2Modal({
 		const handleKey = (e: KeyboardEvent) => {
 			if (e.key === "Escape") {
 				e.stopPropagation();
-				onClose();
+				if (!disableClose) onClose();
 			}
 		};
 		window.addEventListener("keydown", handleKey, true);
 		return () => window.removeEventListener("keydown", handleKey, true);
-	}, [open, onClose]);
+	}, [open, disableClose, onClose]);
 
 	if (!open) return null;
 
@@ -46,7 +50,8 @@ export function V2Modal({
 			<button
 				type="button"
 				aria-label="Close modal"
-				onClick={onClose}
+				onClick={dismissOnBackdrop && !disableClose ? onClose : undefined}
+				disabled={disableClose}
 				className="fixed inset-0 cursor-default"
 				style={{ background: "var(--scrim)" }}
 			/>
@@ -64,14 +69,16 @@ export function V2Modal({
 						</h2>
 						{subtitle && <p className="mt-0.5 text-xs text-[var(--text-2)]">{subtitle}</p>}
 					</div>
-					<button
-						type="button"
-						aria-label="Close"
-						onClick={onClose}
-						className="rt-key min-h-[30px] shrink-0 px-2"
-					>
-						<IconX size={15} />
-					</button>
+					{!disableClose && (
+						<button
+							type="button"
+							aria-label="Close"
+							onClick={onClose}
+							className="rt-key min-h-[30px] shrink-0 px-2"
+						>
+							<IconX size={15} />
+						</button>
+					)}
 				</div>
 
 				<div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>

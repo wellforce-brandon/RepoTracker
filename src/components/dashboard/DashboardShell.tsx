@@ -186,6 +186,10 @@ export function DashboardShell(props: DashboardShellProps) {
 	);
 
 	const attentionActiveCount = props.attentionItems.filter((i) => !i.snoozed_until).length;
+	const { updater } = props;
+	const hiddenRestartVersion = !updater.restartPromptOpen
+		? (updater.pendingRestart?.version ?? null)
+		: null;
 
 	return (
 		<div className="flex h-screen flex-col overflow-hidden bg-[var(--bg)] text-[var(--text)]">
@@ -197,7 +201,9 @@ export function DashboardShell(props: DashboardShellProps) {
 				openPlansCount={openPlansCount}
 				attentionCount={attentionActiveCount}
 				machineCount={props.workerMachines.length}
-				updateAvailable={props.updater.status === "available"}
+				updateAvailable={updater.status === "available" || updater.status === "ready_to_restart"}
+				pendingRestartVersion={hiddenRestartVersion}
+				onOpenRestartPrompt={updater.openRestartPrompt}
 				railOpen={railOpen}
 				onToggleRail={() => setRailOpen((prev) => !prev)}
 				onOpenShortcuts={() => setShortcutsOpen(true)}

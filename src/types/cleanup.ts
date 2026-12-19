@@ -148,6 +148,14 @@ export interface PlanStatusUpdateOutcome {
 	added_frontmatter: boolean;
 }
 
+export interface PlanFileContent {
+	path: string;
+	full_path: string;
+	content: string;
+	size_bytes: number;
+	truncated: boolean;
+}
+
 export function isPlanStatusUpdateOutcome(value: unknown): value is PlanStatusUpdateOutcome {
 	if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
 	const rec = value as Record<string, unknown>;
@@ -156,6 +164,18 @@ export function isPlanStatusUpdateOutcome(value: unknown): value is PlanStatusUp
 		(rec.previous_status === null || typeof rec.previous_status === "string") &&
 		typeof rec.new_status === "string" &&
 		typeof rec.added_frontmatter === "boolean"
+	);
+}
+
+export function isPlanFileContent(value: unknown): value is PlanFileContent {
+	if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+	const rec = value as Record<string, unknown>;
+	return (
+		typeof rec.path === "string" &&
+		typeof rec.full_path === "string" &&
+		typeof rec.content === "string" &&
+		typeof rec.size_bytes === "number" &&
+		typeof rec.truncated === "boolean"
 	);
 }
 

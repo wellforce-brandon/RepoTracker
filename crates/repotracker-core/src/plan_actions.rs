@@ -1,4 +1,5 @@
 use std::fs;
+use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -6,6 +7,16 @@ use serde::{Deserialize, Serialize};
 use crate::probe_plans_tags::normalize_tag_slug;
 
 const VALID_PLAN_STATUSES: [&str; 5] = ["active", "done", "dropped", "parked", "superseded"];
+const MAX_READ_PLAN_BYTES: usize = 512 * 1024;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PlanFileContent {
+    pub path: String,
+    pub full_path: String,
+    pub content: String,
+    pub size_bytes: u64,
+    pub truncated: bool,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct PlanStatusUpdateOutcome {
@@ -77,6 +88,56 @@ fn validate_plan_rel_path(repo_path: &Path, rel_path: &str) -> Result<PathBuf, S
         return Err("Plan file resolves outside the repository directory.".to_string());
     }
     Ok(canon_target)
+}
+
+fn strip_windows_verbatim_prefix(path: &Path) -> String {
+    let raw = path.to_string_lossy().to_string();
+    #[cfg(windows)]
+    {
+        if let Some(rest) = raw.strip_prefix(r"\\?\UNC\") {
+            return format!(r"\\{rest}");
+        }
+        if let Some(rest) = raw.strip_prefix(r"\\?\") {
+            return rest.to_string();
+        }
+    }
+    raw
+}
+
+pub fn resolve_local_plan_file_path(repo_path: &Path, rel_path: &str) -> Result<PathBuf, String> {
+    validate_plan_rel_path(repo_path, rel_path)
+}
+
+pub fn format_local_plan_file_path(path: &Path) -> String {
+    strip_windows_verbatim_prefix(path)
+}
+
+pub fn read_local_plan_file(repo_path: &Path, rel_path: &str) -> Result<PlanFileContent, String> {
+    let target = validate_plan_rel_path(repo_path, rel_path)?;
+    let meta = fs::metadata(&target)
+        .map_err(|e| format!("Failed to inspect plan file '{}': {e}", target.display()))?;
+    let size_bytes = meta.len();
+
+    let file = fs::File::open(&target)
+        .map_err(|e| format!("Failed to open plan file '{}': {e}", target.display()))?;
+    let mut buf = Vec::with_capacity((size_bytes as usize).min(MAX_READ_PLAN_BYTES + 1));
+    file.take((MAX_READ_PLAN_BYTES + 1) as u64)
+        .read_to_end(&mut buf)
+        .map_err(|e| format!("Failed to read plan file '{}': {e}", target.display()))?;
+
+    let truncated = buf.len() > MAX_READ_PLAN_BYTES;
+    if truncated {
+        buf.truncate(MAX_READ_PLAN_BYTES);
+    }
+    let content = String::from_utf8_lossy(&buf).into_owned();
+
+    Ok(PlanFileContent {
+        path: rel_path.trim().replace('\\', "/"),
+        full_path: strip_windows_verbatim_prefix(&target),
+        content,
+        size_bytes,
+        truncated,
+    })
 }
 
 /// Updates or inserts the YAML frontmatter `status:` line while keeping all other lines,
@@ -424,5 +485,23 @@ mod tests {
             out,
             "---\r\nstatus: active\r\ntags: [ai-agents, infra]\r\nbranch: main\r\n---\r\n# Plan\r\n"
         );
+    }
+
+    #[test]
+    fn reads_local_plan_file_and_rejects_traversal() {
+        let dir = tempfile::tempdir().unwrap();
+        let tasks_dir = dir.path().join("tasks");
+        fs::create_dir_all(&tasks_dir).unwrap();
+        let plan_path = tasks_dir.join("sample-plan.md");
+        fs::write(&plan_path, "---\nstatus: active\n---\n# Sample\n- [ ] Task\n").unwrap();
+
+        let read = read_local_plan_file(dir.path(), "tasks/sample-plan.md").unwrap();
+        assert_eq!(read.path, "tasks/sample-plan.md");
+        assert!(!read.truncated);
+        assert!(read.content.contains("# Sample"));
+        assert!(!read.full_path.starts_with(r"\\?\"));
+
+        assert!(read_local_plan_file(dir.path(), "../outside.md").is_err());
+        assert!(read_local_plan_file(dir.path(), "tasks/not-md.txt").is_err());
     }
 }

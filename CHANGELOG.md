@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.19.2.0] - 2026-12-19
+
+### Added
+- **Built-in Plan Markdown Viewer (`View Plan` / Double-Click Row)**: Added `read_plan_file_cmd` (`crates/repotracker-core/src/plan_actions.rs`, `src-tauri/src/commands/plans.rs`), a zero-dependency React Markdown parser and renderer (`src/lib/markdown.ts`, `src/components/ui/MarkdownView.tsx`), and `PlanViewerModal` (`src/components/dashboard/PlanViewerModal.tsx`, `src/hooks/usePlanFileContent.ts`) with Rendered/Raw toggle, frontmatter header, Copy Path, and quick status actions (`Mark Done`, `Superseded`, `Park`).
+- **Open Plan in Default Markdown App (`Open in App`)**: Added `open_plan_file_cmd` to validate local Markdown plan paths inside the repo or local worktree and open them in the OS default handler (such as Typora on Windows).
+- **Review Plan in T3 Code (`Review in T3 Code`)**: Added `plan-review-handoff.ts`, `usePlanReviewLaunch.ts`, and `PlanReviewActionBar.tsx` to launch a T3 Code thread pre-loaded with an audit-vs-codebase prompt, inline thread link, and copy-prompt fallback.
+- **Graceful Update Restart Modal & Deferred Install**: Added `UpdateRestartModal` (`src/components/dashboard/UpdateRestartModal.tsx`), staged download/install flow (`src-tauri/src/commands/self_update.rs`, `src/hooks/useUpdater.ts`), countdown/delay/postpone controls, and topbar `Restart for vX.Y.Z` button (`src/components/dashboard/WorkspaceTopbar.tsx`).
+
+### Changed
+- Bumped workspace crates and Tauri app (`1.19.2` / `1.19.2.0`); Worker remains on `1.18.1`.
+
+### Fixed
+- **V2 Appearance & Inspector Layout Polish**: Fixed card wrapping, alignment, and text truncation in `AppearanceSettings.tsx`, `RepoInspectorInfoTab.tsx`, and `src/styles/tokens.css`, and added `dismissOnBackdrop` / `disableClose` support to `V2Modal.tsx`.
+
 ## [1.19.1.0] - 2026-12-19
 
 ### Added

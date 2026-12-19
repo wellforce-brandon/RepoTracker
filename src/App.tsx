@@ -1,7 +1,8 @@
 import { listen } from "@tauri-apps/api/event";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { SyncScreen } from "@/components/dashboard/SyncScreen";
+import { UpdateRestartModal } from "@/components/dashboard/UpdateRestartModal";
 import { WizardShell } from "@/components/wizard/WizardShell";
 import { initDatabase } from "@/db/init";
 import { isSetupComplete } from "@/hooks/useConfig";
@@ -215,9 +216,10 @@ export function App() {
 		sshHost,
 	]);
 
+	let content: ReactNode;
 	switch (appState) {
 		case "loading":
-			return (
+			content = (
 				<div className="flex h-screen flex-col items-center justify-center gap-4">
 					<div className="text-lg text-muted-foreground">
 						{initError ? "Initialization failed" : "Loading..."}
@@ -229,8 +231,9 @@ export function App() {
 					)}
 				</div>
 			);
+			break;
 		case "wizard":
-			return (
+			content = (
 				<WizardShell
 					onComplete={() => {
 						forceRescanRef.current = true;
@@ -239,10 +242,12 @@ export function App() {
 					}}
 				/>
 			);
+			break;
 		case "scanning":
-			return <SyncScreen sync={sync} />;
+			content = <SyncScreen sync={sync} />;
+			break;
 		case "dashboard":
-			return (
+			content = (
 				<DashboardShell
 					localRepos={enrichedLocalRepos}
 					remoteRepos={remoteRepos}
@@ -293,5 +298,25 @@ export function App() {
 					onWorkerChanged={refreshWorkerMeta}
 				/>
 			);
+			break;
 	}
+
+	return (
+		<>
+			{content}
+			<UpdateRestartModal
+				open={updater.restartPromptOpen}
+				pendingRestart={updater.pendingRestart}
+				secondsLeft={updater.restartSecondsLeft}
+				isInstalling={updater.status === "installing"}
+				onRestartNow={() => {
+					void updater.confirmRestartNow();
+				}}
+				onDelay={(delaySecs) => {
+					void updater.delayRestart(delaySecs);
+				}}
+				onPostpone={updater.postponeRestart}
+			/>
+		</>
+	);
 }

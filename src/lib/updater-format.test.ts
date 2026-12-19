@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
 	computeProgressPercent,
+	describeRestartSource,
 	formatByteCount,
+	formatDelayRemaining,
 	friendlyUpdaterError,
 	shouldAutoInstallUpdate,
 } from "./updater-format";
@@ -28,7 +30,7 @@ describe("updater formatting helpers", () => {
 		expect(friendlyUpdaterError("signature mismatch")).toBe("signature mismatch");
 	});
 
-	it("guards auto-install against disabled, busy, and already-attempted versions", () => {
+	it("guards auto-install against disabled, busy, pending restart, and already-attempted versions", () => {
 		expect(
 			shouldAutoInstallUpdate({
 				enforceAutoUpdate: false,
@@ -68,11 +70,36 @@ describe("updater formatting helpers", () => {
 		expect(
 			shouldAutoInstallUpdate({
 				enforceAutoUpdate: true,
+				status: "available",
+				availableVersion: "1.19.1",
+				attemptedVersion: null,
+				isBusy: false,
+				hasPendingRestart: true,
+			}),
+		).toBe(false);
+		expect(
+			shouldAutoInstallUpdate({
+				enforceAutoUpdate: true,
 				status: "up_to_date",
 				availableVersion: null,
 				attemptedVersion: null,
 				isBusy: false,
 			}),
 		).toBe(false);
+	});
+
+	it("formats remaining delay durations cleanly", () => {
+		const now = 1_000_000;
+		expect(formatDelayRemaining(now, now)).toBe("moments");
+		expect(formatDelayRemaining(now - 5_000, now)).toBe("moments");
+		expect(formatDelayRemaining(now + 45_000, now)).toBe("45s");
+		expect(formatDelayRemaining(now + 300_000, now)).toBe("5m");
+		expect(formatDelayRemaining(now + 272_000, now)).toBe("4m 32s");
+	});
+
+	it("describes restart sources with user-facing labels", () => {
+		expect(describeRestartSource("auto")).toBe("Enforce Auto-Update");
+		expect(describeRestartSource("remote")).toBe("Remote update request");
+		expect(describeRestartSource("manual")).toBe("Manual update");
 	});
 });

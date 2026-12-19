@@ -29,6 +29,8 @@ interface WorkspaceTopbarProps {
 	attentionCount: number;
 	machineCount: number;
 	updateAvailable: boolean;
+	pendingRestartVersion?: string | null;
+	onOpenRestartPrompt?: () => void;
 	railOpen: boolean;
 	onToggleRail: () => void;
 	onOpenShortcuts: () => void;
@@ -44,6 +46,8 @@ export function WorkspaceTopbar({
 	attentionCount,
 	machineCount,
 	updateAvailable,
+	pendingRestartVersion,
+	onOpenRestartPrompt,
 	railOpen,
 	onToggleRail,
 	onOpenShortcuts,
@@ -147,6 +151,15 @@ export function WorkspaceTopbar({
 			</nav>
 
 			<div className="flex shrink-0 items-center gap-1.5">
+				{pendingRestartVersion && onOpenRestartPrompt && (
+					<button
+						type="button"
+						onClick={onOpenRestartPrompt}
+						className="inline-flex min-h-[30px] shrink-0 items-center gap-1.5 rounded-full border border-[var(--accent-dim)] bg-[var(--accent-soft)] px-2.5 text-[11px] font-semibold text-[var(--accent-ink)] transition-colors hover:brightness-110"
+					>
+						Restart for v{pendingRestartVersion}
+					</button>
+				)}
 				{activityLabel && (
 					<span
 						title={activityLabel}

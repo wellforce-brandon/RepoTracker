@@ -8,6 +8,7 @@ import {
 } from "@tabler/icons-react";
 import { useState } from "react";
 import { WorkspaceFrame } from "@/components/ui/WorkspaceFrame";
+import { usePlanReviewLaunch } from "@/hooks/usePlanReviewLaunch";
 import { usePlansView } from "@/hooks/usePlansView";
 import { cn } from "@/lib/cn";
 import type { Snapshot } from "@/types/snapshot";
@@ -18,6 +19,7 @@ import { PlanInspector } from "./PlanInspector";
 import { PlanStatusConfirmModal } from "./PlanStatusConfirmModal";
 import { PlansSliceRail } from "./PlansSliceRail";
 import { PlansTable } from "./PlansTable";
+import { PlanViewerModal } from "./PlanViewerModal";
 import { PrepModal } from "./PrepModal";
 import { TaxonomyModal } from "./TaxonomyModal";
 import { WriteTagsConfirmModal } from "./WriteTagsConfirmModal";
@@ -46,6 +48,7 @@ export function PlansView(props: PlansViewProps) {
 	const [taxonomyOpen, setTaxonomyOpen] = useState(false);
 	const [activeOverlap, setActiveOverlap] = useState<OverlapCluster | null>(null);
 	const [selectedGroupKey, setSelectedGroupKey] = useState<string | null>(null);
+	const [viewerOpen, setViewerOpen] = useState(false);
 
 	const activeIdx = selectedGroupKey
 		? vm.filtered.findIndex((g) => g.groupKey === selectedGroupKey)
@@ -53,6 +56,9 @@ export function PlansView(props: PlansViewProps) {
 			? 0
 			: -1;
 	const activeGroup = activeIdx >= 0 ? (vm.filtered[activeIdx] ?? null) : null;
+	const activeLocalRepoPath = activeGroup ? vm.resolveLocalRepoPath(activeGroup) : null;
+	const activePlanRootPath = activeGroup ? vm.resolveLocalPlanRoot(activeGroup) : null;
+	const reviewActions = usePlanReviewLaunch(activeGroup, activePlanRootPath);
 	const resetKey = `${vm.mode}|${vm.machineFilter}|${vm.statusFilter}|${vm.commitFilter}|${vm.openOnly}|${vm.needsReviewOnly}|${vm.hasOverlapOnly}|${vm.selectedTags.join(",")}|${vm.query}`;
 
 	return (
@@ -160,6 +166,13 @@ export function PlansView(props: PlansViewProps) {
 						resolveLocalRepoPath={vm.resolveLocalRepoPath}
 						getOverlapForGroup={vm.getOverlapForGroup}
 						onSelectRow={setSelectedGroupKey}
+						onOpenRow={(groupKey) => {
+							setSelectedGroupKey(groupKey);
+							const target = vm.filtered.find((g) => g.groupKey === groupKey);
+							if (target && vm.resolveLocalPlanRoot(target)) {
+								setViewerOpen(true);
+							}
+						}}
 						onToggleCheck={vm.toggleSelect}
 					/>
 				}
@@ -195,7 +208,9 @@ export function PlansView(props: PlansViewProps) {
 				inspector={
 					<PlanInspector
 						group={activeGroup}
-						localRepoPath={activeGroup ? vm.resolveLocalRepoPath(activeGroup) : null}
+						localRepoPath={activeLocalRepoPath}
+						canOpenLocal={Boolean(activePlanRootPath)}
+						reviewActions={reviewActions}
 						overlapCluster={activeGroup ? vm.getOverlapForGroup(activeGroup) : null}
 						positionLabel={activeIdx >= 0 ? `${activeIdx + 1} of ${vm.filtered.length}` : undefined}
 						onPrev={
@@ -216,6 +231,7 @@ export function PlansView(props: PlansViewProps) {
 								: undefined
 						}
 						onClose={props.onToggleInspector}
+						onOpenViewer={() => setViewerOpen(true)}
 						onSelectPlanRepo={props.onSelectPlanRepo}
 						onRequestStatusUpdate={vm.requestSingleWrite}
 						onRequestWriteTags={vm.requestTagWrite}
@@ -223,6 +239,16 @@ export function PlansView(props: PlansViewProps) {
 						onOpenOverlap={setActiveOverlap}
 					/>
 				}
+			/>
+
+			<PlanViewerModal
+				open={viewerOpen}
+				group={activeGroup}
+				planRootPath={activePlanRootPath}
+				canWriteLocal={Boolean(activeLocalRepoPath && !activeGroup?.sourceWorktree)}
+				reviewActions={reviewActions}
+				onClose={() => setViewerOpen(false)}
+				onRequestStatusUpdate={vm.requestSingleWrite}
 			/>
 
 			<PlanStatusConfirmModal

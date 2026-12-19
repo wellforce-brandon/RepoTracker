@@ -3,6 +3,7 @@ import type {
 	BatchCleanupWorktreesOutcome,
 	DeleteBranchOutcome,
 	DropStashOutcome,
+	PlanFileContent,
 	PlanStatusUpdateOutcome,
 	RemoveWorktreeOutcome,
 	StashInspection,
@@ -11,7 +12,7 @@ import type {
 	WorkerPlansResponse,
 	WritablePlanStatus,
 } from "@/types/cleanup";
-import { isPlanStatusUpdateOutcome } from "@/types/cleanup";
+import { isPlanFileContent, isPlanStatusUpdateOutcome } from "@/types/cleanup";
 import { isWorkerConfig, type WorkerConfig } from "@/types/worker";
 
 export function inspectStash(path: string, stashRef: string): Promise<StashInspection> {
@@ -130,6 +131,31 @@ export async function updateLocalPlanStatus(
 	});
 	if (!isPlanStatusUpdateOutcome(raw)) {
 		throw new Error("update_plan_status_cmd returned an invalid PlanStatusUpdateOutcome payload");
+	}
+	return raw;
+}
+
+export async function readLocalPlanFile(
+	repoPath: string,
+	relPath: string,
+): Promise<PlanFileContent> {
+	const raw = await invoke<unknown>("read_plan_file_cmd", {
+		repoPath,
+		relPath,
+	});
+	if (!isPlanFileContent(raw)) {
+		throw new Error("read_plan_file_cmd returned an invalid PlanFileContent payload");
+	}
+	return raw;
+}
+
+export async function openLocalPlanFile(repoPath: string, relPath: string): Promise<string> {
+	const raw = await invoke<unknown>("open_plan_file_cmd", {
+		repoPath,
+		relPath,
+	});
+	if (typeof raw !== "string") {
+		throw new Error("open_plan_file_cmd returned an invalid path payload");
 	}
 	return raw;
 }

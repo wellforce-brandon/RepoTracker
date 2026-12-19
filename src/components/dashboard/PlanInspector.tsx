@@ -1,7 +1,7 @@
 import {
 	IconChevronLeft,
 	IconChevronRight,
-	IconExternalLink,
+	IconFolderOpen,
 	IconGitMerge,
 	IconMaximize,
 	IconTag,
@@ -9,21 +9,26 @@ import {
 } from "@tabler/icons-react";
 import { useState } from "react";
 import { V2Modal } from "@/components/ui/V2Modal";
+import type { PlanReviewActions } from "@/hooks/usePlanReviewLaunch";
 import { cn } from "@/lib/cn";
 import type { WritablePlanStatus } from "@/types/cleanup";
 import type { GroupedPlanItem } from "@/types/plans";
 import type { OverlapCluster } from "@/types/tags";
 import { PlanPhaseTree } from "./PlanPhaseTree";
+import { PlanReviewActionBar } from "./PlanReviewActionBar";
 import { PlanTagChips, statusPillClasses } from "./PlanTagChips";
 
 interface PlanInspectorProps {
 	group: GroupedPlanItem | null;
 	localRepoPath: string | null;
+	canOpenLocal: boolean;
+	reviewActions: PlanReviewActions;
 	overlapCluster?: OverlapCluster | null;
 	positionLabel?: string;
 	onPrev?: () => void;
 	onNext?: () => void;
 	onClose: () => void;
+	onOpenViewer: () => void;
 	onSelectPlanRepo: (machineId: string, repoKey: string) => void;
 	onRequestStatusUpdate: (group: GroupedPlanItem, status: WritablePlanStatus) => void;
 	onRequestWriteTags: (group: GroupedPlanItem) => void;
@@ -34,11 +39,14 @@ interface PlanInspectorProps {
 export function PlanInspector({
 	group,
 	localRepoPath,
+	canOpenLocal,
+	reviewActions,
 	overlapCluster,
 	positionLabel,
 	onPrev,
 	onNext,
 	onClose,
+	onOpenViewer,
 	onSelectPlanRepo,
 	onRequestStatusUpdate,
 	onRequestWriteTags,
@@ -172,6 +180,12 @@ export function PlanInspector({
 			</div>
 
 			<div className="shrink-0 space-y-1.5 border-t border-[var(--line)] pt-2">
+				<PlanReviewActionBar
+					canOpenLocal={canOpenLocal}
+					reviewActions={reviewActions}
+					onOpenViewer={onOpenViewer}
+				/>
+
 				{canWriteLocal && (
 					<div className="grid grid-cols-2 gap-1.5">
 						<button
@@ -208,9 +222,9 @@ export function PlanInspector({
 				<button
 					type="button"
 					onClick={() => onSelectPlanRepo(group.primaryMachineId, group.repoKey)}
-					className="rt-key-primary w-full justify-center"
+					className="rt-key min-h-[30px] w-full justify-center text-xs"
 				>
-					<IconExternalLink size={14} />
+					<IconFolderOpen size={13} />
 					Open Repo
 				</button>
 			</div>

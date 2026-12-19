@@ -73,13 +73,13 @@ export function AppearanceSettings() {
 								aria-pressed={active}
 								onClick={() => setPalette(opt.id)}
 								className={cn(
-									"rt-key flex-col items-start gap-2 p-3 text-left",
+									"rt-key w-full flex-col items-start justify-start gap-1.5 p-3 text-left whitespace-normal",
 									active && "rt-key-active",
 								)}
 							>
 								<div className="flex w-full items-center justify-between gap-2">
-									<span className="font-semibold text-[var(--text)]">{opt.label}</span>
-									<span className="flex items-center gap-1">
+									<span className="leading-snug font-semibold text-[var(--text)]">{opt.label}</span>
+									<span className="flex shrink-0 items-center gap-1">
 										{opt.swatch.map((hex) => (
 											<span
 												key={hex}
@@ -89,7 +89,9 @@ export function AppearanceSettings() {
 										))}
 									</span>
 								</div>
-								<span className="text-[11px] font-normal text-[var(--text-3)]">{opt.desc}</span>
+								<span className="text-[11px] leading-snug font-normal text-[var(--text-3)]">
+									{opt.desc}
+								</span>
 							</button>
 						);
 					})}
@@ -97,11 +99,11 @@ export function AppearanceSettings() {
 			</div>
 
 			<div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-				<div className="rt-sunken space-y-2.5 p-3.5">
+				<div className="rt-sunken flex flex-col gap-2.5 p-3.5">
 					<div className="font-mono text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-3)]">
 						Accent Hue
 					</div>
-					<div className="grid grid-cols-3 gap-2">
+					<div className="grid flex-1 grid-cols-3 gap-2">
 						{ACCENT_OPTIONS.map((acc) => {
 							const active = prefs.accent === acc.id;
 							return (
@@ -123,11 +125,11 @@ export function AppearanceSettings() {
 					</div>
 				</div>
 
-				<div className="rt-sunken space-y-2.5 p-3.5">
+				<div className="rt-sunken flex flex-col gap-2.5 p-3.5">
 					<div className="font-mono text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-3)]">
 						Desktop Row Density
 					</div>
-					<div className="grid grid-cols-2 gap-2">
+					<div className="grid flex-1 grid-cols-2 gap-2">
 						{(
 							[
 								["roomy", "Roomy", "44px table rows"],
@@ -140,12 +142,14 @@ export function AppearanceSettings() {
 								aria-pressed={prefs.density === id}
 								onClick={() => setDensity(id)}
 								className={cn(
-									"rt-key flex-col items-start gap-0.5 p-2.5 text-left",
+									"rt-key w-full flex-col items-start justify-center gap-1 p-3 text-left whitespace-normal",
 									prefs.density === id && "rt-key-active",
 								)}
 							>
-								<span className="text-xs font-semibold">{label}</span>
-								<span className="text-[10.5px] font-normal text-[var(--text-3)]">{desc}</span>
+								<span className="text-xs leading-snug font-semibold">{label}</span>
+								<span className="text-[11px] leading-snug font-normal text-[var(--text-3)]">
+									{desc}
+								</span>
 							</button>
 						))}
 					</div>
