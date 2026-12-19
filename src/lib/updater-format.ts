@@ -13,6 +13,19 @@ export function computeProgressPercent(downloaded: number, total: number | null)
 	return Math.max(0, Math.min(100, Math.round((downloaded / total) * 100)));
 }
 
+export function shouldAutoInstallUpdate(args: {
+	enforceAutoUpdate: boolean;
+	status: string;
+	availableVersion: string | null;
+	attemptedVersion: string | null;
+	isBusy: boolean;
+}): boolean {
+	if (!args.enforceAutoUpdate || args.isBusy) return false;
+	if (args.status !== "available") return false;
+	if (!args.availableVersion || args.availableVersion.trim().length === 0) return false;
+	return args.availableVersion !== args.attemptedVersion;
+}
+
 export function friendlyUpdaterError(err: unknown): string {
 	const raw = err instanceof Error ? err.message : String(err);
 	const lower = raw.toLowerCase();

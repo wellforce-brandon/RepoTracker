@@ -22,6 +22,7 @@ export async function workerCreateRemoteJob(args: {
 	saveHandoffFile?: boolean;
 	provider?: string;
 	model?: string;
+	checkOnly?: boolean;
 	ttlMinutes?: number;
 }): Promise<CreateRemoteJobResponse> {
 	const raw: unknown = await invoke("worker_create_remote_job", {
@@ -35,6 +36,7 @@ export async function workerCreateRemoteJob(args: {
 		saveHandoffFile: args.saveHandoffFile ?? null,
 		provider: args.provider ?? null,
 		model: args.model ?? null,
+		checkOnly: args.checkOnly ?? null,
 		ttlMinutes: args.ttlMinutes ?? null,
 	});
 	if (!isCreateRemoteJobResponse(raw)) {

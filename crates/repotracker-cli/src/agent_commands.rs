@@ -221,14 +221,18 @@ pub async fn run_jobs_cmd(args: JobsArgs) -> u8 {
             action,
             repo_keys,
             fetch,
+            check_only,
             ttl_minutes,
             json,
         } => {
             let norm_action = match action.trim().to_ascii_lowercase().as_str() {
                 "pull-safe" | "pull_safe" => "pull_safe".to_string(),
                 "rescan" => "rescan".to_string(),
+                "self-update" | "self_update" => "self_update".to_string(),
                 other => {
-                    eprintln!("error: unsupported action '{other}' (expected pull-safe or rescan)");
+                    eprintln!(
+                        "error: unsupported action '{other}' (expected pull-safe, rescan, or self-update)"
+                    );
                     return 1;
                 }
             };
@@ -239,6 +243,11 @@ pub async fn run_jobs_cmd(args: JobsArgs) -> u8 {
                     None
                 },
                 fetch: if fetch { Some(true) } else { None },
+                check_only: if norm_action == "self_update" && check_only {
+                    Some(true)
+                } else {
+                    None
+                },
                 ..Default::default()
             };
             let req = CreateRemoteJobRequest {

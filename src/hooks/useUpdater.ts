@@ -2,7 +2,12 @@ import { getVersion } from "@tauri-apps/api/app";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type DownloadEvent, type Update } from "@tauri-apps/plugin-updater";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { computeProgressPercent, friendlyUpdaterError } from "@/lib/updater-format";
+import { getConfig, setConfig } from "@/hooks/useConfig";
+import {
+	computeProgressPercent,
+	friendlyUpdaterError,
+	shouldAutoInstallUpdate,
+} from "@/lib/updater-format";
 
 export type UpdateStatus =
 	| "idle"
@@ -32,8 +37,22 @@ export interface UseUpdaterResult {
 	downloadProgress: UpdateProgress | null;
 	lastCheckedAt: number | null;
 	error: string | null;
+	enforceAutoUpdate: boolean;
+	setEnforceAutoUpdate: (enabled: boolean) => Promise<void>;
 	checkForUpdates: (silent?: boolean) => Promise<void>;
 	installUpdate: () => Promise<void>;
+}
+
+const ENFORCE_STORAGE_KEY = "repotracker:enforce_auto_update";
+const ENFORCE_CONFIG_KEY = "enforce_auto_update";
+const AUTO_CHECK_INTERVAL_MS = 15 * 60 * 1000;
+
+function readCachedEnforcePref(): boolean {
+	try {
+		return window.localStorage.getItem(ENFORCE_STORAGE_KEY) === "true";
+	} catch {
+		return false;
+	}
 }
 
 export function useUpdater(): UseUpdaterResult {
@@ -43,9 +62,11 @@ export function useUpdater(): UseUpdaterResult {
 	const [downloadProgress, setDownloadProgress] = useState<UpdateProgress | null>(null);
 	const [lastCheckedAt, setLastCheckedAt] = useState<number | null>(null);
 	const [error, setError] = useState<string | null>(null);
+	const [enforceAutoUpdate, setEnforceAutoUpdateState] = useState<boolean>(readCachedEnforcePref);
 
 	const updateRef = useRef<Update | null>(null);
 	const busyRef = useRef(false);
+	const attemptedVersionRef = useRef<string | null>(null);
 
 	const releaseUpdateHandle = useCallback(async () => {
 		const prev = updateRef.current;
@@ -84,7 +105,6 @@ export function useUpdater(): UseUpdaterResult {
 				}
 			} catch (err) {
 				if (silent) {
-					// Do not surface startup 404 or offline noise before user explicitly checks
 					setStatus((prev) => (prev === "checking" ? "idle" : prev));
 				} else {
 					setStatus("error");
@@ -136,7 +156,6 @@ export function useUpdater(): UseUpdaterResult {
 				},
 				{ restartAfterInstall: true },
 			);
-			// On Windows passive NSIS exits/restarts cleanly; on macOS/Linux relaunch explicitly
 			await relaunch();
 		} catch (err) {
 			setStatus("error");
@@ -146,15 +165,74 @@ export function useUpdater(): UseUpdaterResult {
 		}
 	}, []);
 
+	const setEnforceAutoUpdate = useCallback(
+		async (enabled: boolean) => {
+			setEnforceAutoUpdateState(enabled);
+			try {
+				window.localStorage.setItem(ENFORCE_STORAGE_KEY, enabled ? "true" : "false");
+			} catch {
+				// Ignore storage failures
+			}
+			try {
+				await setConfig(ENFORCE_CONFIG_KEY, enabled ? "true" : "false");
+			} catch {
+				// SQLite config may be unavailable in pure browser previews
+			}
+			if (enabled) {
+				attemptedVersionRef.current = null;
+				if (!updateRef.current) {
+					void checkForUpdates(true);
+				}
+			}
+		},
+		[checkForUpdates],
+	);
+
 	useEffect(() => {
 		getVersion()
 			.then((v) => setCurrentVersion(v))
+			.catch(() => {});
+		getConfig(ENFORCE_CONFIG_KEY)
+			.then((raw) => {
+				if (raw === "true" || raw === "false") {
+					const enabled = raw === "true";
+					setEnforceAutoUpdateState(enabled);
+					try {
+						window.localStorage.setItem(ENFORCE_STORAGE_KEY, raw);
+					} catch {
+						// Ignore storage failures
+					}
+				}
+			})
 			.catch(() => {});
 		void checkForUpdates(true);
 		return () => {
 			void releaseUpdateHandle();
 		};
 	}, [checkForUpdates, releaseUpdateHandle]);
+
+	useEffect(() => {
+		if (!enforceAutoUpdate) return;
+		const id = window.setInterval(() => {
+			void checkForUpdates(true);
+		}, AUTO_CHECK_INTERVAL_MS);
+		return () => window.clearInterval(id);
+	}, [enforceAutoUpdate, checkForUpdates]);
+
+	useEffect(() => {
+		if (
+			shouldAutoInstallUpdate({
+				enforceAutoUpdate,
+				status,
+				availableVersion: availableUpdate?.version ?? null,
+				attemptedVersion: attemptedVersionRef.current,
+				isBusy: busyRef.current,
+			})
+		) {
+			attemptedVersionRef.current = availableUpdate?.version ?? null;
+			void installUpdate();
+		}
+	}, [enforceAutoUpdate, status, availableUpdate?.version, installUpdate]);
 
 	return {
 		currentVersion,
@@ -163,6 +241,8 @@ export function useUpdater(): UseUpdaterResult {
 		downloadProgress,
 		lastCheckedAt,
 		error,
+		enforceAutoUpdate,
+		setEnforceAutoUpdate,
 		checkForUpdates,
 		installUpdate,
 	};

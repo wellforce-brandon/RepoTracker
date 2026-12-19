@@ -72,6 +72,45 @@ describe("RemotePullJobsBanner", () => {
 		);
 		expect(html).toBe("");
 	});
+
+	it("should render active and completed self_update jobs", () => {
+		const activeUpdate = makeRescanJob({
+			job_id: "job-update-active",
+			machine_id: "pendragon",
+			action: "self_update",
+			payload: { check_only: false },
+			status: "running",
+			started_at: 1_800_000_010,
+		});
+		const doneUpdate = makeRescanJob({
+			job_id: "job-update-done",
+			machine_id: "colt-shine",
+			action: "self_update",
+			payload: { check_only: true },
+			status: "succeeded",
+			completed_at: 1_800_000_050,
+			result: {
+				action: "self_update",
+				mode: "desktop",
+				current_version: "1.19.0",
+				up_to_date: true,
+				check_only: true,
+				installing: false,
+			},
+		});
+
+		const html = renderToStaticMarkup(
+			<RemotePullJobsBanner
+				activeJobs={[activeUpdate]}
+				recentDoneJobs={[doneUpdate]}
+				onCancelJob={() => {}}
+				onDismissJob={() => {}}
+			/>,
+		);
+
+		expect(html).toContain("pendragon: Remote self-update");
+		expect(html).toContain("colt-shine (self_update): Already up to date (v1.19.0).");
+	});
 });
 
 describe("PullReviewFilters", () => {

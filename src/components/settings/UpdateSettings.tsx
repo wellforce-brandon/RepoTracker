@@ -1,4 +1,5 @@
 import { IconCheck, IconDownload, IconRefresh, IconSparkles } from "@tabler/icons-react";
+import { useId } from "react";
 import type { UseUpdaterResult } from "@/hooks/useUpdater";
 import { cn } from "@/lib/cn";
 import { formatByteCount } from "@/lib/updater-format";
@@ -9,6 +10,7 @@ interface UpdateSettingsProps {
 }
 
 export function UpdateSettings({ updater }: UpdateSettingsProps) {
+	const enforceId = useId();
 	const {
 		currentVersion,
 		status,
@@ -16,6 +18,8 @@ export function UpdateSettings({ updater }: UpdateSettingsProps) {
 		downloadProgress,
 		lastCheckedAt,
 		error,
+		enforceAutoUpdate,
+		setEnforceAutoUpdate,
 		checkForUpdates,
 		installUpdate,
 	} = updater;
@@ -23,39 +27,44 @@ export function UpdateSettings({ updater }: UpdateSettingsProps) {
 	const isBusy = status === "checking" || status === "downloading" || status === "installing";
 
 	return (
-		<section>
-			<h3 className="mb-1 text-lg font-semibold">Application Updates</h3>
-			<p className="mb-4 text-sm text-muted-foreground">
+		<section className="space-y-4">
+			<p className="text-xs text-[var(--text-2)]">
 				Check GitHub Releases for signed in-place updates.
 			</p>
 
-			<div className="space-y-4 rounded-lg border border-border bg-card p-4">
+			<div className="rt-sunken space-y-4 p-4">
 				<div className="flex flex-wrap items-center justify-between gap-3">
 					<div className="space-y-1">
-						<div className="flex items-center gap-2">
-							<span className="text-sm font-medium">
+						<div className="flex flex-wrap items-center gap-2">
+							<span className="text-sm font-medium text-[var(--text)]">
 								Installed version:{" "}
-								<code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
+								<code className="rounded border border-[var(--line)] bg-[var(--panel)] px-1.5 py-0.5 font-mono text-xs">
 									{currentVersion ? `v${currentVersion}` : "..."}
 								</code>
 							</span>
 
 							{status === "up_to_date" && (
-								<span className="inline-flex items-center gap-1 rounded-full bg-success/15 px-2 py-0.5 text-xs font-medium text-success">
+								<span className="inline-flex items-center gap-1 rounded-full border border-[var(--success)]/35 bg-[var(--success)]/12 px-2 py-0.5 text-xs font-medium text-[var(--success)]">
 									<IconCheck size={12} />
 									Up to date
 								</span>
 							)}
 
 							{status === "available" && availableUpdate && (
-								<span className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium text-primary">
+								<span className="inline-flex items-center gap-1 rounded-full border border-[var(--accent-dim)] bg-[var(--accent-soft)] px-2 py-0.5 text-xs font-medium text-[var(--accent-ink)]">
 									<IconSparkles size={12} />v{availableUpdate.version} available
+								</span>
+							)}
+
+							{enforceAutoUpdate && (
+								<span className="inline-flex items-center gap-1 rounded-full border border-[var(--info)]/35 bg-[var(--info)]/12 px-2 py-0.5 font-mono text-[10.5px] font-medium text-[var(--info)]">
+									Auto-update active
 								</span>
 							)}
 						</div>
 
 						{lastCheckedAt !== null && (
-							<p className="text-xs text-muted-foreground">
+							<p className="text-xs text-[var(--text-3)]">
 								Last checked {formatCacheAge(lastCheckedAt)}
 							</p>
 						)}
@@ -68,7 +77,7 @@ export function UpdateSettings({ updater }: UpdateSettingsProps) {
 							onClick={() => {
 								void checkForUpdates(false);
 							}}
-							className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
+							className="rt-key"
 						>
 							<IconRefresh size={14} className={status === "checking" ? "animate-spin" : ""} />
 							{status === "checking" ? "Checking..." : "Check for Updates"}
@@ -81,7 +90,7 @@ export function UpdateSettings({ updater }: UpdateSettingsProps) {
 								onClick={() => {
 									void installUpdate();
 								}}
-								className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
+								className="rt-key-primary"
 							>
 								<IconDownload size={14} />
 								Update Now
@@ -90,12 +99,34 @@ export function UpdateSettings({ updater }: UpdateSettingsProps) {
 					</div>
 				</div>
 
+				<label
+					htmlFor={enforceId}
+					className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-[var(--line)] bg-[var(--panel)] p-3 text-xs"
+				>
+					<input
+						id={enforceId}
+						type="checkbox"
+						checked={enforceAutoUpdate}
+						onChange={(e) => {
+							void setEnforceAutoUpdate(e.target.checked);
+						}}
+						className="mt-0.5 h-4 w-4 accent-[var(--accent)]"
+					/>
+					<span className="space-y-0.5">
+						<span className="block font-semibold text-[var(--text)]">Enforce Auto-Update</span>
+						<span className="block text-[11px] text-[var(--text-3)]">
+							Automatically download, install, and restart RepoTracker whenever a new signed release
+							is available (checks on launch and every 15 minutes).
+						</span>
+					</span>
+				</label>
+
 				{status === "available" && availableUpdate?.body && (
-					<div className="rounded-md border border-border bg-background/60 p-3">
-						<div className="mb-1 text-xs font-medium text-muted-foreground">
+					<div className="rounded-lg border border-[var(--line)] bg-[var(--panel)] p-3">
+						<div className="mb-1 text-xs font-medium text-[var(--text-3)]">
 							Release Notes (v{availableUpdate.version})
 						</div>
-						<pre className="max-h-32 overflow-y-auto whitespace-pre-wrap font-sans text-xs text-foreground">
+						<pre className="max-h-32 overflow-y-auto whitespace-pre-wrap font-sans text-xs text-[var(--text)]">
 							{availableUpdate.body}
 						</pre>
 					</div>
@@ -103,7 +134,7 @@ export function UpdateSettings({ updater }: UpdateSettingsProps) {
 
 				{(status === "downloading" || status === "installing") && downloadProgress && (
 					<div className="space-y-1.5">
-						<div className="flex items-center justify-between text-xs text-muted-foreground">
+						<div className="flex items-center justify-between text-xs text-[var(--text-2)]">
 							<span>
 								{status === "installing"
 									? "Installing update and restarting..."
@@ -117,10 +148,10 @@ export function UpdateSettings({ updater }: UpdateSettingsProps) {
 								{downloadProgress.percent !== null ? ` (${downloadProgress.percent}%)` : ""}
 							</span>
 						</div>
-						<div className="h-2 overflow-hidden rounded-full bg-muted">
+						<div className="rt-sunken h-2 overflow-hidden rounded-full">
 							<div
 								className={cn(
-									"h-full bg-primary transition-all",
+									"h-full bg-[var(--accent)] transition-all",
 									downloadProgress.percent === null && "animate-pulse",
 								)}
 								style={{ width: `${downloadProgress.percent ?? 100}%` }}
@@ -129,7 +160,7 @@ export function UpdateSettings({ updater }: UpdateSettingsProps) {
 					</div>
 				)}
 
-				{error && <p className="text-xs text-destructive">{error}</p>}
+				{error && <p className="text-xs text-[var(--danger)]">{error}</p>}
 			</div>
 		</section>
 	);

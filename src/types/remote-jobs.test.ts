@@ -5,6 +5,7 @@ import {
 	isRemoteJob,
 	isRemoteJobsListResponse,
 	parsePullSafeResult,
+	parseSelfUpdateResult,
 	parseT3HandoffResult,
 	type RemoteJob,
 } from "./remote-jobs";
@@ -78,5 +79,35 @@ describe("remote-jobs type guards", () => {
 		expect(parsed?.thread_id).toBe("thr-1");
 		expect(parsed?.link).toBe("https://app.t3.codes/threads/env/thr-1");
 		expect(parseT3HandoffResult({ action: "rescan" })).toBeNull();
+	});
+
+	it("validates self_update jobs in list responses and parses self-update results", () => {
+		const updateJob: RemoteJob = {
+			...baseJob,
+			job_id: "job-update-1",
+			action: "self_update",
+			payload: { check_only: true },
+			status: "succeeded",
+			result: {
+				action: "self_update",
+				mode: "desktop",
+				current_version: "1.19.0",
+				up_to_date: true,
+				check_only: true,
+				installing: false,
+			},
+		};
+		expect(isRemoteJob(updateJob)).toBe(true);
+		expect(
+			isRemoteJobsListResponse({
+				jobs: [baseJob, updateJob],
+				next_cursor: null,
+				server_time: 1005,
+			}),
+		).toBe(true);
+		const parsed = parseSelfUpdateResult(updateJob.result);
+		expect(parsed?.up_to_date).toBe(true);
+		expect(parsed?.current_version).toBe("1.19.0");
+		expect(parseSelfUpdateResult({ action: "rescan" })).toBeNull();
 	});
 });

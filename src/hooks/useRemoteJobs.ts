@@ -240,7 +240,11 @@ export function useRemoteJobs({ enabled, machineId, onJobCompleted }: UseRemoteJ
 				? "safe pull"
 				: first.action === "launch_t3_handoff"
 					? "T3 handoff"
-					: "rescan";
+					: first.action === "self_update"
+						? first.payload.check_only
+							? "update check"
+							: "self-update"
+						: "rescan";
 		const state = first.status === "running" ? "Running" : "Waiting for agent";
 		return `${state}: ${verb} on ${first.machine_id}${activeJobs.length > 1 ? ` (+${activeJobs.length - 1})` : ""}...`;
 	}, [queueing, activeJobs]);

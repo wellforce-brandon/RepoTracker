@@ -11,6 +11,7 @@ export function computeBackgroundActivityLabel(args: {
 	machinesBusy: boolean;
 	pullBusyLabel: string | null;
 }): string | null {
+	if (args.updaterStatus === "installing") return "Installing update and restarting...";
 	if (args.updaterStatus === "downloading") return "Downloading update...";
 	if (args.updaterStatus === "checking") return "Checking for updates...";
 	if (args.localSnapshotLoading) return "Refreshing local status...";

@@ -1,4 +1,4 @@
-export type RemoteJobAction = "pull_safe" | "rescan" | "launch_t3_handoff";
+export type RemoteJobAction = "pull_safe" | "rescan" | "launch_t3_handoff" | "self_update";
 
 export type RemoteJobStatus =
 	| "pending"
@@ -19,6 +19,7 @@ export interface RemoteJobPayload {
 	save_handoff_file?: boolean;
 	provider?: string;
 	model?: string;
+	check_only?: boolean;
 }
 
 export interface RemoteJob {
@@ -98,7 +99,22 @@ export interface RemoteT3HandoffResult {
 	saved_relative_path?: string | null;
 }
 
-const VALID_ACTIONS = new Set<string>(["pull_safe", "rescan", "launch_t3_handoff"]);
+export interface RemoteSelfUpdateResult {
+	action: "self_update";
+	mode?: string;
+	current_version?: string;
+	previous_version?: string;
+	available_version?: string;
+	target_version?: string;
+	up_to_date?: boolean;
+	check_only?: boolean;
+	installing?: boolean;
+	updated?: boolean;
+	behind_commits?: number;
+	pulled_commits?: number;
+}
+
+const VALID_ACTIONS = new Set<string>(["pull_safe", "rescan", "launch_t3_handoff", "self_update"]);
 const VALID_STATUSES = new Set<string>([
 	"pending",
 	"running",
@@ -192,4 +208,9 @@ export function parseRescanResult(result: unknown): RemoteRescanResult | null {
 export function parseT3HandoffResult(result: unknown): RemoteT3HandoffResult | null {
 	if (!isRecord(result) || result.action !== "launch_t3_handoff") return null;
 	return result as unknown as RemoteT3HandoffResult;
+}
+
+export function parseSelfUpdateResult(result: unknown): RemoteSelfUpdateResult | null {
+	if (!isRecord(result) || result.action !== "self_update") return null;
+	return result as unknown as RemoteSelfUpdateResult;
 }

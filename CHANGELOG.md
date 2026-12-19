@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.19.1.0] - 2026-12-19
+
+### Added
+- **Enforce Auto-Update Toggle (`Settings > Updates`)**: Added opt-in **Enforce Auto-Update** preference (`enforce_auto_update` persisted in SQLite and `localStorage`) that checks GitHub Releases on launch and every 15 minutes, automatically downloads and installs signed updates, and restarts RepoTracker (`src/hooks/useUpdater.ts`, `src/components/settings/UpdateSettings.tsx`, `src/hooks/useConfig.ts`). Added `shouldAutoInstallUpdate` guard (`src/lib/updater-format.ts`) with unit tests to prevent retry loops or overlapping installs, and added installing state text in `ActivityBar.tsx`.
+- **CLI Self-Update Job Trigger**: Added `self-update` / `self_update` and `--check-only` support to `repotracker jobs trigger` (`crates/repotracker-cli/src/main.rs`, `crates/repotracker-cli/src/agent_commands.rs`).
+
+### Changed
+- Bumped workspace crates and Tauri app (`1.19.1` / `1.19.1.0`); Worker remains on `1.18.1`.
+
+### Fixed
+- **Remote `self_update` Job Types & Banner Rendering**: Added `"self_update"` runtime action validation, `check_only` payload forwarding, and `RemoteSelfUpdateResult` parsing (`src/types/remote-jobs.ts`, `src/lib/tauri-jobs.ts`), plus human-readable update check/self-update labels and progress/result summaries in `useRemoteJobs` and `RemotePullJobsBanner` with unit tests (`src/types/remote-jobs.test.ts`, `src/components/dashboard/RemotePullJobsBanner.test.tsx`).
+
 ## [1.19.0.0] - 2026-12-19
 
 ### Added

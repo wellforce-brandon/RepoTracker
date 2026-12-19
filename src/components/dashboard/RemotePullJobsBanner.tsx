@@ -3,6 +3,7 @@ import { openT3Link } from "@/lib/tauri-t3";
 import {
 	parsePullSafeResult,
 	parseRescanResult,
+	parseSelfUpdateResult,
 	parseT3HandoffResult,
 	type RemoteJob,
 } from "@/types/remote-jobs";
@@ -37,6 +38,31 @@ function summarizeJobResult(job: RemoteJob): string {
 		const label = parsed?.repo_name ?? job.payload.repo_key ?? "repository";
 		return `${latePrefix}Opened T3 Code thread for ${label}.`;
 	}
+	if (job.action === "self_update") {
+		const parsed = parseSelfUpdateResult(job.result);
+		if (parsed?.up_to_date) {
+			const ver = parsed.current_version ? ` (v${parsed.current_version})` : "";
+			return `${latePrefix}Already up to date${ver}.`;
+		}
+		if (parsed?.check_only) {
+			if (parsed.available_version) {
+				return `${latePrefix}Update available: v${parsed.available_version}.`;
+			}
+			if (typeof parsed.behind_commits === "number") {
+				return `${latePrefix}${parsed.behind_commits} commit(s) behind origin/main.`;
+			}
+			return `${latePrefix}Update check completed.`;
+		}
+		if (parsed?.installing && parsed.target_version) {
+			return `${latePrefix}Installing update v${parsed.target_version} and restarting.`;
+		}
+		if (parsed?.updated) {
+			return `${latePrefix}Updated CLI (${parsed.pulled_commits ?? 0} commit(s) pulled).`;
+		}
+		return job.error_message
+			? `${latePrefix}${job.error_message}`
+			: `${latePrefix}Self-update completed.`;
+	}
 	const rescan = parseRescanResult(job.result);
 	if (rescan && typeof rescan.repo_count === "number") {
 		return `${latePrefix}Scanned ${rescan.repo_count} repo(s) (${rescan.error_count ?? 0} error(s)).`;
@@ -67,9 +93,13 @@ export function RemotePullJobsBanner({
 							: "Safe fast-forward (all clean)"
 						: job.action === "launch_t3_handoff"
 							? `T3 Code handoff (${job.payload.repo_key ?? "repo"})`
-							: job.payload.fetch
-								? "Remote fetch & rescan"
-								: "Remote rescan";
+							: job.action === "self_update"
+								? job.payload.check_only
+									? "Remote update check"
+									: "Remote self-update"
+								: job.payload.fetch
+									? "Remote fetch & rescan"
+									: "Remote rescan";
 				const statusText =
 					job.status === "running"
 						? `Running on ${job.machine_id}...`

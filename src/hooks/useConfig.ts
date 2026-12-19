@@ -17,7 +17,8 @@ export type ConfigKey =
 	| "pinned_repos"
 	| "t3_provider"
 	| "t3_model"
-	| "t3_auto_save_handoff";
+	| "t3_auto_save_handoff"
+	| "enforce_auto_update";
 
 const DEFAULTS: Partial<Record<ConfigKey, string>> = {
 	theme: "dark",
@@ -32,6 +33,7 @@ const DEFAULTS: Partial<Record<ConfigKey, string>> = {
 	t3_provider: "",
 	t3_model: "",
 	t3_auto_save_handoff: "false",
+	enforce_auto_update: "false",
 };
 
 export async function getConfig(key: ConfigKey): Promise<string | null> {
