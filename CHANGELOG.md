@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.21.0.0] - 2026-12-19
+
 ### Added
 - **Remote Plan Fetch, Cached Viewing, and Local Save**:
   - Added `read_plan_file` remote job action in the Cloudflare Worker (`worker/src/jobs_types.ts`, `worker/src/jobs_payload.ts`, `worker/src/jobs.ts`, `worker/src/jobs_lifecycle.ts`) with strict relative `.md` path and worktree hint validation plus a 384 KB JSON result cap.
@@ -15,6 +17,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - Added **Saved remote files folder** setting in **Settings -> General** (`SavedFilesSettingsCard.tsx`) with native folder picker, reset to default, and scan-root overlap warnings.
   - Replaced the remote-plan clone dead-end in `PlanInspector` and `PlanViewerModal` with **View Plan**, **Save Locally**, **Open in App**, **Folder**, **Refresh from Remote**, **Live from \<host\>**, multi-host selection, stale-copy detection, and read-only banners (`useRemotePlanFetch.ts`, `RemotePlanActionBar.tsx`, `RemotePlanViewerBanner.tsx`).
   - Added `repotracker jobs trigger --action read-plan-file --repo-key <KEY> --rel-path <PATH.md>` CLI parity (`crates/repotracker-cli/src/main.rs`, `crates/repotracker-cli/src/agent_commands.rs`).
+
+### Changed
+- Bumped workspace crates, Tauri app, Cloudflare Worker, and MCP server to `1.21.0` (`package.json` `1.21.0.0`).
 
 ## [1.20.0.0] - 2026-12-19
 
