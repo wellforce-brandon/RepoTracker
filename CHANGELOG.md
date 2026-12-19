@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.17.1.0] - 2026-12-18
+
+### Added
+- **Cross-Machine Plan Deduplication (Desktop UI & MCP)**: Grouped duplicate plans across machines by normalized `repo_key` and lowercased forward-slash `path` in the Desktop Plans view (`PlanRow.tsx`, `src/types/plans.ts`), showing one line item with clickable badges for every machine where the plan lives, `(openTasks)` counts when diverged, and warning tints for uncommitted copies. Updated the sidebar badge (`DashboardShell.tsx`) to count distinct open non-handoff plans across all machines
+- **Worker & MCP `list_plans` Deduplication**: Added `deduplicatePlanItems` and optional `deduplicate` support to `GET /v1/plans` (default `false` for backward compatibility with older desktop clients). Updated MCP `list_plans` to deduplicate across machines by default with `machines`, `machine_details`, `counts_differ`, `has_uncommitted`, and `raw_machine_entries` summary metadata (pass `deduplicate: false` for raw per-machine rows)
+
+### Fixed
+- **Plans Pagination in Rust Core**: Updated `fetch_plans` in `crates/repotracker-core/src/worker_snooze.rs` to follow `next_cursor` across pages (up to 25 pages with a duplicate-cursor guard) so plan copies past item 200 are never truncated
+
+### Changed
+- Bumped workspace crates, Tauri app (`1.17.1` / `1.17.1.0`), Worker metadata (`1.17.1`), and MCP server version (`1.17.1`, 33 tools total unchanged)
+
 ## [1.17.0.0] - 2026-12-18
 
 ### Added

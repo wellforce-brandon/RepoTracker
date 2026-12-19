@@ -46,7 +46,7 @@ export function registerSnoozeAndPlanMcpTools(
 		{
 			title: "RepoTracker: List Plans and Unfinished Ideas",
 			description:
-				"RepoTracker plans: list Markdown plan files in tasks/ and plans/ across repositories with title, open checkbox count, done count, committed status, and last modified time.",
+				"RepoTracker plans: list Markdown plan files in tasks/ and plans/ across repositories with title, open checkbox count, done count, committed status, and last modified time. Duplicate plans across machines are grouped by default with a machines array and machine_details (pass deduplicate: false for raw per-machine rows).",
 			inputSchema: z.object({
 				machine: optString(),
 				repo_key: optString(),
@@ -54,6 +54,7 @@ export function registerSnoozeAndPlanMcpTools(
 				has_open_tasks: optBool(),
 				include_handoffs: optBool(),
 				pinned_only: optBool(),
+				deduplicate: optBool(),
 				limit: optInt(),
 				cursor: optString(),
 			}),
@@ -68,6 +69,7 @@ export function registerSnoozeAndPlanMcpTools(
 					has_open_tasks: normBool(args.has_open_tasks),
 					include_handoffs: normBool(args.include_handoffs),
 					pinned_only: normBool(args.pinned_only),
+					deduplicate: normBool(args.deduplicate) ?? true,
 					limit: normInt(args.limit, 50, 1, 200),
 					cursor: normStr(args.cursor),
 				}),

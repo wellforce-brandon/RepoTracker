@@ -3,6 +3,7 @@ import type { MachineTab } from "@/hooks/useMachineSnapshots";
 import type { RepoRow } from "@/hooks/useRepos";
 import type { UseUpdaterResult } from "@/hooks/useUpdater";
 import type { MachineReposInput } from "@/types/compare";
+import { countDistinctOpenPlans } from "@/types/plans";
 import { buildPullReviewItems } from "@/types/pull-review";
 import type { Snapshot } from "@/types/snapshot";
 import type { WorkerAttentionItem, WorkerConfig, WorkerMachineSummary } from "@/types/worker";
@@ -136,15 +137,10 @@ export function DashboardShell(props: DashboardShellProps) {
 		[props.compareMachines, localMachineId],
 	);
 
-	const openPlansCount = useMemo(() => {
-		let count = 0;
-		for (const repo of props.localRepos) {
-			for (const plan of repo.plans ?? []) {
-				if (!plan.is_handoff && plan.open_tasks > 0) count += 1;
-			}
-		}
-		return count;
-	}, [props.localRepos]);
+	const openPlansCount = useMemo(
+		() => countDistinctOpenPlans(props.compareMachines, props.localRepos),
+		[props.compareMachines, props.localRepos],
+	);
 
 	return (
 		<div className="flex h-screen">

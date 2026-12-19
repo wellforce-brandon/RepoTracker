@@ -168,6 +168,8 @@ pub async fn unsnooze_attention(
         .map_err(|e| format!("invalid unsnooze response: {e}"))
 }
 
+const MAX_PLAN_PAGES: usize = 25;
+
 pub async fn fetch_plans(
     server_url: &str,
     token: &str,
@@ -176,24 +178,69 @@ pub async fn fetch_plans(
 ) -> Result<WorkerPlansResponse, String> {
     let base = normalize_server_url(server_url)?;
     let client = build_http_client()?;
-    let mut url = format!("{base}/v1/plans?limit=200");
+    let mut base_url = format!("{base}/v1/plans?limit=200");
     if include_handoffs {
-        url.push_str("&include_handoffs=true");
+        base_url.push_str("&include_handoffs=true");
     }
     if let Some(m) = machine_id.map(str::trim).filter(|s| !s.is_empty()) {
-        url.push_str("&machine=");
-        url.push_str(&percent_encode(m));
+        base_url.push_str("&machine=");
+        base_url.push_str(&percent_encode(m));
     }
-    let res = client
-        .get(&url)
-        .bearer_auth(token)
-        .send()
-        .await
-        .map_err(|e| format!("failed to fetch plans: {e}"))?;
-    if !res.status().is_success() {
-        return Err(format!("GET /v1/plans failed ({})", res.status()));
+
+    let mut all_plans: Vec<WorkerPlanItem> = Vec::new();
+    let mut summary: Option<WorkerPlansSummary> = None;
+    let mut cursor: Option<String> = None;
+    let next_cursor: Option<String>;
+
+    let mut pages_fetched = 0usize;
+    loop {
+        let mut url = base_url.clone();
+        if let Some(ref cur) = cursor {
+            url.push_str("&cursor=");
+            url.push_str(&percent_encode(cur));
+        }
+
+        let res = client
+            .get(&url)
+            .bearer_auth(token)
+            .send()
+            .await
+            .map_err(|e| format!("failed to fetch plans: {e}"))?;
+        if !res.status().is_success() {
+            return Err(format!("GET /v1/plans failed ({})", res.status()));
+        }
+        let page = res
+            .json::<WorkerPlansResponse>()
+            .await
+            .map_err(|e| format!("invalid plans response: {e}"))?;
+
+        if summary.is_none() {
+            summary = Some(page.summary);
+        }
+        all_plans.extend(page.plans);
+        pages_fetched += 1;
+
+        let trimmed_next = page
+            .next_cursor
+            .map(|c| c.trim().to_string())
+            .filter(|c| !c.is_empty());
+
+        if trimmed_next.is_none() || trimmed_next == cursor || pages_fetched >= MAX_PLAN_PAGES {
+            next_cursor = trimmed_next.filter(|c| Some(c) != cursor.as_ref());
+            break;
+        }
+        cursor = trimmed_next;
     }
-    res.json::<WorkerPlansResponse>()
-        .await
-        .map_err(|e| format!("invalid plans response: {e}"))
+
+    Ok(WorkerPlansResponse {
+        plans: all_plans,
+        summary: summary.unwrap_or(WorkerPlansSummary {
+            total: 0,
+            with_open_tasks: 0,
+            uncommitted: 0,
+            committed: 0,
+            handoffs_excluded: 0,
+        }),
+        next_cursor,
+    })
 }

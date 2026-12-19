@@ -79,6 +79,7 @@ export function DashboardMainContent(props: DashboardMainContentProps) {
 		return (
 			<PlansView
 				localSnapshot={props.localSnapshot}
+				localMachineId={props.localMachineId}
 				machines={props.workerMachines}
 				workerConfigured={props.workerConfigured}
 				onSelectPlanRepo={props.onSelectPlanRepo}

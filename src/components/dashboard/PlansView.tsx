@@ -1,32 +1,24 @@
-import {
-	IconChecklist,
-	IconCircleCheck,
-	IconFileText,
-	IconLoader2,
-	IconRefresh,
-	IconSearch,
-} from "@tabler/icons-react";
+import { IconChecklist, IconLoader2, IconRefresh, IconSearch } from "@tabler/icons-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { cn } from "@/lib/cn";
 import { workerFetchPlans } from "@/lib/tauri-cleanup";
 import type { WorkerPlanItem } from "@/types/cleanup";
+import { groupPlansAcrossMachines } from "@/types/plans";
 import type { Snapshot } from "@/types/snapshot";
 import type { WorkerMachineSummary } from "@/types/worker";
+import { PlanRow } from "./PlanRow";
 
 interface PlansViewProps {
 	localSnapshot: Snapshot | null;
+	localMachineId: string;
 	machines: WorkerMachineSummary[];
 	workerConfigured: boolean;
 	onSelectPlanRepo: (machineId: string, repoKey: string) => void;
 }
 
-function formatPlanDate(unixSeconds: number): string {
-	if (unixSeconds <= 0) return "";
-	return new Date(unixSeconds * 1000).toLocaleDateString();
-}
-
 export function PlansView({
 	localSnapshot,
+	localMachineId,
 	machines,
 	workerConfigured,
 	onSelectPlanRepo,
@@ -78,25 +70,50 @@ export function PlansView({
 
 	const sourcePlans = workerConfigured ? workerPlans : localPlans;
 
-	const filtered = useMemo(() => {
-		const q = query.trim().toLowerCase();
+	const machineDisplayNames = useMemo(() => {
+		const map = new Map<string, string>();
+		for (const m of machines) {
+			map.set(m.machine_id, m.display_name);
+		}
+		if (localSnapshot?.machine.machine_id && !map.has(localSnapshot.machine.machine_id)) {
+			map.set(localSnapshot.machine.machine_id, localSnapshot.machine.display_name);
+		}
+		return map;
+	}, [machines, localSnapshot]);
+
+	const scopedPlans = useMemo(() => {
 		return sourcePlans.filter((p) => {
 			if (machineFilter !== "all" && p.machine_id !== machineFilter) return false;
-			if (openOnly && p.open_tasks <= 0) return false;
 			if (commitFilter === "uncommitted" && p.committed) return false;
 			if (commitFilter === "committed" && !p.committed) return false;
+			return true;
+		});
+	}, [sourcePlans, machineFilter, commitFilter]);
+
+	const groupedBase = useMemo(
+		() =>
+			groupPlansAcrossMachines(scopedPlans, {
+				machineDisplayNames,
+				localMachineId,
+			}),
+		[scopedPlans, machineDisplayNames, localMachineId],
+	);
+
+	const openCount = useMemo(() => groupedBase.filter((g) => g.openTasks > 0).length, [groupedBase]);
+
+	const filtered = useMemo(() => {
+		const q = query.trim().toLowerCase();
+		return groupedBase.filter((g) => {
+			if (openOnly && g.openTasks <= 0) return false;
 			if (q) {
-				const haystack = `${p.repo_name} ${p.repo_key} ${p.title ?? ""} ${p.path}`.toLowerCase();
+				const machineNames = g.machines.map((m) => `${m.displayName} ${m.machineId}`).join(" ");
+				const haystack =
+					`${g.repoName} ${g.repoKey} ${g.title ?? ""} ${g.path} ${machineNames}`.toLowerCase();
 				if (!haystack.includes(q)) return false;
 			}
 			return true;
 		});
-	}, [sourcePlans, machineFilter, openOnly, commitFilter, query]);
-
-	const openCount = useMemo(
-		() => sourcePlans.filter((p) => p.open_tasks > 0).length,
-		[sourcePlans],
-	);
+	}, [groupedBase, openOnly, query]);
 
 	return (
 		<div className="flex h-full flex-col gap-4 overflow-hidden">
@@ -203,60 +220,8 @@ export function PlansView({
 			) : (
 				<div className="flex-1 overflow-auto rounded-lg border border-border bg-card">
 					<div className="divide-y divide-border">
-						{filtered.map((plan) => (
-							<button
-								key={`${plan.machine_id}:${plan.repo_key}:${plan.path}`}
-								type="button"
-								onClick={() => onSelectPlanRepo(plan.machine_id, plan.repo_key)}
-								className="flex w-full items-start justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/40"
-							>
-								<div className="min-w-0 flex-1 space-y-1">
-									<div className="flex flex-wrap items-center gap-2">
-										<IconFileText size={14} className="shrink-0 text-primary" />
-										<span className="truncate text-sm font-medium text-foreground">
-											{plan.title ?? "(title redacted)"}
-										</span>
-										<span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
-											{plan.repo_name}
-										</span>
-										<span className="rounded bg-muted/60 px-1.5 py-0.5 text-[10px] text-muted-foreground">
-											{plan.machine_id}
-										</span>
-										{!plan.committed && (
-											<span className="rounded bg-warning/20 px-1.5 py-0.5 text-[10px] font-medium text-warning">
-												uncommitted
-											</span>
-										)}
-										{plan.is_handoff && (
-											<span className="rounded bg-primary/15 px-1.5 py-0.5 text-[10px] text-primary">
-												handoff
-											</span>
-										)}
-									</div>
-									<div className="truncate font-mono text-[11px] text-muted-foreground">
-										{plan.path}
-									</div>
-								</div>
-
-								<div className="flex shrink-0 flex-col items-end gap-1">
-									<div className="flex items-center gap-1.5 text-xs">
-										{plan.open_tasks > 0 ? (
-											<span className="inline-flex items-center gap-1 rounded bg-warning/20 px-2 py-0.5 font-mono text-[11px] font-medium text-warning">
-												<IconChecklist size={12} />
-												{plan.open_tasks} open
-											</span>
-										) : (
-											<span className="inline-flex items-center gap-1 rounded bg-success/15 px-2 py-0.5 font-mono text-[11px] text-success">
-												<IconCircleCheck size={12} />
-												{plan.done_tasks > 0 ? `${plan.done_tasks} done` : "0 open"}
-											</span>
-										)}
-									</div>
-									<span className="text-[11px] text-muted-foreground">
-										{formatPlanDate(plan.modified_at)}
-									</span>
-								</div>
-							</button>
+						{filtered.map((group) => (
+							<PlanRow key={group.groupKey} group={group} onSelectPlanRepo={onSelectPlanRepo} />
 						))}
 					</div>
 				</div>
