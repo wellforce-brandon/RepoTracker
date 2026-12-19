@@ -47,6 +47,12 @@ pub struct RepoState {
     pub branches: Vec<BranchState>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub plans: Vec<PlanEntry>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub plans_truncated: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changelog_versions: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changelog_titles: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pull_safety: Option<PullSafetyReport>,
     pub error: Option<String>,
@@ -149,9 +155,33 @@ pub struct PlanEntry {
     pub title: Option<String>,
     pub open_tasks: u32,
     pub done_tasks: u32,
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub partial_tasks: u32,
     pub modified_at: i64,
     pub committed: bool,
     pub is_handoff: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frontmatter_status: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body_status: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frontmatter_branch: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_branch: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_worktree: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub open_task_items: Vec<String>,
+}
+
+fn is_false(v: &bool) -> bool {
+    !*v
+}
+
+fn is_zero_u32(v: &u32) -> bool {
+    *v == 0
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq)]

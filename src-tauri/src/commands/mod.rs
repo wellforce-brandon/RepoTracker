@@ -1,6 +1,7 @@
 pub mod cleanup;
 pub mod config;
 pub mod github;
+pub mod plans;
 pub mod process;
 pub mod pull_safety;
 pub mod scan;

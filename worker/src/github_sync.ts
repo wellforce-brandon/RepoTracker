@@ -1,14 +1,22 @@
-import { toInt } from "./db";
 import {
 	type FetchFn,
 	fetchAppInstallations,
 	mintGitHubAppJwt,
 	mintInstallationToken,
 } from "./github_app";
+import {
+	fetchGraphqlBatch,
+	GRAPHQL_BATCH_SIZE,
+	type NormalizedPr,
+	parseUnixSecs,
+	persistMergedPulls,
+	persistRepoPulls,
+	type RepoTarget,
+} from "./github_sync_graphql";
+import { recordRepoAlias } from "./repo_identity";
 import type { Env } from "./types";
 
 const MAX_SUBREQUESTS_PER_RUN = 40;
-const GRAPHQL_BATCH_SIZE = 20;
 const GITHUB_KEY_RE = /^github\.com\/([^/]+)\/([^/]+)$/;
 
 interface GitHubPullApi {
@@ -27,53 +35,12 @@ interface GitHubCheckRunsApi {
 	check_runs?: Array<{ status?: string; conclusion?: string | null }>;
 }
 
-interface GraphqlPrNode {
-	number: number;
-	title: string;
-	isDraft?: boolean;
-	url: string;
-	createdAt: string;
-	updatedAt: string;
-	author?: { login?: string } | null;
-	reviewDecision?: string | null;
-	reviewRequests?: { totalCount?: number } | null;
-	commits?: {
-		nodes?: Array<{
-			commit?: {
-				statusCheckRollup?: { state?: string | null } | null;
-			} | null;
-		}>;
-	} | null;
-}
-
-interface NormalizedPr {
-	number: number;
-	title: string;
-	author: string;
-	draft: boolean;
-	reviewState: string;
-	checksState: string;
-	createdAt: number;
-	updatedAt: number;
-	url: string;
-}
-
-interface RepoTarget {
-	repoKey: string;
-	owner: string;
-	repo: string;
-}
-
+export { mapGraphqlCheckState } from "./github_sync_graphql";
 export type { FetchFn };
-
-function parseUnixSecs(iso: string): number {
-	const ms = Date.parse(iso);
-	return Number.isFinite(ms) ? Math.floor(ms / 1000) : 0;
-}
 
 function summarizeChecks(data: GitHubCheckRunsApi): string {
 	const runs = data.check_runs ?? [];
-	if (runs.length === 0) return "unknown";
+	if (runs.length === 0) return "none";
 	let hasPending = false;
 	for (const run of runs) {
 		if (run.status !== "completed") {
@@ -91,106 +58,16 @@ function summarizeChecks(data: GitHubCheckRunsApi): string {
 	return hasPending ? "pending" : "success";
 }
 
-function mapGraphqlCheckState(state: string | null | undefined): string {
-	switch (state) {
-		case "SUCCESS":
-			return "success";
-		case "FAILURE":
-		case "ERROR":
-			return "failure";
-		case "PENDING":
-		case "EXPECTED":
-			return "pending";
-		default:
-			return "unknown";
-	}
-}
-
-function mapGraphqlReviewState(pr: GraphqlPrNode): string {
-	if (pr.reviewDecision === "APPROVED") return "approved";
-	if (pr.reviewDecision === "CHANGES_REQUESTED") return "changes_requested";
-	if (pr.reviewDecision === "REVIEW_REQUIRED" || (pr.reviewRequests?.totalCount ?? 0) > 0) {
-		return "review_required";
-	}
-	return "open";
-}
-
 async function githubGet<T>(url: string, token: string, fetchImpl: FetchFn): Promise<T | null> {
 	const res = await fetchImpl(url, {
 		headers: {
 			Authorization: `Bearer ${token}`,
 			Accept: "application/vnd.github+json",
-			"User-Agent": "RepoTracker-Worker/1.15",
+			"User-Agent": "RepoTracker-Worker/1.18",
 		},
 	});
-	if (!res.ok) {
-		return null;
-	}
+	if (!res.ok) return null;
 	return (await res.json()) as T;
-}
-
-async function persistRepoPulls(
-	db: D1Database,
-	repoKey: string,
-	pulls: NormalizedPr[],
-	nowSecs: number,
-): Promise<void> {
-	const existingRows = await db
-		.prepare("SELECT pr_number FROM pull_requests WHERE repo_key = ?1")
-		.bind(repoKey)
-		.all<{ pr_number: unknown }>();
-	const openNumbers = new Set(pulls.map((p) => p.number));
-
-	const stmts: D1PreparedStatement[] = [];
-	for (const existing of existingRows.results) {
-		const num = toInt(existing.pr_number);
-		if (!openNumbers.has(num)) {
-			stmts.push(
-				db
-					.prepare(
-						"DELETE FROM pull_requests WHERE repo_key = ?1 AND pr_number = CAST(?2 AS INTEGER)",
-					)
-					.bind(repoKey, num),
-			);
-		}
-	}
-
-	for (const pr of pulls) {
-		stmts.push(
-			db
-				.prepare(
-					`INSERT INTO pull_requests
-           (repo_key, pr_number, title, author, draft, review_state, checks_state, created_at, updated_at, url, synced_at)
-           VALUES (?1, CAST(?2 AS INTEGER), ?3, ?4, CAST(?5 AS INTEGER), ?6, ?7, CAST(?8 AS INTEGER), CAST(?9 AS INTEGER), ?10, CAST(?11 AS INTEGER))
-           ON CONFLICT(repo_key, pr_number) DO UPDATE SET
-             title = excluded.title,
-             author = excluded.author,
-             draft = excluded.draft,
-             review_state = excluded.review_state,
-             checks_state = excluded.checks_state,
-             updated_at = excluded.updated_at,
-             url = excluded.url,
-             synced_at = excluded.synced_at`,
-				)
-				.bind(
-					repoKey,
-					pr.number,
-					pr.title,
-					pr.author,
-					pr.draft ? 1 : 0,
-					pr.reviewState,
-					pr.checksState,
-					pr.createdAt,
-					pr.updatedAt,
-					pr.url,
-					nowSecs,
-				),
-		);
-	}
-
-	if (stmts.length > 0) {
-		await db.batch(stmts);
-	}
 }
 
 async function upsertSyncStatus(
@@ -213,70 +90,8 @@ async function upsertSyncStatus(
 			.bind(owner, status, message, nowSecs)
 			.run();
 	} catch {
-		// Ignore if migration 0006 is not applied yet in an older DB
+		// Ignore if migration 0006 is not applied yet
 	}
-}
-
-async function fetchGraphqlBatch(
-	batch: RepoTarget[],
-	token: string,
-	fetchImpl: FetchFn,
-): Promise<Map<string, NormalizedPr[]>> {
-	const fields = batch.map(
-		(target, idx) =>
-			`r${idx}: repository(owner: ${JSON.stringify(target.owner)}, name: ${JSON.stringify(target.repo)}) {
-        pullRequests(states: OPEN, first: 30, orderBy: { field: UPDATED_AT, direction: DESC }) {
-          nodes {
-            number title isDraft url createdAt updatedAt
-            author { login }
-            reviewDecision
-            reviewRequests(first: 1) { totalCount }
-            commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
-          }
-        }
-      }`,
-	);
-	const query = `query { ${fields.join("\n")} }`;
-	const res = await fetchImpl("https://api.github.com/graphql", {
-		method: "POST",
-		headers: {
-			Authorization: `Bearer ${token}`,
-			Accept: "application/vnd.github+json",
-			"Content-Type": "application/json",
-			"User-Agent": "RepoTracker-Worker/1.15",
-		},
-		body: JSON.stringify({ query }),
-	});
-	if (!res.ok) {
-		throw new Error(`GitHub GraphQL sync failed (${res.status})`);
-	}
-	const body = (await res.json()) as {
-		data?: Record<string, { pullRequests?: { nodes?: GraphqlPrNode[] } } | null>;
-	};
-	const out = new Map<string, NormalizedPr[]>();
-	if (!body.data) return out;
-	for (let i = 0; i < batch.length; i++) {
-		const target = batch[i];
-		if (!target) continue;
-		const repoData = body.data[`r${i}`];
-		if (!repoData) continue;
-		const nodes = repoData.pullRequests?.nodes ?? [];
-		const prs: NormalizedPr[] = nodes.map((pr) => ({
-			number: pr.number,
-			title: pr.title,
-			author: pr.author?.login ?? "unknown",
-			draft: Boolean(pr.isDraft),
-			reviewState: mapGraphqlReviewState(pr),
-			checksState: mapGraphqlCheckState(
-				pr.commits?.nodes?.[0]?.commit?.statusCheckRollup?.state ?? null,
-			),
-			createdAt: parseUnixSecs(pr.createdAt),
-			updatedAt: parseUnixSecs(pr.updatedAt),
-			url: pr.url,
-		}));
-		out.set(target.repoKey, prs);
-	}
-	return out;
 }
 
 async function syncWithGitHubApp(
@@ -284,7 +99,12 @@ async function syncWithGitHubApp(
 	targetsByOwner: Map<string, RepoTarget[]>,
 	nowSecs: number,
 	fetchImpl: FetchFn,
-): Promise<{ syncedRepos: number; openPrs: number; missingOwners: string[] }> {
+): Promise<{
+	syncedRepos: number;
+	openPrs: number;
+	missingOwners: string[];
+	checksPermissionMissingOwners: string[];
+}> {
 	const jwt = await mintGitHubAppJwt(
 		env.GITHUB_APP_ID ?? "",
 		env.GITHUB_APP_PRIVATE_KEY ?? "",
@@ -296,10 +116,11 @@ async function syncWithGitHubApp(
 	let syncedRepos = 0;
 	let openPrs = 0;
 	const missingOwners: string[] = [];
+	const checksPermissionMissingOwners: string[] = [];
 
 	for (const [owner, targets] of targetsByOwner.entries()) {
-		const installationId = installations.get(owner);
-		if (!installationId) {
+		const installation = installations.get(owner);
+		if (!installation) {
 			missingOwners.push(owner);
 			await upsertSyncStatus(
 				env.DB,
@@ -312,23 +133,57 @@ async function syncWithGitHubApp(
 		}
 		if (subrequests >= MAX_SUBREQUESTS_PER_RUN) break;
 		subrequests++;
-		const { token } = await mintInstallationToken(jwt, installationId, fetchImpl);
-		await upsertSyncStatus(env.DB, owner, "ok", null, nowSecs);
+
+		const perms = installation.permissions;
+		const hasPermsMap = Object.keys(perms).length > 0;
+		const canReadChecks = !hasPermsMap || Boolean(perms.checks || perms.statuses);
+		if (hasPermsMap && !canReadChecks) {
+			checksPermissionMissingOwners.push(owner);
+		}
+
+		const { token } = await mintInstallationToken(jwt, installation.id, fetchImpl);
+		let ownerCheckErrors = false;
 
 		for (let i = 0; i < targets.length; i += GRAPHQL_BATCH_SIZE) {
 			if (subrequests >= MAX_SUBREQUESTS_PER_RUN) break;
 			subrequests++;
 			const batch = targets.slice(i, i + GRAPHQL_BATCH_SIZE);
-			const resultMap = await fetchGraphqlBatch(batch, token, fetchImpl);
-			for (const [repoKey, prs] of resultMap.entries()) {
+			const { repos: resultMap, hadCheckErrors } = await fetchGraphqlBatch(
+				batch,
+				token,
+				canReadChecks,
+				fetchImpl,
+			);
+			if (hadCheckErrors) ownerCheckErrors = true;
+			for (const [repoKey, repoRes] of resultMap.entries()) {
 				syncedRepos++;
-				openPrs += prs.length;
-				await persistRepoPulls(env.DB, repoKey, prs, nowSecs);
+				openPrs += repoRes.openPrs.length;
+				if (repoRes.canonicalRepoKey && repoRes.canonicalRepoKey !== repoKey.toLowerCase()) {
+					await recordRepoAlias(
+						env.DB,
+						repoKey,
+						repoRes.canonicalRepoKey,
+						"github_redirect",
+						nowSecs,
+					);
+				}
+				await persistRepoPulls(env.DB, repoKey, repoRes.openPrs, nowSecs);
+				await persistMergedPulls(
+					env.DB,
+					repoRes.canonicalRepoKey ?? repoKey,
+					repoRes.mergedPrs,
+					nowSecs,
+				);
 			}
 		}
+
+		const statusMsg =
+			!canReadChecks || ownerCheckErrors
+				? `GitHub App installation on '${owner}' lacks Checks/Commit statuses read permission; PR checks state shows as unknown.`
+				: null;
+		await upsertSyncStatus(env.DB, owner, "ok", statusMsg, nowSecs);
 	}
 
-	// Clean up status rows for owners no longer present in snapshots
 	try {
 		const existingStatuses = await env.DB.prepare("SELECT owner FROM github_sync_status").all<{
 			owner: string;
@@ -344,7 +199,7 @@ async function syncWithGitHubApp(
 		// Ignore if migration 0006 is not applied yet
 	}
 
-	return { syncedRepos, openPrs, missingOwners };
+	return { syncedRepos, openPrs, missingOwners, checksPermissionMissingOwners };
 }
 
 export async function syncGitHubPullRequests(
@@ -355,6 +210,7 @@ export async function syncGitHubPullRequests(
 	syncedRepos: number;
 	openPrs: number;
 	missingOwners?: string[];
+	checksPermissionMissingOwners?: string[];
 	skippedReason?: string;
 }> {
 	const hasApp = Boolean(env.GITHUB_APP_ID?.trim() && env.GITHUB_APP_PRIVATE_KEY?.trim());
@@ -388,7 +244,6 @@ export async function syncGitHubPullRequests(
 		return syncWithGitHubApp(env, targetsByOwner, nowSecs, fetchImpl);
 	}
 
-	// Legacy PAT fallback (REST per repo) until GitHub App secrets are configured
 	let subrequests = 0;
 	let syncedRepos = 0;
 	let openPrs = 0;

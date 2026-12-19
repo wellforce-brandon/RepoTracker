@@ -3,12 +3,15 @@ import type {
 	BatchCleanupWorktreesOutcome,
 	DeleteBranchOutcome,
 	DropStashOutcome,
+	PlanStatusUpdateOutcome,
 	RemoveWorktreeOutcome,
 	StashInspection,
 	WorkerAttentionChangesResponse,
 	WorkerAttentionSnooze,
 	WorkerPlansResponse,
+	WritablePlanStatus,
 } from "@/types/cleanup";
+import { isPlanStatusUpdateOutcome } from "@/types/cleanup";
 import { isWorkerConfig, type WorkerConfig } from "@/types/worker";
 
 export function inspectStash(path: string, stashRef: string): Promise<StashInspection> {
@@ -111,6 +114,22 @@ export async function workerToggleRepoAutoFetch(
 	});
 	if (!isWorkerConfig(raw)) {
 		throw new Error("worker_toggle_repo_auto_fetch returned an invalid WorkerConfig payload");
+	}
+	return raw;
+}
+
+export async function updateLocalPlanStatus(
+	repoPath: string,
+	relPath: string,
+	newStatus: WritablePlanStatus,
+): Promise<PlanStatusUpdateOutcome> {
+	const raw = await invoke<unknown>("update_plan_status_cmd", {
+		repoPath,
+		relPath,
+		newStatus,
+	});
+	if (!isPlanStatusUpdateOutcome(raw)) {
+		throw new Error("update_plan_status_cmd returned an invalid PlanStatusUpdateOutcome payload");
 	}
 	return raw;
 }

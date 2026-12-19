@@ -586,6 +586,7 @@ describe("Plans, Attention Snooze, and Worktree/Stash Enrichment", () => {
 			uncommitted: 1,
 			committed: 1,
 			handoffs_excluded: 1,
+			reference_excluded: 0,
 			raw_machine_entries: 4,
 		});
 

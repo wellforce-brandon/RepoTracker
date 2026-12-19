@@ -34,7 +34,7 @@ import {
 import { handleMcpRequest } from "./mcp";
 import { handleGetPullSafety } from "./mcp_pull_safety";
 import { handleListPins, handlePinRepos, handleUnpinRepos } from "./pins_routes";
-import { handleListPlans } from "./plans";
+import { handleGetPlanDetail, handleListPlans } from "./plans";
 import {
 	handleGetAttentionChanges,
 	handleGetHistory,
@@ -88,6 +88,7 @@ export function createApp(): Hono<{ Bindings: Env }> {
 	app.get("/v1/attention/config", handleGetAttentionConfig);
 	app.patch("/v1/attention/config", handleUpdateAttentionConfig);
 	app.get("/v1/plans", handleListPlans);
+	app.get("/v1/plans/detail", handleGetPlanDetail);
 	app.get("/v1/pull-safety", handleGetPullSafety);
 	app.get("/v1/handoff", handleGetHandoff);
 	app.get("/v1/history", handleGetHistory);

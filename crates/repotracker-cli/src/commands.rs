@@ -69,6 +69,10 @@ pub async fn run_scan_cmd(args: ScanArgs) -> u8 {
         redact_subjects: args.redact_subjects || cfg.redact_subjects,
         redacted_repos: cfg.redacted_repos.clone(),
         allow_safe_directory: args.safe_directory,
+        plan_max_per_repo: cfg.plan_max_per_repo,
+        plan_globs: cfg.plan_globs.clone(),
+        repo_plan_globs: cfg.repo_plan_globs.clone(),
+        repo_aliases: cfg.repo_aliases.clone(),
         ..ProbeOptions::default()
     };
 

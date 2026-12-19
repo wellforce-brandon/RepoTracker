@@ -119,11 +119,59 @@ export interface WorkerAttentionSnooze {
 	snoozed_at: number;
 }
 
+export type PlanStatus =
+	| "active"
+	| "done"
+	| "dropped"
+	| "parked"
+	| "superseded"
+	| "stale"
+	| "reference"
+	| "unknown";
+
+export type WritablePlanStatus = "active" | "done" | "dropped" | "parked";
+
+export interface WorkerPlanFamilyMember {
+	path: string;
+	role: string;
+	title: string | null;
+	open_tasks: number;
+	done_tasks: number;
+	modified_at: number;
+	committed: boolean;
+}
+
+export interface PlanStatusUpdateOutcome {
+	path: string;
+	previous_status: string | null;
+	new_status: string;
+	added_frontmatter: boolean;
+}
+
+export function isPlanStatusUpdateOutcome(value: unknown): value is PlanStatusUpdateOutcome {
+	if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+	const rec = value as Record<string, unknown>;
+	return (
+		typeof rec.path === "string" &&
+		(rec.previous_status === null || typeof rec.previous_status === "string") &&
+		typeof rec.new_status === "string" &&
+		typeof rec.added_frontmatter === "boolean"
+	);
+}
+
 export interface WorkerPlanItem extends PlanEntry {
 	machine_id: string;
 	repo_key: string;
 	repo_name: string;
 	pinned: boolean;
+	status?: PlanStatus | string | null;
+	status_source?: string | null;
+	status_confidence?: number | null;
+	linked_branch?: string | null;
+	linked_pr?: number | null;
+	family_slug?: string | null;
+	family_members?: WorkerPlanFamilyMember[];
+	plans_truncated?: boolean;
 }
 
 export interface WorkerPlansSummary {

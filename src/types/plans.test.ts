@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 import type { RepoRow } from "@/hooks/useRepos";
 import type { WorkerPlanItem } from "@/types/cleanup";
 import type { MachineReposInput } from "@/types/compare";
-import { countDistinctOpenPlans, groupPlansAcrossMachines, planGroupKey } from "./plans";
+import {
+	buildTriageQueue,
+	countDistinctOpenPlans,
+	groupPlansAcrossMachines,
+	planGroupKey,
+	suggestTriageAction,
+} from "./plans";
 
 function makePlan(overrides: Partial<WorkerPlanItem> = {}): WorkerPlanItem {
 	return {
@@ -211,5 +217,56 @@ describe("plan grouping across machines", () => {
 				],
 			),
 		).toBe(1);
+	});
+
+	it("groups -plan and -spec files into one family row and builds triage queue sorted by status and age", () => {
+		const now = 1_800_000_000;
+		const plans = [
+			makePlan({
+				path: "tasks/2026-12-10-billing-plan.md",
+				title: "Billing Plan",
+				open_tasks: 2,
+				done_tasks: 1,
+				modified_at: now - 86400 * 45,
+			}),
+			makePlan({
+				path: "tasks/2026-12-10-billing-spec.md",
+				title: "Billing Spec",
+				open_tasks: 0,
+				done_tasks: 0,
+				modified_at: now - 86400 * 46,
+			}),
+			makePlan({
+				path: "tasks/2026-12-01-finished.md",
+				title: "Finished Plan",
+				open_tasks: 0,
+				done_tasks: 5,
+				modified_at: now - 86400 * 10,
+			}),
+			makePlan({
+				path: "tasks/2026-12-18-explicit.md",
+				title: "Explicit Active",
+				open_tasks: 1,
+				done_tasks: 0,
+				frontmatter_status: "active",
+				modified_at: now - 1000,
+			}),
+		];
+
+		const grouped = groupPlansAcrossMachines(plans, { nowSecs: now, staleDays: 30 });
+		expect(grouped).toHaveLength(3);
+		const billing = grouped.find((g) => g.path === "tasks/2026-12-10-billing-plan.md");
+		expect(billing?.familyMembers.map((m) => m.role)).toEqual(["plan", "spec"]);
+		expect(billing?.status).toBe("stale");
+
+		const triage = buildTriageQueue(grouped);
+		// Explicit frontmatter plan is excluded from triage; inferred done comes before stale
+		expect(triage.map((g) => g.path)).toEqual([
+			"tasks/2026-12-01-finished.md",
+			"tasks/2026-12-10-billing-plan.md",
+		]);
+		const [firstTriage, secondTriage] = triage;
+		expect(firstTriage && suggestTriageAction(firstTriage)).toBe("done");
+		expect(secondTriage && suggestTriageAction(secondTriage)).toBe("parked");
 	});
 });

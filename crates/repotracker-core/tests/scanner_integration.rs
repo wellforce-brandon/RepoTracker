@@ -253,6 +253,7 @@ fn config_never_serializes_token_and_outbox_orders_oldest_first() {
         allow_remote_actions: false,
         auto_fetch_repos: Vec::new(),
         auto_fetch_interval_hours: 24,
+        ..AppScannerConfig::default()
     };
     save_config_to(&cfg_path, &cfg).unwrap();
     let raw = fs::read_to_string(&cfg_path).unwrap();
@@ -357,4 +358,51 @@ async fn per_repo_redaction_strips_subjects_only_for_listed_repos() {
         unredacted.last_commit.as_ref().unwrap().subject.as_deref(),
         Some("PUBLIC_COMMIT_SUBJECT")
     );
+}
+
+#[tokio::test]
+async fn probes_worktree_only_plans_and_changelog_versions() {
+    let tmp = TempDir::new().unwrap();
+    let repo = tmp.path().join("demo");
+    let wt_dir = tmp.path().join("demo-wt");
+    init_test_repo(&repo);
+    fs::create_dir_all(repo.join("tasks")).unwrap();
+    fs::write(repo.join("tasks/2026-12-01-main.md"), "# Main Plan\n- [x] Done\n").unwrap();
+    fs::write(
+        repo.join("CHANGELOG.md"),
+        "# Changelog\n\n## [1.16.0] - 2026-12-18\n- **Plans View**: shipped\n",
+    )
+    .unwrap();
+    git(&repo, &["add", "."]);
+    git(&repo, &["commit", "-m", "initial"]);
+
+    git(
+        &repo,
+        &[
+            "worktree",
+            "add",
+            "-b",
+            "feat/wt-plan",
+            wt_dir.to_str().unwrap(),
+        ],
+    );
+    fs::create_dir_all(wt_dir.join("planning")).unwrap();
+    fs::write(
+        wt_dir.join("planning/2026-12-19-branch-only.md"),
+        "---\nstatus: active\nbranch: feat/wt-plan\n---\n# Worktree Only Plan\n1. [ ] Wire worktree scan\n",
+    )
+    .unwrap();
+
+    let state = probe_repo(&repo, "colt-shine", &ProbeOptions::default()).await;
+    assert_eq!(state.changelog_versions, vec!["1.16.0"]);
+    let wt_plan = state
+        .plans
+        .iter()
+        .find(|p| p.path == "planning/2026-12-19-branch-only.md")
+        .expect("worktree-only plan should be discovered");
+    assert_eq!(wt_plan.source_branch.as_deref(), Some("feat/wt-plan"));
+    assert!(wt_plan.source_worktree.is_some());
+    assert_eq!(wt_plan.frontmatter_status.as_deref(), Some("active"));
+    assert_eq!(wt_plan.open_tasks, 1);
+    assert_eq!(wt_plan.open_task_items, vec!["Wire worktree scan"]);
 }

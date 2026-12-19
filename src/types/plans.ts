@@ -1,6 +1,14 @@
 import type { RepoRow } from "@/hooks/useRepos";
-import type { WorkerPlanItem } from "@/types/cleanup";
+import type {
+	PlanStatus,
+	WorkerPlanFamilyMember,
+	WorkerPlanItem,
+	WritablePlanStatus,
+} from "@/types/cleanup";
 import type { MachineReposInput } from "@/types/compare";
+
+const DAY_SECS = 86400;
+const DATE_PREFIX_RE = /^\d{4}-\d{2}-\d{2}[-_]/;
 
 export interface GroupedPlanMachine {
 	machineId: string;
@@ -22,17 +30,29 @@ export interface GroupedPlanItem {
 	isHandoff: boolean;
 	openTasks: number;
 	doneTasks: number;
+	partialTasks: number;
 	modifiedAt: number;
 	hasUncommitted: boolean;
 	allUncommitted: boolean;
 	countsDiffer: boolean;
 	primaryMachineId: string;
 	machines: GroupedPlanMachine[];
+	status: PlanStatus;
+	statusSource: string;
+	statusConfidence: number;
+	frontmatterStatus: string | null;
+	sourceBranch: string | null;
+	sourceWorktree: string | null;
+	familySlug: string;
+	familyMembers: WorkerPlanFamilyMember[];
+	plansTruncated: boolean;
 }
 
 export interface GroupPlansOptions {
 	machineDisplayNames?: ReadonlyMap<string, string>;
 	localMachineId?: string;
+	staleDays?: number;
+	nowSecs?: number;
 }
 
 interface PlanBucketEntry {
@@ -54,6 +74,83 @@ function toDisplayPath(path: string): string {
 
 function compareByName(a: string, b: string): number {
 	return a.localeCompare(b, undefined, { sensitivity: "base" });
+}
+
+export function extractLocalPlanFamily(path: string): { slug: string; role: string } {
+	const norm = normalizePlanPath(path);
+	const file = norm.split("/").pop() ?? norm;
+	const stem = file.replace(/\.md$/i, "");
+	let role = "plan";
+	let base = stem;
+	if (stem.endsWith("-handoff") || stem === "handoff" || norm.includes("/handoffs/")) {
+		role = "handoff";
+		base = stem.replace(/-handoff$/, "");
+	} else if (stem.endsWith("-spec")) {
+		role = "spec";
+		base = stem.replace(/-spec$/, "");
+	} else if (stem.endsWith("-plan")) {
+		role = "plan";
+		base = stem.replace(/-plan$/, "");
+	}
+	const slug = (base.replace(DATE_PREFIX_RE, "") || base)
+		.replace(/[_\s]+/g, "-")
+		.replace(/-+/g, "-")
+		.replace(/^-|-$/g, "");
+	return { slug: slug || stem, role };
+}
+
+function coercePlanStatus(raw: string | null | undefined): PlanStatus | null {
+	if (!raw) return null;
+	switch (raw.trim().toLowerCase()) {
+		case "active":
+		case "done":
+		case "dropped":
+		case "parked":
+		case "superseded":
+		case "stale":
+		case "reference":
+		case "unknown":
+			return raw.trim().toLowerCase() as PlanStatus;
+		default:
+			return null;
+	}
+}
+
+function resolvePlanStatusFallback(
+	plan: WorkerPlanItem,
+	nowSecs: number,
+	staleDays: number,
+): { status: PlanStatus; source: string; confidence: number } {
+	const fromWorker = coercePlanStatus(plan.status);
+	if (fromWorker) {
+		return {
+			status: fromWorker,
+			source: plan.status_source ?? "worker",
+			confidence: plan.status_confidence ?? 0.8,
+		};
+	}
+	const fm = coercePlanStatus(plan.frontmatter_status);
+	if (fm) return { status: fm, source: "frontmatter", confidence: 1.0 };
+	const body = coercePlanStatus(plan.body_status);
+	if (body) return { status: body, source: "status_line", confidence: 0.9 };
+
+	const partial = plan.partial_tasks ?? 0;
+	const hasBoxes = plan.open_tasks > 0 || plan.done_tasks > 0 || partial > 0;
+	if (!hasBoxes && plan.is_handoff) {
+		return { status: "reference", source: "path", confidence: 0.75 };
+	}
+	const isStale = plan.modified_at > 0 && nowSecs - plan.modified_at >= staleDays * DAY_SECS;
+	if (hasBoxes) {
+		if (plan.open_tasks === 0 && partial === 0 && plan.done_tasks > 0) {
+			return { status: "done", source: "checkboxes", confidence: 0.85 };
+		}
+		return isStale
+			? { status: "stale", source: "age", confidence: 0.65 }
+			: { status: "active", source: "checkboxes", confidence: 0.75 };
+	}
+	return isStale
+		? { status: "stale", source: "age", confidence: 0.55 }
+		: { status: "unknown", source: "unknown", confidence: 0.3 };
 }
 
 function isPreferredSameMachineCandidate(next: WorkerPlanItem, prev: WorkerPlanItem): boolean {
@@ -98,19 +195,27 @@ function pickPrimaryMachine(
 	});
 }
 
+function rolePriority(role: string): number {
+	if (role === "plan") return 3;
+	if (role === "spec") return 2;
+	return 1;
+}
+
 export function groupPlansAcrossMachines(
 	plans: WorkerPlanItem[],
 	options: GroupPlansOptions = {},
 ): GroupedPlanItem[] {
-	const { machineDisplayNames, localMachineId } = options;
-	const buckets = new Map<string, Map<string, PlanBucketEntry>>();
+	const { machineDisplayNames, localMachineId, staleDays = 30 } = options;
+	const nowSecs = options.nowSecs ?? Math.floor(Date.now() / 1000);
+	const pathBuckets = new Map<string, Map<string, PlanBucketEntry>>();
 
 	for (const plan of plans) {
-		const key = planGroupKey(plan.repo_key, plan.path);
-		let byMachine = buckets.get(key);
+		const wtSuffix = plan.source_worktree ? `@@${plan.source_branch ?? plan.source_worktree}` : "";
+		const key = `${planGroupKey(plan.repo_key, plan.path)}${wtSuffix}`;
+		let byMachine = pathBuckets.get(key);
 		if (!byMachine) {
 			byMachine = new Map<string, PlanBucketEntry>();
-			buckets.set(key, byMachine);
+			pathBuckets.set(key, byMachine);
 		}
 		const existing = byMachine.get(plan.machine_id);
 		if (!existing || isPreferredSameMachineCandidate(plan, existing.plan)) {
@@ -121,10 +226,39 @@ export function groupPlansAcrossMachines(
 		}
 	}
 
-	const grouped: GroupedPlanItem[] = [];
-	for (const [groupKey, byMachine] of buckets.entries()) {
+	// Group -plan / -spec / -handoff families in the same repo (skipping worktree-only copies)
+	const familyBuckets = new Map<string, PlanBucketEntry[][]>();
+	for (const byMachine of pathBuckets.values()) {
 		const entries = Array.from(byMachine.values());
-		const machines: GroupedPlanMachine[] = entries.map(({ plan }) => ({
+		const sample = entries[0]?.plan;
+		if (!sample) continue;
+		const fam = extractLocalPlanFamily(sample.path);
+		const slug = sample.family_slug || fam.slug;
+		const fKey = sample.source_worktree
+			? `${planGroupKey(sample.repo_key, sample.path)}@@${sample.source_worktree}`
+			: `${sample.repo_key.trim().toLowerCase()}::family::${slug}`;
+		const list = familyBuckets.get(fKey) ?? [];
+		list.push(entries);
+		familyBuckets.set(fKey, list);
+	}
+
+	const grouped: GroupedPlanItem[] = [];
+	for (const [fKey, memberLists] of familyBuckets.entries()) {
+		// Choose the primary member list (-plan > -spec > -handoff, newest mtime)
+		const primaryMemberList = memberLists.reduce((best, cur) => {
+			const bSample = best[0]?.plan;
+			const cSample = cur[0]?.plan;
+			if (!bSample) return cur;
+			if (!cSample) return best;
+			const br = rolePriority(extractLocalPlanFamily(bSample.path).role);
+			const cr = rolePriority(extractLocalPlanFamily(cSample.path).role);
+			if (cr !== br) return cr > br ? cur : best;
+			const bMax = Math.max(...best.map((e) => e.plan.modified_at));
+			const cMax = Math.max(...cur.map((e) => e.plan.modified_at));
+			return cMax > bMax ? cur : best;
+		});
+
+		const machines: GroupedPlanMachine[] = primaryMemberList.map(({ plan }) => ({
 			machineId: plan.machine_id,
 			displayName: machineDisplayNames?.get(plan.machine_id) ?? plan.machine_id,
 			openTasks: plan.open_tasks,
@@ -146,36 +280,76 @@ export function groupPlansAcrossMachines(
 		});
 
 		const primary = pickPrimaryMachine(machines, localMachineId);
-		const primaryBucket = byMachine.get(primary.machineId) ?? entries[0];
+		const primaryBucket =
+			primaryMemberList.find((e) => e.plan.machine_id === primary.machineId) ??
+			primaryMemberList[0];
 		if (!primaryBucket) continue;
 
+		const allEntries = memberLists.flat();
 		const firstNonNullTitle =
-			primary.title ?? machines.find((m) => m.title !== null)?.title ?? null;
+			primary.title ?? allEntries.find((e) => e.plan.title !== null)?.plan.title ?? null;
 
 		let openTasks = 0;
 		let doneTasks = 0;
+		let partialTasks = 0;
 		let modifiedAt = 0;
 		let pinned = false;
-		let isHandoff = false;
+		let isHandoff = primaryBucket.plan.is_handoff;
 		let hasUncommitted = false;
 		let allUncommitted = true;
+		let plansTruncated = false;
 
-		for (const { plan } of entries) {
+		for (const { plan } of primaryMemberList) {
 			if (plan.open_tasks > openTasks) openTasks = plan.open_tasks;
 			if (plan.done_tasks > doneTasks) doneTasks = plan.done_tasks;
+			if ((plan.partial_tasks ?? 0) > partialTasks) partialTasks = plan.partial_tasks ?? 0;
+		}
+		for (const { plan } of allEntries) {
 			if (plan.modified_at > modifiedAt) modifiedAt = plan.modified_at;
 			if (plan.pinned) pinned = true;
-			if (plan.is_handoff) isHandoff = true;
 			if (!plan.committed) hasUncommitted = true;
 			else allUncommitted = false;
+			if (plan.plans_truncated) plansTruncated = true;
+		}
+
+		const familyMembers: WorkerPlanFamilyMember[] =
+			primaryBucket.plan.family_members && primaryBucket.plan.family_members.length > 0
+				? primaryBucket.plan.family_members
+				: memberLists
+						.map((entries) => {
+							const rep = entries[0];
+							if (!rep) return null;
+							return {
+								path: rep.displayPath,
+								role: extractLocalPlanFamily(rep.plan.path).role,
+								title: rep.plan.title,
+								open_tasks: Math.max(...entries.map((e) => e.plan.open_tasks)),
+								done_tasks: Math.max(...entries.map((e) => e.plan.done_tasks)),
+								modified_at: Math.max(...entries.map((e) => e.plan.modified_at)),
+								committed: entries.every((e) => e.plan.committed),
+							};
+						})
+						.filter((m): m is WorkerPlanFamilyMember => m !== null)
+						.sort(
+							(a, b) => rolePriority(b.role) - rolePriority(a.role) || a.path.localeCompare(b.path),
+						);
+
+		if (familyMembers.some((m) => m.role === "plan")) {
+			isHandoff = false;
 		}
 
 		const countsDiffer =
 			machines.length > 1 &&
 			machines.some((m) => m.openTasks !== primary.openTasks || m.doneTasks !== primary.doneTasks);
 
+		const resolvedStatus = resolvePlanStatusFallback(primaryBucket.plan, nowSecs, staleDays);
+		const famInfo = extractLocalPlanFamily(primaryBucket.plan.path);
+
 		grouped.push({
-			groupKey,
+			groupKey:
+				memberLists.length > 1
+					? fKey
+					: planGroupKey(primaryBucket.plan.repo_key, primaryBucket.plan.path),
 			repoKey: primaryBucket.plan.repo_key,
 			repoName: primaryBucket.plan.repo_name,
 			path: primaryBucket.displayPath,
@@ -184,12 +358,22 @@ export function groupPlansAcrossMachines(
 			isHandoff,
 			openTasks,
 			doneTasks,
+			partialTasks,
 			modifiedAt,
 			hasUncommitted,
 			allUncommitted,
 			countsDiffer,
 			primaryMachineId: primary.machineId,
 			machines,
+			status: resolvedStatus.status,
+			statusSource: resolvedStatus.source,
+			statusConfidence: resolvedStatus.confidence,
+			frontmatterStatus: primaryBucket.plan.frontmatter_status ?? null,
+			sourceBranch: primaryBucket.plan.source_branch ?? null,
+			sourceWorktree: primaryBucket.plan.source_worktree ?? null,
+			familySlug: primaryBucket.plan.family_slug ?? famInfo.slug,
+			familyMembers,
+			plansTruncated,
 		});
 	}
 
@@ -203,6 +387,40 @@ export function groupPlansAcrossMachines(
 	});
 
 	return grouped;
+}
+
+export function suggestTriageAction(group: GroupedPlanItem): WritablePlanStatus {
+	if (group.status === "done") return "done";
+	if (group.status === "stale") return "parked";
+	if (group.status === "active") return "active";
+	return "parked";
+}
+
+function triagePriority(status: PlanStatus): number {
+	switch (status) {
+		case "done":
+			return 0;
+		case "stale":
+			return 1;
+		case "unknown":
+			return 2;
+		case "active":
+			return 3;
+		default:
+			return 4;
+	}
+}
+
+export function buildTriageQueue(groups: GroupedPlanItem[]): GroupedPlanItem[] {
+	return groups
+		.filter((g) => !g.frontmatterStatus && g.status !== "reference" && !g.isHandoff)
+		.sort((a, b) => {
+			const pa = triagePriority(a.status);
+			const pb = triagePriority(b.status);
+			if (pa !== pb) return pa - pb;
+			if (a.modifiedAt !== b.modifiedAt) return a.modifiedAt - b.modifiedAt;
+			return compareByName(a.repoName, b.repoName);
+		});
 }
 
 function repoKeyForCount(machineId: string, repo: RepoRow): string {
@@ -222,7 +440,13 @@ export function countDistinctOpenPlans(
 			for (const repo of machine.repos) {
 				const repoKey = repoKeyForCount(machine.machineId, repo);
 				for (const plan of repo.plans ?? []) {
-					if (!plan.is_handoff && plan.open_tasks > 0) {
+					if (
+						!plan.is_handoff &&
+						plan.open_tasks > 0 &&
+						plan.frontmatter_status !== "done" &&
+						plan.frontmatter_status !== "dropped" &&
+						plan.frontmatter_status !== "parked"
+					) {
 						keys.add(planGroupKey(repoKey, plan.path));
 					}
 				}
@@ -234,7 +458,13 @@ export function countDistinctOpenPlans(
 	for (const repo of fallbackRepos) {
 		const repoKey = repoKeyForCount("local", repo);
 		for (const plan of repo.plans ?? []) {
-			if (!plan.is_handoff && plan.open_tasks > 0) {
+			if (
+				!plan.is_handoff &&
+				plan.open_tasks > 0 &&
+				plan.frontmatter_status !== "done" &&
+				plan.frontmatter_status !== "dropped" &&
+				plan.frontmatter_status !== "parked"
+			) {
 				keys.add(planGroupKey(repoKey, plan.path));
 			}
 		}

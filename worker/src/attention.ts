@@ -1,4 +1,5 @@
 import { parseRepoStateJson, toInt } from "./db";
+import { evaluateStalePlanAttention } from "./plan_status";
 import type { AttentionItem, AttentionThresholds, PullRequestRow, RepoState } from "./types";
 
 const DAY_SECS = 86400;
@@ -11,6 +12,7 @@ export function defaultThresholds(defaultIntervalSecs = 1800): AttentionThreshol
 		idle_worktree_days: 30,
 		far_behind_commits: 20,
 		pr_waiting_days: 3,
+		stale_plan_days: 30,
 		stale_machine_intervals: 2,
 		default_scan_interval_secs: defaultIntervalSecs,
 	};
@@ -28,29 +30,14 @@ export async function loadThresholds(
 	for (const row of res.results) {
 		const val = toInt(row.value_int, -1);
 		if (val < 0) continue;
-		switch (row.key) {
-			case "unpushed_days":
-				t.unpushed_days = val;
-				break;
-			case "dirty_default_days":
-				t.dirty_default_days = val;
-				break;
-			case "old_stash_days":
-				t.old_stash_days = val;
-				break;
-			case "idle_worktree_days":
-				t.idle_worktree_days = val;
-				break;
-			case "far_behind_commits":
-				t.far_behind_commits = val;
-				break;
-			case "pr_waiting_days":
-				t.pr_waiting_days = val;
-				break;
-			case "stale_machine_intervals":
-				t.stale_machine_intervals = val;
-				break;
-		}
+		if (row.key === "unpushed_days") t.unpushed_days = val;
+		else if (row.key === "dirty_default_days") t.dirty_default_days = val;
+		else if (row.key === "old_stash_days") t.old_stash_days = val;
+		else if (row.key === "idle_worktree_days") t.idle_worktree_days = val;
+		else if (row.key === "far_behind_commits") t.far_behind_commits = val;
+		else if (row.key === "pr_waiting_days") t.pr_waiting_days = val;
+		else if (row.key === "stale_plan_days") t.stale_plan_days = val;
+		else if (row.key === "stale_machine_intervals") t.stale_machine_intervals = val;
 	}
 	return t;
 }
@@ -238,7 +225,7 @@ export function evaluateRepoAttention(
 		});
 	}
 
-	// 6. Loose plan files
+	// 6. Loose plan files & 7. Stale open plans
 	if (repo.working_tree.plan_files.length > 0) {
 		const age = repo.working_tree.latest_dirty_mtime
 			? Math.max(0, nowSecs - repo.working_tree.latest_dirty_mtime)
@@ -255,6 +242,7 @@ export function evaluateRepoAttention(
 			computed_at: nowSecs,
 		});
 	}
+	items.push(...evaluateStalePlanAttention(machineId, repo, nowSecs, t.stale_plan_days));
 
 	return items;
 }

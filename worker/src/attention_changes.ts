@@ -3,6 +3,17 @@ import { clampLimit, toInt, toNullableInt } from "./db";
 import { isPinnedRepoKey, loadPinnedSet } from "./pins";
 import type { Env } from "./types";
 
+export interface PlanChangeEvent {
+	event_type: string;
+	machine_id: string;
+	repo_key: string;
+	plan_path: string;
+	title: string | null;
+	detail: string | null;
+	occurred_at: number;
+	pinned: boolean;
+}
+
 export interface AttentionChangeItem {
 	item_key: string;
 	kind: string;
@@ -33,6 +44,8 @@ export async function queryAttentionChanges(
 	resolved: AttentionChangeItem[];
 	appeared_count: number;
 	resolved_count: number;
+	plan_events: PlanChangeEvent[];
+	plan_events_count: number;
 	server_time: number;
 }> {
 	const since = Math.max(0, Math.trunc(filters.since));
@@ -102,12 +115,49 @@ export async function queryAttentionChanges(
 		.map(mapRow)
 		.filter((item) => (filters.pinned_only === true ? item.pinned : true));
 
+	let planEventsAll: PlanChangeEvent[] = [];
+	try {
+		const peWhere = ["occurred_at >= CAST(?1 AS INTEGER)"];
+		const peBinds: unknown[] = [since];
+		if (machine) {
+			peBinds.push(machine);
+			peWhere.push(`machine_id = ?${peBinds.length}`);
+		}
+		const peRes = await env.DB.prepare(
+			`SELECT event_type, machine_id, repo_key, plan_path, title, detail, occurred_at
+       FROM plan_events
+       WHERE ${peWhere.join(" AND ")}
+       ORDER BY occurred_at DESC, id DESC`,
+		)
+			.bind(...peBinds)
+			.all<Record<string, unknown>>();
+		planEventsAll = peRes.results
+			.map((r) => {
+				const repoKey = String(r.repo_key ?? "");
+				return {
+					event_type: String(r.event_type ?? ""),
+					machine_id: String(r.machine_id ?? ""),
+					repo_key: repoKey,
+					plan_path: String(r.plan_path ?? ""),
+					title: r.title ? String(r.title) : null,
+					detail: r.detail ? String(r.detail) : null,
+					occurred_at: toInt(r.occurred_at),
+					pinned: isPinnedRepoKey(pinnedSet, repoKey),
+				};
+			})
+			.filter((ev) => (filters.pinned_only === true ? ev.pinned : true));
+	} catch {
+		// Gracefully ignore if migration 0009 is not applied yet
+	}
+
 	return {
 		since,
 		appeared: appearedAll.slice(0, limit),
 		resolved: resolvedAll.slice(0, limit),
 		appeared_count: appearedAll.length,
 		resolved_count: resolvedAll.length,
+		plan_events: planEventsAll.slice(0, limit),
+		plan_events_count: planEventsAll.length,
 		server_time: nowSecs,
 	};
 }

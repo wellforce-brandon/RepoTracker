@@ -260,6 +260,7 @@ describe("MCP remote endpoint", () => {
 			"get_attention_config",
 			"get_history",
 			"get_overview",
+			"get_plan",
 			"get_repo",
 			"list_attention",
 			"list_changes",
@@ -301,6 +302,7 @@ describe("MCP remote endpoint", () => {
 			"get_attention_config",
 			"get_history",
 			"get_overview",
+			"get_plan",
 			"get_repo",
 			"list_attention",
 			"list_changes",
@@ -1038,9 +1040,10 @@ describe("MCP remote endpoint", () => {
 		const listBody = (await listRes.json()) as {
 			result: { tools: Array<{ name: string; annotations?: { readOnlyHint?: boolean } }> };
 		};
-		expect(listBody.result.tools.length).toBe(19);
+		expect(listBody.result.tools.length).toBe(20);
 		expect(listBody.result.tools.every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
 		expect(listBody.result.tools.some((t) => t.name === "list_changes")).toBe(true);
+		expect(listBody.result.tools.some((t) => t.name === "get_plan")).toBe(true);
 		expect(listBody.result.tools.some((t) => t.name === "pin_repo")).toBe(false);
 		expect(listBody.result.tools.some((t) => t.name === "request_remote_pull_safe")).toBe(false);
 		expect(listBody.result.tools.some((t) => t.name === "request_remote_t3_handoff")).toBe(false);

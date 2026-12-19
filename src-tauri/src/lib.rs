@@ -61,6 +61,7 @@ pub fn run() {
             commands::cleanup::remove_safe_worktree_cmd,
             commands::cleanup::batch_remove_safe_worktrees_cmd,
             commands::cleanup::delete_merged_branch_cmd,
+            commands::plans::update_plan_status_cmd,
             commands::github::fetch_github_repos,
             commands::github::check_gh_status,
             commands::pull_safety::review_repo_pull_safety_cmd,

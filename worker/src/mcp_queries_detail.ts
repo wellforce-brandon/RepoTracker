@@ -9,7 +9,10 @@ import {
 } from "./db";
 import { ToolRefusalError } from "./mcp_queries_overview";
 import { isPinnedRepoKey, loadPinnedSet } from "./pins";
+import { loadRepoAliasMap, resolveCanonicalRepoKey } from "./repo_identity";
 import type { Env, RepoState } from "./types";
+
+export { queryPullRequests } from "./mcp_queries_prs";
 
 const MAX_INLINE_ITEMS = 25;
 const DAY_SECS = 86400;
@@ -293,35 +296,34 @@ export async function queryCompareMachines(
 ) {
 	const limit = clampLimit(filters.limit, 25, 100);
 	const offset = decodeOffsetCursor(filters.cursor);
-	const pinnedSet = await loadPinnedSet(env.DB);
+	const [pinnedSet, aliasMap] = await Promise.all([loadPinnedSet(env.DB), loadRepoAliasMap(env)]);
+	const targetCanonical = filters.repo_key
+		? resolveCanonicalRepoKey(filters.repo_key, aliasMap)
+		: undefined;
 
 	const machineRows = await env.DB.prepare(
 		"SELECT machine_id FROM machines ORDER BY machine_id ASC",
 	).all<{ machine_id: string }>();
 	const allMachines = machineRows.results.map((m) => m.machine_id);
 
-	const rows = filters.repo_key
-		? await env.DB.prepare(
-				"SELECT machine_id, repo_key, name, state_json FROM latest_repo_state WHERE repo_key = ?1 ORDER BY machine_id ASC",
-			)
-				.bind(filters.repo_key)
-				.all<{ machine_id: string; repo_key: string; name: string; state_json: string }>()
-		: await env.DB.prepare(
-				"SELECT machine_id, repo_key, name, state_json FROM latest_repo_state ORDER BY repo_key ASC, machine_id ASC",
-			).all<{ machine_id: string; repo_key: string; name: string; state_json: string }>();
+	const rows = await env.DB.prepare(
+		"SELECT machine_id, repo_key, name, state_json FROM latest_repo_state ORDER BY repo_key ASC, machine_id ASC",
+	).all<{ machine_id: string; repo_key: string; name: string; state_json: string }>();
 
 	const grouped = new Map<
 		string,
 		Array<{ machine_id: string; name: string; state: RepoState | null }>
 	>();
 	for (const row of rows.results) {
-		const list = grouped.get(row.repo_key) ?? [];
+		const canonical = resolveCanonicalRepoKey(row.repo_key, aliasMap);
+		if (targetCanonical && canonical !== targetCanonical) continue;
+		const list = grouped.get(canonical) ?? [];
 		list.push({
 			machine_id: row.machine_id,
 			name: row.name,
 			state: parseRepoStateJson(row.state_json),
 		});
-		grouped.set(row.repo_key, list);
+		grouped.set(canonical, list);
 	}
 
 	const comparisons: Array<Record<string, unknown>> = [];
@@ -378,68 +380,6 @@ export async function queryCompareMachines(
 	return {
 		comparisons: slice,
 		total: orderedComparisons.length,
-		next_cursor: hasMore ? encodeOffsetCursor(offset + limit) : null,
-	};
-}
-
-export async function queryPullRequests(
-	env: Env,
-	filters: {
-		repo_key?: string;
-		failing_only?: boolean;
-		pinned_only?: boolean;
-		limit?: number;
-		cursor?: string;
-	},
-) {
-	const limit = clampLimit(filters.limit, 25, 100);
-	const offset = decodeOffsetCursor(filters.cursor);
-	const nowSecs = Math.floor(Date.now() / 1000);
-	const pinnedSet = await loadPinnedSet(env.DB);
-
-	const where: string[] = [];
-	const binds: unknown[] = [];
-	if (filters.repo_key) {
-		binds.push(filters.repo_key);
-		where.push(`repo_key = ?${binds.length}`);
-	}
-	if (filters.failing_only === true) {
-		where.push("checks_state IN ('failure', 'error')");
-	}
-	const whereSql = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
-
-	const rows = await env.DB.prepare(
-		`SELECT * FROM pull_requests ${whereSql}
-     ORDER BY updated_at ASC`,
-	)
-		.bind(...binds)
-		.all<Record<string, unknown>>();
-
-	const mapped = rows.results
-		.map((pr) => {
-			const updatedAt = toInt(pr.updated_at);
-			const repoKey = String(pr.repo_key ?? "");
-			return {
-				repo_key: repoKey,
-				pr_number: toInt(pr.pr_number),
-				title: String(pr.title ?? ""),
-				author: String(pr.author ?? ""),
-				draft: toInt(pr.draft) === 1,
-				review_state: String(pr.review_state ?? "pending"),
-				checks_state: String(pr.checks_state ?? "unknown"),
-				created_at: toInt(pr.created_at),
-				updated_at: updatedAt,
-				age_secs: Math.max(0, nowSecs - updatedAt),
-				url: String(pr.url ?? ""),
-				pinned: isPinnedRepoKey(pinnedSet, repoKey),
-			};
-		})
-		.filter((pr) => (filters.pinned_only === true ? pr.pinned : true));
-
-	const slice = mapped.slice(offset, offset + limit);
-	const hasMore = offset + limit < mapped.length;
-	return {
-		pull_requests: slice,
 		next_cursor: hasMore ? encodeOffsetCursor(offset + limit) : null,
 	};
 }

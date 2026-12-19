@@ -122,15 +122,20 @@ export async function mintGitHubAppJwt(
 	return `${signingInput}.${bytesToBase64Url(new Uint8Array(signature))}`;
 }
 
+export interface AppInstallationInfo {
+	id: number;
+	permissions: Record<string, string>;
+}
+
 export async function fetchAppInstallations(
 	jwt: string,
 	fetchImpl: FetchFn = fetch,
-): Promise<Map<string, number>> {
+): Promise<Map<string, AppInstallationInfo>> {
 	const res = await fetchImpl("https://api.github.com/app/installations?per_page=100", {
 		headers: {
 			Authorization: `Bearer ${jwt}`,
 			Accept: "application/vnd.github+json",
-			"User-Agent": "RepoTracker-Worker/1.15",
+			"User-Agent": "RepoTracker-Worker/1.18",
 		},
 	});
 	if (!res.ok) {
@@ -139,12 +144,17 @@ export async function fetchAppInstallations(
 	const data = (await res.json()) as Array<{
 		id?: number;
 		account?: { login?: string } | null;
+		permissions?: Record<string, string> | null;
 	}>;
-	const map = new Map<string, number>();
+	const map = new Map<string, AppInstallationInfo>();
 	for (const inst of data) {
 		const login = inst.account?.login?.trim().toLowerCase();
 		if (login && typeof inst.id === "number" && Number.isFinite(inst.id)) {
-			map.set(login, inst.id);
+			map.set(login, {
+				id: inst.id,
+				permissions:
+					inst.permissions && typeof inst.permissions === "object" ? inst.permissions : {},
+			});
 		}
 	}
 	return map;

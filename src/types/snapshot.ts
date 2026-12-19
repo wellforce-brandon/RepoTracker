@@ -52,9 +52,17 @@ export interface PlanEntry {
 	title: string | null;
 	open_tasks: number;
 	done_tasks: number;
+	partial_tasks?: number;
 	modified_at: number;
 	committed: boolean;
 	is_handoff: boolean;
+	frontmatter_status?: string | null;
+	body_status?: string | null;
+	frontmatter_branch?: string | null;
+	plan_id?: string | null;
+	source_branch?: string | null;
+	source_worktree?: string | null;
+	open_task_items?: string[];
 }
 
 export interface BranchState {
@@ -89,6 +97,9 @@ export interface RepoState {
 	stashes: StashEntry[];
 	branches: BranchState[];
 	plans?: PlanEntry[];
+	plans_truncated?: boolean;
+	changelog_versions?: string[];
+	changelog_titles?: string[];
 	pull_safety?: PullSafetyReport | null;
 	error: string | null;
 }

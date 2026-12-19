@@ -20,7 +20,7 @@ import {
 	wrapTool,
 } from "./mcp_helpers";
 import { ToolRefusalError } from "./mcp_queries_overview";
-import { queryPlans } from "./plans";
+import { queryPlanDetail, queryPlans } from "./plans";
 import type { Env } from "./types";
 
 function wrapDomain(run: () => Promise<unknown>) {
@@ -46,15 +46,19 @@ export function registerSnoozeAndPlanMcpTools(
 		{
 			title: "RepoTracker: List Plans and Unfinished Ideas",
 			description:
-				"RepoTracker plans: list Markdown plan files in tasks/ and plans/ across repositories with title, open checkbox count, done count, committed status, and last modified time. Duplicate plans across machines are grouped by default with a machines array and machine_details (pass deduplicate: false for raw per-machine rows).",
+				"RepoTracker plans: list Markdown plan files across tasks/, plans/, planning/, docs/plans/, .claude/plans/, root plan files, and worktrees with inferred status, source/confidence, family grouping (-plan/-spec/-handoff), checkbox counts, and cross-machine deduplication.",
 			inputSchema: z.object({
 				machine: optString(),
 				repo_key: optString(),
 				committed: optBool(),
 				has_open_tasks: optBool(),
 				include_handoffs: optBool(),
+				include_reference: optBool(),
+				status: optString(),
+				stale_days: optInt(),
 				pinned_only: optBool(),
 				deduplicate: optBool(),
+				group_families: optBool(),
 				limit: optInt(),
 				cursor: optString(),
 			}),
@@ -68,12 +72,46 @@ export function registerSnoozeAndPlanMcpTools(
 					committed: normBool(args.committed),
 					has_open_tasks: normBool(args.has_open_tasks),
 					include_handoffs: normBool(args.include_handoffs),
+					include_reference: normBool(args.include_reference),
+					status: normStr(args.status),
+					stale_days: normOptionalInt(args.stale_days),
 					pinned_only: normBool(args.pinned_only),
 					deduplicate: normBool(args.deduplicate) ?? true,
+					group_families: normBool(args.group_families),
 					limit: normInt(args.limit, 50, 1, 200),
 					cursor: normStr(args.cursor),
 				}),
 			),
+	);
+
+	server.registerTool(
+		"get_plan",
+		{
+			title: "RepoTracker: Get Plan Details and Open Items",
+			description:
+				"RepoTracker plan detail: return one plan's title, inferred status with source/confidence, linked branch/PR, family members, machine states, and unchecked checklist item texts.",
+			inputSchema: z.object({
+				repo_key: z.string().min(1),
+				path: z.string().min(1),
+				machine: optString(),
+				stale_days: optInt(),
+			}),
+			annotations: READ_ONLY_ANNOTATIONS,
+		},
+		(args) =>
+			wrapDomain(() => {
+				const repoKey = normStr(args.repo_key);
+				const planPath = normStr(args.path);
+				if (!repoKey || !planPath) {
+					throw new ToolRefusalError("invalid_arguments", "repo_key and path are required.");
+				}
+				return queryPlanDetail(env, {
+					repo_key: repoKey,
+					path: planPath,
+					machine: normStr(args.machine),
+					stale_days: normOptionalInt(args.stale_days),
+				});
+			}),
 	);
 
 	server.registerTool(

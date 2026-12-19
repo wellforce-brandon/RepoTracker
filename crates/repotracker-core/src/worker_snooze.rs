@@ -39,6 +39,17 @@ pub struct WorkerAttentionSnooze {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkerPlanFamilyMember {
+    pub path: String,
+    pub role: String,
+    pub title: Option<String>,
+    pub open_tasks: u32,
+    pub done_tasks: u32,
+    pub modified_at: i64,
+    pub committed: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorkerPlanItem {
     pub machine_id: String,
     pub repo_key: String,
@@ -49,9 +60,41 @@ pub struct WorkerPlanItem {
     pub title: Option<String>,
     pub open_tasks: u32,
     pub done_tasks: u32,
+    #[serde(default)]
+    pub partial_tasks: u32,
     pub modified_at: i64,
     pub committed: bool,
     pub is_handoff: bool,
+    #[serde(default)]
+    pub frontmatter_status: Option<String>,
+    #[serde(default)]
+    pub body_status: Option<String>,
+    #[serde(default)]
+    pub frontmatter_branch: Option<String>,
+    #[serde(default)]
+    pub plan_id: Option<String>,
+    #[serde(default)]
+    pub source_branch: Option<String>,
+    #[serde(default)]
+    pub source_worktree: Option<String>,
+    #[serde(default)]
+    pub open_task_items: Vec<String>,
+    #[serde(default)]
+    pub status: Option<String>,
+    #[serde(default)]
+    pub status_source: Option<String>,
+    #[serde(default)]
+    pub status_confidence: Option<f64>,
+    #[serde(default)]
+    pub linked_branch: Option<String>,
+    #[serde(default)]
+    pub linked_pr: Option<u64>,
+    #[serde(default)]
+    pub family_slug: Option<String>,
+    #[serde(default)]
+    pub family_members: Vec<WorkerPlanFamilyMember>,
+    #[serde(default)]
+    pub plans_truncated: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -178,7 +221,7 @@ pub async fn fetch_plans(
 ) -> Result<WorkerPlansResponse, String> {
     let base = normalize_server_url(server_url)?;
     let client = build_http_client()?;
-    let mut base_url = format!("{base}/v1/plans?limit=200");
+    let mut base_url = format!("{base}/v1/plans?limit=200&include_reference=true");
     if include_handoffs {
         base_url.push_str("&include_handoffs=true");
     }

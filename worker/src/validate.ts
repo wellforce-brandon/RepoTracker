@@ -65,9 +65,17 @@ export const planEntrySchema = z.object({
 	title: z.string().max(256).nullable(),
 	open_tasks: z.number().int().min(0),
 	done_tasks: z.number().int().min(0),
+	partial_tasks: z.number().int().min(0).optional(),
 	modified_at: z.number().int(),
 	committed: z.boolean(),
 	is_handoff: z.boolean(),
+	frontmatter_status: z.string().max(64).nullable().optional(),
+	body_status: z.string().max(64).nullable().optional(),
+	frontmatter_branch: z.string().max(256).nullable().optional(),
+	plan_id: z.string().max(160).nullable().optional(),
+	source_branch: z.string().max(256).nullable().optional(),
+	source_worktree: z.string().max(1024).nullable().optional(),
+	open_task_items: z.array(z.string().max(256)).max(100).optional(),
 });
 
 export const branchStateSchema = z.object({
@@ -132,7 +140,10 @@ export const repoStateSchema = z.object({
 	worktrees: z.array(worktreeStateSchema).max(1000),
 	stashes: z.array(stashEntrySchema).max(500),
 	branches: z.array(branchStateSchema).max(2000),
-	plans: z.array(planEntrySchema).max(200).optional(),
+	plans: z.array(planEntrySchema).max(1000).optional(),
+	plans_truncated: z.boolean().optional(),
+	changelog_versions: z.array(z.string().max(64)).max(100).optional(),
+	changelog_titles: z.array(z.string().max(160)).max(120).optional(),
 	pull_safety: pullSafetyReportSchema.nullable().optional(),
 	error: z.string().max(2048).nullable(),
 });

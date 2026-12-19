@@ -1,7 +1,8 @@
 import type { Context } from "hono";
 import { recomputeAttentionForMachine } from "./attention";
 import { authenticateMachine } from "./auth";
-import { toInt } from "./db";
+import { parseRepoStateJson, toInt } from "./db";
+import { inferPlanStatus } from "./plan_status";
 import type { Env, RepoState } from "./types";
 import {
 	completeSnapshotPayloadSchema,
@@ -87,7 +88,66 @@ export async function handleIngestRepos(c: Context<{ Bindings: Env }>): Promise<
 			).bind(snapshotId, auth.machineId, body.scanned_at, receivedAt),
 		];
 
+		// Capture previous plans per repo to emit plan_appeared / plan_done events
+		const prevRepoStates = new Map<string, RepoState>();
+		if (body.repos.length > 0) {
+			const prevRows = await c.env.DB.prepare(
+				"SELECT repo_key, state_json FROM latest_repo_state WHERE machine_id = ?1",
+			)
+				.bind(auth.machineId)
+				.all<{ repo_key: string; state_json: string }>();
+			for (const r of prevRows.results) {
+				const parsedPrev = parseRepoStateJson(r.state_json);
+				if (parsedPrev) prevRepoStates.set(r.repo_key, parsedPrev);
+			}
+		}
+
+		const planEventStmts: D1PreparedStatement[] = [];
 		for (const repo of body.repos) {
+			const prev = prevRepoStates.get(repo.repo_key);
+			const nextPlans = repo.plans ?? [];
+			if (prev && nextPlans.length > 0) {
+				const prevByPath = new Map((prev.plans ?? []).map((p) => [p.path.toLowerCase(), p]));
+				for (const plan of nextPlans) {
+					if (plan.is_handoff) continue;
+					const key = plan.path.toLowerCase();
+					const oldPlan = prevByPath.get(key);
+					const nextInf = inferPlanStatus(plan, repo, [], receivedAt, 30);
+					if (!oldPlan) {
+						planEventStmts.push(
+							c.env.DB.prepare(
+								`INSERT INTO plan_events (event_type, machine_id, repo_key, plan_path, title, detail, occurred_at)
+                 VALUES ('plan_appeared', ?1, ?2, ?3, ?4, ?5, CAST(?6 AS INTEGER))`,
+							).bind(
+								auth.machineId,
+								repo.repo_key,
+								plan.path,
+								plan.title,
+								`status=${nextInf.status} (${nextInf.status_source})`,
+								receivedAt,
+							),
+						);
+					} else {
+						const prevInf = inferPlanStatus(oldPlan, prev, [], receivedAt, 30);
+						if (prevInf.status !== "done" && nextInf.status === "done") {
+							planEventStmts.push(
+								c.env.DB.prepare(
+									`INSERT INTO plan_events (event_type, machine_id, repo_key, plan_path, title, detail, occurred_at)
+                   VALUES ('plan_done', ?1, ?2, ?3, ?4, ?5, CAST(?6 AS INTEGER))`,
+								).bind(
+									auth.machineId,
+									repo.repo_key,
+									plan.path,
+									plan.title,
+									`completed via ${nextInf.status_source}`,
+									receivedAt,
+								),
+							);
+						}
+					}
+				}
+			}
+
 			const counts = summarizeRepoCounts(repo);
 			const stateJson = JSON.stringify(repo);
 
@@ -167,6 +227,13 @@ export async function handleIngestRepos(c: Context<{ Bindings: Env }>): Promise<
 		}
 
 		await c.env.DB.batch(stmts);
+		if (planEventStmts.length > 0) {
+			try {
+				await c.env.DB.batch(planEventStmts.slice(0, 100));
+			} catch {
+				// Gracefully ignore if migration 0009 is not applied yet
+			}
+		}
 		return c.json({ ok: true, snapshot_id: snapshotId, accepted: body.repos.length });
 	} catch (err) {
 		console.error("ingest_repos_error", err instanceof Error ? err.name : typeof err);

@@ -25,6 +25,10 @@ pub async fn scan_local_snapshot(
         auto_fetch_interval_secs: u64::from(cfg.auto_fetch_interval_hours.max(1)) * 3600,
         redact_subjects: cfg.redact_subjects,
         redacted_repos: cfg.redacted_repos,
+        plan_max_per_repo: cfg.plan_max_per_repo,
+        plan_globs: cfg.plan_globs,
+        repo_plan_globs: cfg.repo_plan_globs,
+        repo_aliases: cfg.repo_aliases,
         ..ProbeOptions::default()
     };
 

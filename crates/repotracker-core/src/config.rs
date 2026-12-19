@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -13,9 +14,14 @@ fn default_handoff_dir() -> String {
 }
 
 pub const DEFAULT_AUTO_FETCH_INTERVAL_HOURS: u32 = 24;
+pub const DEFAULT_PLAN_MAX_PER_REPO: usize = 500;
 
 fn default_auto_fetch_interval_hours() -> u32 {
     DEFAULT_AUTO_FETCH_INTERVAL_HOURS
+}
+
+fn default_plan_max_per_repo() -> usize {
+    DEFAULT_PLAN_MAX_PER_REPO
 }
 
 #[derive(Debug, Error)]
@@ -51,6 +57,14 @@ pub struct AppScannerConfig {
     pub auto_fetch_repos: Vec<String>,
     #[serde(default = "default_auto_fetch_interval_hours")]
     pub auto_fetch_interval_hours: u32,
+    #[serde(default = "default_plan_max_per_repo")]
+    pub plan_max_per_repo: usize,
+    #[serde(default)]
+    pub plan_globs: Vec<String>,
+    #[serde(default)]
+    pub repo_plan_globs: BTreeMap<String, Vec<String>>,
+    #[serde(default)]
+    pub repo_aliases: BTreeMap<String, String>,
 }
 
 impl Default for AppScannerConfig {
@@ -77,6 +91,10 @@ impl Default for AppScannerConfig {
             allow_remote_actions: false,
             auto_fetch_repos: Vec::new(),
             auto_fetch_interval_hours: DEFAULT_AUTO_FETCH_INTERVAL_HOURS,
+            plan_max_per_repo: DEFAULT_PLAN_MAX_PER_REPO,
+            plan_globs: Vec::new(),
+            repo_plan_globs: BTreeMap::new(),
+            repo_aliases: BTreeMap::new(),
         }
     }
 }

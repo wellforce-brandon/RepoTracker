@@ -80,6 +80,7 @@ export function DashboardMainContent(props: DashboardMainContentProps) {
 				machines={props.workerMachines}
 				workerConfigured={props.workerConfigured}
 				onSelectPlanRepo={props.onSelectPlanRepo}
+				onRefreshLocalPlans={props.onFetchLocalSnapshot}
 			/>
 		);
 	}

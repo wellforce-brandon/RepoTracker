@@ -1,18 +1,20 @@
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, UNIX_EPOCH};
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
+use crate::config::DEFAULT_PLAN_MAX_PER_REPO;
 use crate::probe_parse::{
     parse_for_each_ref_basic, parse_for_each_ref_with_ab, parse_last_commit, parse_space_pair,
     parse_stash_list, parse_stash_numstat, parse_status_v2_z,
 };
-use crate::probe_plans::probe_plans;
+use crate::probe_plans::{probe_changelog, probe_plans, PlanProbeConfig};
 use crate::probe_worktree::probe_worktrees;
 use crate::process::{run_git, run_git_bytes, GitCommandOptions};
 use crate::pull_safety::analyze_pull_safety;
-use crate::remote::build_repo_key;
+use crate::remote::build_repo_key_with_aliases;
 use crate::schema::{BranchState, CommitInfo, RepoState, StashEntry, WorkingTree};
 
 const MAX_DIRTY_MTIME_CHECKS: usize = 200;
@@ -32,6 +34,10 @@ pub struct ProbeOptions {
     pub worktree_concurrency: usize,
     pub worktree_budget: Duration,
     pub max_worktree_probes: usize,
+    pub plan_max_per_repo: usize,
+    pub plan_globs: Vec<String>,
+    pub repo_plan_globs: BTreeMap<String, Vec<String>>,
+    pub repo_aliases: BTreeMap<String, String>,
 }
 
 impl Default for ProbeOptions {
@@ -48,6 +54,10 @@ impl Default for ProbeOptions {
             worktree_concurrency: 8,
             worktree_budget: Duration::from_secs(25),
             max_worktree_probes: 250,
+            plan_max_per_repo: DEFAULT_PLAN_MAX_PER_REPO,
+            plan_globs: Vec::new(),
+            repo_plan_globs: BTreeMap::new(),
+            repo_aliases: BTreeMap::new(),
         }
     }
 }
@@ -69,7 +79,8 @@ pub async fn probe_repo(repo_path: &Path, machine_id: &str, opts: &ProbeOptions)
         .ok()
         .map(|u| u.trim().to_string())
         .filter(|u| !u.is_empty());
-    let repo_key = build_repo_key(remote_url.as_deref(), machine_id, repo_path);
+    let repo_key =
+        build_repo_key_with_aliases(remote_url.as_deref(), machine_id, repo_path, &opts.repo_aliases);
     let should_redact = opts.redact_subjects
         || opts.redacted_repos.iter().any(|entry| {
             let trimmed = entry.trim();
@@ -145,7 +156,19 @@ pub async fn probe_repo(repo_path: &Path, machine_id: &str, opts: &ProbeOptions)
 
     let worktrees =
         probe_worktrees(repo_path, &working_tree, &branches, opts, &git_opts).await;
-    let plans = probe_plans(repo_path, should_redact, &git_opts).await;
+    let effective_globs = opts
+        .repo_plan_globs
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case(&repo_key) || k.eq_ignore_ascii_case(&name))
+        .map(|(_, v)| v.clone())
+        .unwrap_or_else(|| opts.plan_globs.clone());
+    let plan_cfg = PlanProbeConfig {
+        max_plans_per_repo: opts.plan_max_per_repo,
+        plan_globs: effective_globs,
+    };
+    let (plans, plans_truncated) =
+        probe_plans(repo_path, &worktrees, should_redact, &plan_cfg, &git_opts).await;
+    let (changelog_versions, changelog_titles) = probe_changelog(repo_path, should_redact).await;
     let pull_safety = analyze_pull_safety(
         repo_path,
         &status,
@@ -179,6 +202,9 @@ pub async fn probe_repo(repo_path: &Path, machine_id: &str, opts: &ProbeOptions)
         stashes,
         branches,
         plans,
+        plans_truncated,
+        changelog_versions,
+        changelog_titles,
         pull_safety: Some(pull_safety),
         error: None,
     }
@@ -211,6 +237,9 @@ fn error_repo_state(
         stashes: Vec::new(),
         branches: Vec::new(),
         plans: Vec::new(),
+        plans_truncated: false,
+        changelog_versions: Vec::new(),
+        changelog_titles: Vec::new(),
         pull_safety: None,
         error: Some(err),
     }

@@ -167,6 +167,12 @@
         "path"
       ],
       "properties": {
+        "body_status": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "committed": {
           "type": "boolean"
         },
@@ -175,6 +181,18 @@
           "format": "uint32",
           "minimum": 0.0
         },
+        "frontmatter_branch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "frontmatter_status": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "is_handoff": {
           "type": "boolean"
         },
@@ -182,13 +200,42 @@
           "type": "integer",
           "format": "int64"
         },
+        "open_task_items": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "open_tasks": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "partial_tasks": {
           "type": "integer",
           "format": "uint32",
           "minimum": 0.0
         },
         "path": {
           "type": "string"
+        },
+        "plan_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source_branch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source_worktree": {
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "title": {
           "type": [
@@ -344,6 +391,18 @@
             "$ref": "#/definitions/BranchState"
           }
         },
+        "changelog_titles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "changelog_versions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "current_branch": {
           "type": [
             "string",
@@ -406,6 +465,9 @@
           "items": {
             "$ref": "#/definitions/PlanEntry"
           }
+        },
+        "plans_truncated": {
+          "type": "boolean"
         },
         "pull_safety": {
           "anyOf": [

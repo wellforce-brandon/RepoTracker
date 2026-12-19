@@ -1,18 +1,28 @@
 import {
+	IconArchive,
+	IconCheck,
 	IconChecklist,
 	IconCircleCheck,
 	IconFileText,
 	IconFolder,
+	IconGitBranch,
 	IconServer,
+	IconTrash,
 } from "@tabler/icons-react";
 import { cn } from "@/lib/cn";
+import type { PlanStatus, WritablePlanStatus } from "@/types/cleanup";
 import type { GroupedPlanItem, GroupedPlanMachine } from "@/types/plans";
 
 export const PLANS_GRID_COLS =
-	"sm:grid sm:grid-cols-[minmax(0,1fr)_155px_200px_104px] lg:grid-cols-[minmax(0,1fr)_180px_235px_112px] sm:items-center sm:gap-3";
+	"sm:grid sm:grid-cols-[minmax(0,1fr)_150px_190px_138px] lg:grid-cols-[minmax(0,1fr)_170px_215px_165px] sm:items-center sm:gap-3";
 
 interface PlanRowProps {
 	group: GroupedPlanItem;
+	localRepoPath: string | null;
+	triageMode?: boolean;
+	selected?: boolean;
+	onToggleSelect?: (groupKey: string) => void;
+	onRequestStatusUpdate?: (group: GroupedPlanItem, status: WritablePlanStatus) => void;
 	onSelectPlanRepo: (machineId: string, repoKey: string) => void;
 }
 
@@ -32,38 +42,106 @@ function buildMachineTooltip(m: GroupedPlanMachine): string {
 	return `${m.displayName}: ${parts.join(", ")}. Click to open repo.`;
 }
 
-export function PlanRow({ group, onSelectPlanRepo }: PlanRowProps) {
+function statusPillClasses(status: PlanStatus): string {
+	switch (status) {
+		case "done":
+			return "bg-success/15 text-success border-success/35";
+		case "active":
+			return "bg-primary/15 text-primary border-primary/35";
+		case "stale":
+			return "bg-warning/20 text-warning border-warning/40";
+		case "dropped":
+		case "superseded":
+			return "bg-destructive/15 text-destructive border-destructive/35";
+		case "parked":
+			return "bg-muted text-muted-foreground border-border";
+		case "reference":
+			return "bg-accent/50 text-accent-foreground border-border";
+		default:
+			return "bg-muted/70 text-muted-foreground border-border";
+	}
+}
+
+export function PlanRow({
+	group,
+	localRepoPath,
+	triageMode = false,
+	selected = false,
+	onToggleSelect,
+	onRequestStatusUpdate,
+	onSelectPlanRepo,
+}: PlanRowProps) {
 	const openPrimary = () => onSelectPlanRepo(group.primaryMachineId, group.repoKey);
+	const canWriteLocal = Boolean(localRepoPath && !group.sourceWorktree && onRequestStatusUpdate);
+	const companions = group.familyMembers.filter(
+		(m) => m.path.toLowerCase() !== group.path.toLowerCase(),
+	);
+	const confidencePct = Math.round(group.statusConfidence * 100);
+	const statusTitle = `Status: ${group.status} (${group.statusSource}, ${confidencePct}% confidence)`;
 
 	return (
 		<div
 			className={cn(
 				"flex flex-col gap-2 px-4 py-3 transition-colors hover:bg-muted/40",
+				selected && "bg-primary/5",
 				PLANS_GRID_COLS,
 			)}
 		>
 			<div className="min-w-0 space-y-1">
-				<div className="flex flex-wrap items-center gap-2">
+				<div className="flex flex-wrap items-center gap-1.5">
+					{triageMode && onToggleSelect && (
+						<input
+							type="checkbox"
+							aria-label={`Select ${group.title ?? group.path}`}
+							disabled={!canWriteLocal}
+							checked={selected}
+							onChange={() => onToggleSelect(group.groupKey)}
+							className="h-3.5 w-3.5 rounded border-border disabled:opacity-40"
+						/>
+					)}
 					<button
 						type="button"
 						onClick={openPrimary}
-						className="inline-flex min-w-0 items-center gap-2 text-left hover:underline"
+						className="inline-flex min-w-0 items-center gap-1.5 text-left hover:underline"
 					>
 						<IconFileText size={14} className="shrink-0 text-primary" />
 						<span className="truncate text-sm font-medium text-foreground">
 							{group.title ?? "(title redacted)"}
 						</span>
 					</button>
+					<span
+						title={statusTitle}
+						className={cn(
+							"rounded border px-1.5 py-0.5 text-[10px] font-medium",
+							statusPillClasses(group.status),
+						)}
+					>
+						{group.status}
+						{group.statusSource !== "frontmatter" && ` · ${group.statusSource}`}
+					</span>
 					{group.hasUncommitted && (
 						<span className="rounded bg-warning/20 px-1.5 py-0.5 text-[10px] font-medium text-warning">
 							uncommitted
 						</span>
 					)}
-					{group.isHandoff && (
-						<span className="rounded bg-primary/15 px-1.5 py-0.5 text-[10px] text-primary">
-							handoff
+					{group.sourceBranch && (
+						<span
+							title={`Worktree: ${group.sourceWorktree ?? ""}`}
+							className="inline-flex items-center gap-0.5 rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground"
+						>
+							<IconGitBranch size={10} />
+							{group.sourceBranch}
 						</span>
 					)}
+					{companions.map((c) => (
+						<span
+							key={c.path}
+							title={c.path}
+							className="rounded border border-border bg-muted/60 px-1.5 py-0.5 text-[10px] text-muted-foreground"
+						>
+							+{c.role}
+						</span>
+					))}
 				</div>
 				<button
 					type="button"
@@ -113,16 +191,12 @@ export function PlanRow({ group, onSelectPlanRepo }: PlanRowProps) {
 				})}
 			</div>
 
-			<button
-				type="button"
-				onClick={openPrimary}
-				className="flex shrink-0 flex-col items-start gap-1 sm:items-end sm:justify-self-end sm:text-right"
-			>
+			<div className="flex shrink-0 flex-col items-start gap-1 sm:items-end sm:justify-self-end sm:text-right">
 				<div className="flex items-center gap-1.5 text-xs">
-					{group.openTasks > 0 ? (
+					{group.openTasks > 0 || group.partialTasks > 0 ? (
 						<span className="inline-flex items-center gap-1 rounded bg-warning/20 px-2 py-0.5 font-mono text-[11px] font-medium text-warning">
 							<IconChecklist size={12} />
-							{group.openTasks} open
+							{group.openTasks} open{group.partialTasks > 0 ? ` · ${group.partialTasks}~` : ""}
 						</span>
 					) : (
 						<span className="inline-flex items-center gap-1 rounded bg-success/15 px-2 py-0.5 font-mono text-[11px] text-success">
@@ -131,10 +205,43 @@ export function PlanRow({ group, onSelectPlanRepo }: PlanRowProps) {
 						</span>
 					)}
 				</div>
-				<span className="text-[11px] text-muted-foreground">
-					{formatPlanDate(group.modifiedAt)}
-				</span>
-			</button>
+				<div className="flex items-center gap-1">
+					{canWriteLocal && onRequestStatusUpdate && (
+						<>
+							<button
+								type="button"
+								title="Mark done (writes status: done to local file)"
+								onClick={() => onRequestStatusUpdate(group, "done")}
+								className="inline-flex items-center gap-0.5 rounded border border-border bg-card px-1.5 py-0.5 text-[10px] text-muted-foreground hover:border-success/50 hover:text-success"
+							>
+								<IconCheck size={10} />
+								Done
+							</button>
+							<button
+								type="button"
+								title="Park plan (writes status: parked to local file)"
+								onClick={() => onRequestStatusUpdate(group, "parked")}
+								className="inline-flex items-center gap-0.5 rounded border border-border bg-card px-1.5 py-0.5 text-[10px] text-muted-foreground hover:text-foreground"
+							>
+								<IconArchive size={10} />
+								Park
+							</button>
+							<button
+								type="button"
+								title="Drop plan (writes status: dropped to local file)"
+								onClick={() => onRequestStatusUpdate(group, "dropped")}
+								className="inline-flex items-center gap-0.5 rounded border border-border bg-card px-1.5 py-0.5 text-[10px] text-muted-foreground hover:border-destructive/50 hover:text-destructive"
+							>
+								<IconTrash size={10} />
+								Drop
+							</button>
+						</>
+					)}
+					<span className="text-[11px] text-muted-foreground">
+						{formatPlanDate(group.modifiedAt)}
+					</span>
+				</div>
+			</div>
 		</div>
 	);
 }

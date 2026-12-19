@@ -92,7 +92,7 @@ Offload to subagents: online research, doc fetching, log analysis, codebase expl
 
 - Phase-based: Foundation, Core, Polish, Ship. No timelines.
 - Plan in one session, execute in another.
-- Save every plan to `tasks/`. Use `spec-developer` for big features.
+- Save every plan to `tasks/` as `YYYY-MM-DD-slug.md` with YAML frontmatter (`status: active | done | dropped | parked`, optional `branch:`), and keep `status:` current when creating, finishing, or abandoning a plan. Use `spec-developer` for big features.
 - Every plan ends with a **Lessons Learned / Gotchas** section. Route discoveries to LL-G via `/add-lesson`.
 
 ## Context Management

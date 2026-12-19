@@ -9,6 +9,7 @@ export interface Env {
 	ADMIN_MACHINE_IDS?: string;
 	ALLOWED_HOSTNAMES?: string;
 	DEFAULT_SCAN_INTERVAL_SECS?: string;
+	REPO_ALIASES_JSON?: string;
 }
 
 export interface MachineInfo {
@@ -65,14 +66,55 @@ export interface StashEntry {
 	files?: string[];
 }
 
-export interface PlanEntry {
+export type PlanStatus =
+	| "active"
+	| "done"
+	| "dropped"
+	| "parked"
+	| "superseded"
+	| "stale"
+	| "reference"
+	| "unknown";
+
+export type PlanStatusSource =
+	| "frontmatter"
+	| "status_line"
+	| "checkboxes"
+	| "merged_branch"
+	| "merged_pr"
+	| "changelog"
+	| "age"
+	| "path"
+	| "unknown";
+
+export type PlanFamilyRole = "plan" | "spec" | "handoff";
+
+export interface PlanFamilyMember {
 	path: string;
+	role: PlanFamilyRole;
 	title: string | null;
 	open_tasks: number;
 	done_tasks: number;
 	modified_at: number;
 	committed: boolean;
+}
+
+export interface PlanEntry {
+	path: string;
+	title: string | null;
+	open_tasks: number;
+	done_tasks: number;
+	partial_tasks?: number;
+	modified_at: number;
+	committed: boolean;
 	is_handoff: boolean;
+	frontmatter_status?: string | null;
+	body_status?: string | null;
+	frontmatter_branch?: string | null;
+	plan_id?: string | null;
+	source_branch?: string | null;
+	source_worktree?: string | null;
+	open_task_items?: string[];
 }
 
 export interface BranchState {
@@ -137,6 +179,9 @@ export interface RepoState {
 	stashes: StashEntry[];
 	branches: BranchState[];
 	plans?: PlanEntry[];
+	plans_truncated?: boolean;
+	changelog_versions?: string[];
+	changelog_titles?: string[];
 	pull_safety?: PullSafetyReport | null;
 	error: string | null;
 }
@@ -155,6 +200,16 @@ export interface PullRequestRow {
 	synced_at: number;
 }
 
+export interface MergedPullRequestRow {
+	repo_key: string;
+	pr_number: number;
+	title: string;
+	head_ref_name: string | null;
+	merged_at: number;
+	url: string;
+	synced_at: number;
+}
+
 export type AttentionKind =
 	| "unpushed_work"
 	| "dirty_default_branch"
@@ -162,6 +217,7 @@ export type AttentionKind =
 	| "idle_worktree"
 	| "far_behind"
 	| "loose_plan_files"
+	| "stale_plan"
 	| "pr_waiting"
 	| "stale_machine"
 	| "github_sync_missing";
@@ -187,6 +243,7 @@ export interface AttentionThresholds {
 	idle_worktree_days: number;
 	far_behind_commits: number;
 	pr_waiting_days: number;
+	stale_plan_days: number;
 	stale_machine_intervals: number;
 	default_scan_interval_secs: number;
 }

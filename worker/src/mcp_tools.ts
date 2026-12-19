@@ -252,11 +252,13 @@ export function createRepoTrackerMcpServer(env: Env, scope: McpScope = "write"):
 		{
 			title: "RepoTracker: List Open Pull Requests",
 			description:
-				"RepoTracker GitHub PRs: list synced open GitHub pull requests with draft status, review state, and CI checks state.",
+				"RepoTracker GitHub PRs: list synced open GitHub pull requests with draft status, review state, CI checks state, and bot PR grouping/summary (dependabot, Vercel, renovate, etc.).",
 			inputSchema: z.object({
 				repo_key: optString(),
 				failing_only: optBool(),
 				pinned_only: optBool(),
+				include_bots: optBool(),
+				group_bots: optBool(),
 				limit: optInt(),
 				cursor: optString(),
 			}),
@@ -268,6 +270,8 @@ export function createRepoTrackerMcpServer(env: Env, scope: McpScope = "write"):
 					repo_key: normStr(args.repo_key),
 					failing_only: normBool(args.failing_only),
 					pinned_only: normBool(args.pinned_only),
+					include_bots: normBool(args.include_bots),
+					group_bots: normBool(args.group_bots),
 					limit: normInt(args.limit, 25, 1, 100),
 					cursor: normStr(args.cursor),
 				}),
