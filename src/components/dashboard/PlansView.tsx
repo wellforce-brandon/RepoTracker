@@ -6,7 +6,7 @@ import type { WorkerPlanItem } from "@/types/cleanup";
 import { groupPlansAcrossMachines } from "@/types/plans";
 import type { Snapshot } from "@/types/snapshot";
 import type { WorkerMachineSummary } from "@/types/worker";
-import { PlanRow } from "./PlanRow";
+import { PLANS_GRID_COLS, PlanRow } from "./PlanRow";
 
 interface PlansViewProps {
 	localSnapshot: Snapshot | null;
@@ -219,6 +219,17 @@ export function PlansView({
 				</div>
 			) : (
 				<div className="flex-1 overflow-auto rounded-lg border border-border bg-card">
+					<div
+						className={cn(
+							"sticky top-0 z-10 hidden border-b border-border bg-card/95 px-4 py-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground backdrop-blur",
+							PLANS_GRID_COLS,
+						)}
+					>
+						<span>Plan</span>
+						<span>Repository</span>
+						<span>Machines</span>
+						<span className="text-right">Tasks</span>
+					</div>
 					<div className="divide-y divide-border">
 						{filtered.map((group) => (
 							<PlanRow key={group.groupKey} group={group} onSelectPlanRepo={onSelectPlanRepo} />

@@ -299,11 +299,13 @@ pub async fn detect_t3_status() -> T3Status {
     }
 }
 
-fn is_missing_project_error(stderr: &str) -> bool {
-    let low = stderr.to_ascii_lowercase();
+pub fn is_missing_project_error(output: &str) -> bool {
+    let low = output.to_ascii_lowercase();
     low.contains("project")
         && (low.contains("not found")
             || low.contains("no project")
+            || low.contains("no t3 code project")
+            || low.contains("project matches")
             || low.contains("unknown project")
             || low.contains("not registered"))
 }
@@ -420,8 +422,12 @@ pub async fn launch_t3_handoff(req: &T3LaunchRequest) -> Result<T3LaunchResult, 
     .await?;
 
     if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        if is_missing_project_error(&stderr) {
+        let combined = format!(
+            "{}\n{}",
+            String::from_utf8_lossy(&output.stderr),
+            String::from_utf8_lossy(&output.stdout)
+        );
+        if is_missing_project_error(&combined) {
             let add_out = run_t3_output(
                 &bin,
                 &["project", "add", &repo_path_str],
@@ -431,7 +437,9 @@ pub async fn launch_t3_handoff(req: &T3LaunchRequest) -> Result<T3LaunchResult, 
             .await?;
             if !add_out.status.success() {
                 let add_err = String::from_utf8_lossy(&add_out.stderr).trim().to_string();
-                return Err(format!("Failed to register project in T3 Code: {add_err}"));
+                let add_stdout = String::from_utf8_lossy(&add_out.stdout).trim().to_string();
+                let detail = if !add_err.is_empty() { add_err } else { add_stdout };
+                return Err(format!("Failed to register project in T3 Code: {detail}"));
             }
             output = run_thread_start_once(
                 &bin,

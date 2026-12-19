@@ -79,8 +79,8 @@ export function PullReviewRow({
 							{item.repo.name}
 						</span>
 						{showMachine && (
-							<span className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-								<IconServer size={10} />
+							<span className="inline-flex items-center gap-1 rounded-full border border-primary/35 bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-accent-foreground">
+								<IconServer size={10} className="text-primary" />
 								{item.machineName}
 							</span>
 						)}

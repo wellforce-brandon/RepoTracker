@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.17.2.0] - 2026-12-18
+
+### Fixed
+- **T3 Code Auto-Project Registration Matcher**: Updated `is_missing_project_error` in `crates/repotracker-core/src/t3_launcher.rs` to also match `"no t3 code project"` and `"project matches"`, inspect combined `stderr` + `stdout` before auto-running `t3 project add <repo_path>`, and fall back to `stdout` when reporting registration errors, with unit tests in `crates/repotracker-core/tests/t3_launcher_integration.rs`
+
+### Changed
+- **Plans Column Layout & Machine Pill Styling**: Separated `Plan`, `Repository`, `Machines`, and `Tasks` into dedicated aligned columns with a sticky header (`PlanRow.tsx`, `PlansView.tsx`), styled repository tags as bordered monospace chips with `IconFolder`, and gave machine pills a distinct rounded-full primary-tinted look with blue `IconServer` across Plans and Pull Review (`PullReviewRow.tsx`)
+- Bumped workspace crates and Tauri app (`1.17.2` / `1.17.2.0`); Worker remains on `1.17.1`
+
 ## [1.17.1.0] - 2026-12-18
 
 ### Added

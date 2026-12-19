@@ -2,8 +2,8 @@ use std::fs;
 use std::time::Duration;
 
 use repotracker_core::t3_launcher::{
-    parse_t3_thread_start_output, resolve_latest_runtime_version, sanitize_title,
-    validate_provider_model, ParsedT3Thread,
+    is_missing_project_error, parse_t3_thread_start_output, resolve_latest_runtime_version,
+    sanitize_title, validate_provider_model, ParsedT3Thread,
 };
 
 #[test]
@@ -68,4 +68,25 @@ fn resolves_newest_runtime_version_binary() {
     let found = resolve_latest_runtime_version(&tmp, "t3").unwrap();
     assert_eq!(found, v2.join("t3"));
     let _ = fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn detects_missing_project_errors() {
+    assert!(is_missing_project_error(
+        "No T3 Code project matches 'C:\\Github\\MyRepo'. Pass a project id or a path inside a project."
+    ));
+    assert!(is_missing_project_error(
+        r#"{"error":"No T3 Code project matches '/home/brandon/repos/demo'"}"#
+    ));
+    assert!(is_missing_project_error("Project not found"));
+    assert!(is_missing_project_error("No project registered for path"));
+    assert!(is_missing_project_error("Unknown project id"));
+    assert!(is_missing_project_error("Project is not registered"));
+
+    assert!(!is_missing_project_error(""));
+    assert!(!is_missing_project_error("Authentication failed"));
+    assert!(!is_missing_project_error("Failed to connect to T3 Code server"));
+    assert!(!is_missing_project_error(
+        "Project directory is not a git repository"
+    ));
 }
