@@ -1,23 +1,23 @@
 # RepoTracker AI Handoff Checkpoint
 
-**Updated:** 2026-12-18 (v1.17.0 Live: One-Click T3 Code Handoff Launcher for Colt-Shine and Pendragon Verified)
+**Updated:** 2026-12-18 (v1.17.1 Live: Cross-Machine Plan Deduplication in Desktop UI and MCP `list_plans`)
 **Repo:** `C:\Github\RepoTracker` (`wellforce-brandon/RepoTracker`)
-**Branch:** `main` (`62082ab` plus this docs checkpoint; clean working tree)
+**Branch:** `main` (`eb3d6f7` plus this docs checkpoint; clean working tree)
 
 ---
 
 ## 1. Current Deployed Baseline (Live Production)
 
-- **Desktop App Release:** Signed NSIS release **`v1.17.0`** live at `https://github.com/wellforce-brandon/RepoTracker/releases/tag/v1.17.0` (commit `62082ab`, CI run `50410090856`, assets: `RepoTracker_1.17.0_x64-setup.exe`, `.sig`, `latest.json`). Previous signed releases: `v1.16.0` (CI run `50408806878`) and `v1.15.0` (CI run `50405851458`).
+- **Desktop App Release:** Signed NSIS release **`v1.17.1`** live at `https://github.com/wellforce-brandon/RepoTracker/releases/tag/v1.17.1` (commit `eb3d6f7`, CI run `50444257070`, assets: `RepoTracker_1.17.1_x64-setup.exe`, `.sig`, `latest.json`). Previous signed releases: `v1.17.0` (CI run `50410090856`), `v1.16.0` (CI run `50408806878`), and `v1.15.0` (CI run `50405851458`).
 - **Cloudflare Worker & D1 (Personal Account ONLY):**
   - Account email: `rememberdafuture@gmail.com`
   - Account ID: `4d6f253ea9728a32ddb670e8289f7e2b` (pinned in `worker/wrangler.toml`; NEVER touch Wellforce company Cloudflare)
-  - Live Worker URL: `https://repotracker.repotracker-worker.workers.dev` (running **`1.17.0`**, Version ID `fe6fa0f9-ac23-4410-9472-946d6bcf221f`, `/health` ok, unauthenticated `POST /mcp` returns `401`, `ALLOW_STATIC_TOKENS = "false"`)
+  - Live Worker URL: `https://repotracker.repotracker-worker.workers.dev` (running **`1.17.1`**, Version ID `03682a9f-d645-4fcf-9258-7f873caff635`, `/health` ok, unauthenticated `POST /mcp` returns `401`, `ALLOW_STATIC_TOKENS = "false"`)
   - Secrets: `GITHUB_APP_ID` (`6291599`), `GITHUB_APP_PRIVATE_KEY`, and legacy `MCP_TOKEN_HASH` (`MACHINE_TOKENS_JSON` permanently deleted).
-  - D1 database: `repotracker` (`ddc912d3-0a10-4814-babc-6c39c63e0032`), migrations `0001` through `0008` applied remotely (`0008_snooze_and_plans.sql` applied `3` commands in `0.93ms`; no migration needed for `v1.17.0`, next migration is `0009_...`).
+  - D1 database: `repotracker` (`ddc912d3-0a10-4814-babc-6c39c63e0032`), migrations `0001` through `0008` applied remotely (`0008_snooze_and_plans.sql` applied `3` commands in `0.93ms`; no migration needed for `v1.17.0` or `v1.17.1`, next migration is `0009_...`).
   - GitHub App `repotracker-pr-sync` (`6291599`): active on `wellforce-brandon` (`194678025`) and `boardpandas` (`194678052`). Live `POST /v1/github/sync` synced `41` repos and `18` open PRs (including `boardpandas/supportforge-platform #556`, `boardpandas/tcg #79`, `boardpandas/caravail #19-#24`, `wellforce-brandon/cleaning-planner #1`, `wellforce-brandon/tmnt-sf #2`). Additional orgs surfaced in `github_sync_status` as `missing_installation`: `aumatahq`, `ghost-foundry`, `h3ikablad3`, `redsovereignone`, `support-forge`.
-- **Wellforce MCP Hub:** Connected to `custom:repotracker` (`https://repotracker.repotracker-worker.workers.dev/mcp`, legacy Bearer auth `MCP_TOKEN_HASH` still active until swapped to a D1-managed `mcp_tokens` token, **33 tools** live: 19 read-only including `list_plans` and `list_snoozes`, 14 write/admin including `snooze_attention`, `unsnooze_attention`, and `request_remote_t3_handoff`).
-- **Connected CLIs & Remote Agents (Both Verified Online at `1.17.0`, Pure D1 Auth, T3 Detected):**
+- **Wellforce MCP Hub:** Connected to `custom:repotracker` (`https://repotracker.repotracker-worker.workers.dev/mcp`, legacy Bearer auth `MCP_TOKEN_HASH` still active until swapped to a D1-managed `mcp_tokens` token, **33 tools** live: 19 read-only including deduplicated-by-default `list_plans` and `list_snoozes`, 14 write/admin including `snooze_attention`, `unsnooze_attention`, and `request_remote_t3_handoff`).
+- **Connected CLIs & Remote Agents (Both Verified Online at `1.17.0`, Pure D1 Auth, T3 Detected; no CLI changes in `v1.17.1`):**
   - **Colt-Shine (Windows):** `C:\Github\RepoTracker\target\release\repotracker.exe` (`1.17.0`), `39` repos (`dirty=15`, snapshot `78a865db-8e18-4962-a137-822d14a3102b`, `token_source=keychain`, `auth=d1`, `agent=offline` until desktop app updates and enables remote actions), T3 detected (`source=t3_home`, `C:\Users\B_StL\.t3\bin\t3.cmd`, `t3 v0.1.17-nightly.20261218.6418`).
   - **Pendragon (Linux, `ssh pendragon`):** `~/.local/bin/repotracker` (`1.17.0`), `29` repos (`dirty=10`, snapshot `3380c57d-352a-41b8-b4aa-66baf936691a`, `token_source=credentials` mode `600 brandon`, `auth=d1`), **`agent=ready`** (`repotracker-agent.service` active, `Linger=yes`, `allow_remote_actions=true`), T3 detected (`source=runtime_versions`, `/home/brandon/.t3/runtime/versions/0.1.17-nightly.20261218.6418/t3`, `t3 v0.1.17-nightly.20261218.6418`).
 
@@ -35,6 +35,13 @@
 ---
 
 ## 3. Recently Shipped Releases
+
+### `v1.17.1` Cross-Machine Plan Deduplication (Desktop UI & MCP `list_plans`) (Live)
+- **Shipped Commit, Worker & Release:** Commit `eb3d6f7` pushed to `main` (Release CI run `50444257070`, `completed` / `success`). Signed assets live at `https://github.com/wellforce-brandon/RepoTracker/releases/tag/v1.17.1` (`RepoTracker_1.17.1_x64-setup.exe` 6414465 bytes, `RepoTracker_1.17.1_x64-setup.exe.sig` 444 bytes, `latest.json` 1455 bytes). Deployed Worker `1.17.1` (Version ID `03682a9f-d645-4fcf-9258-7f873caff635`, `1584.77 KiB / gzip: 286.66 KiB`, `ALLOW_STATIC_TOKENS = "false"`, `/health` ok, unauthenticated `POST /mcp` returns `401`, no D1 migration needed beyond `0008_snooze_and_plans.sql`). CLIs remain at `1.17.0` (no CLI changes).
+- **Features Shipped:**
+  - **Desktop Plans Deduplication & Pagination:** Added `src/types/plans.ts` + `src/components/dashboard/PlanRow.tsx`, updated `PlansView.tsx` and `DashboardShell.tsx` sidebar badge (`countDistinctOpenPlans`), and updated `fetch_plans` in `crates/repotracker-core/src/worker_snooze.rs` to paginate across `next_cursor` (up to 25 pages with duplicate-cursor guard) so plan copies past item 200 are never dropped. Each distinct plan renders once with clickable badges for every machine where it lives, `(openTasks)` counts when diverged, and warning tints on uncommitted copies.
+  - **Worker & MCP `list_plans` Deduplication:** Added `deduplicatePlanItems` and optional `deduplicate` param on `GET /v1/plans` (default `false` for backward compatibility with older desktop clients) in `worker/src/plans.ts` (`376` lines). Updated MCP `list_plans` in `worker/src/mcp_snooze_tools.ts` (`141` lines) to deduplicate by default with `machines`, `machine_details`, `counts_differ`, `has_uncommitted`, and `raw_machine_entries` summary metadata (pass `deduplicate: false` for raw per-machine rows).
+- **Next Actions:** Update Colt-Shine Desktop App to signed `v1.17.1` via Settings > Check for Updates, verify the Plans view shows one row per plan with clickable machine badges, and verify `list_plans` through the Wellforce MCP Hub returns deduplicated rows.
 
 ### `v1.17.0` One-Click T3 Code Handoff Launcher (Live)
 Plan: [t3code-handoff-launcher.md](file:///C:/Github/RepoTracker/tasks/t3code-handoff-launcher.md).
