@@ -67,7 +67,9 @@ export function RemotePullJobsBanner({
 							: "Safe fast-forward (all clean)"
 						: job.action === "launch_t3_handoff"
 							? `T3 Code handoff (${job.payload.repo_key ?? "repo"})`
-							: "Remote rescan";
+							: job.payload.fetch
+								? "Remote fetch & rescan"
+								: "Remote rescan";
 				const statusText =
 					job.status === "running"
 						? `Running on ${job.machine_id}...`

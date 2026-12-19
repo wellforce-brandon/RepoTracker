@@ -18,6 +18,8 @@ interface PullReviewFiltersProps {
 	onQueryChange: (next: string) => void;
 	isRefreshing: boolean;
 	disabled: boolean;
+	refreshButtonLabel?: string;
+	refreshButtonTitle?: string;
 	onFetchRecheckAll: () => void;
 }
 
@@ -32,6 +34,8 @@ export function PullReviewFilters({
 	onQueryChange,
 	isRefreshing,
 	disabled,
+	refreshButtonLabel,
+	refreshButtonTitle,
 	onFetchRecheckAll,
 }: PullReviewFiltersProps) {
 	return (
@@ -91,11 +95,12 @@ export function PullReviewFilters({
 				<button
 					type="button"
 					disabled={disabled}
+					title={refreshButtonTitle}
 					onClick={onFetchRecheckAll}
 					className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
 				>
 					<IconRefresh size={14} className={isRefreshing ? "animate-spin" : ""} />
-					{isRefreshing ? "Refreshing..." : "Fetch & Recheck All"}
+					{refreshButtonLabel ?? (isRefreshing ? "Refreshing..." : "Fetch & Recheck All")}
 				</button>
 			</div>
 		</>

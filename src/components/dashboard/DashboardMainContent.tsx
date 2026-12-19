@@ -58,17 +58,14 @@ export function DashboardMainContent(props: DashboardMainContentProps) {
 		return (
 			<PullReviewView
 				machines={props.compareMachines}
+				remoteMachines={props.remoteMachines}
 				localMachineId={props.localMachineId}
 				workerConfigured={props.workerConfigured}
-				hasRemoteMachines={props.remoteMachines.length > 0}
 				localSnapshotLoading={props.localSnapshotLoading}
 				remoteLoading={props.remoteLoading}
 				onSelectRepo={props.onSelectOverrideRepo}
 				onLoadAllMachines={props.onLoadAllMachines}
-				onFetchRecheckAll={async () => {
-					await props.onFetchLocalSnapshot();
-					if (props.workerConfigured) await props.onLoadAllMachines();
-				}}
+				onFetchLocalSnapshot={props.onFetchLocalSnapshot}
 				onReload={props.onReload}
 				onBusyChange={props.onPullBusyChange}
 			/>

@@ -203,3 +203,74 @@ export function buildPullReviewItems(
 
 	return { items, counts };
 }
+
+export interface RemoteSafeGroup {
+	machineId: string;
+	displayName: string;
+	repoKeys: string[];
+	count: number;
+}
+
+export function partitionSelectedSafeItems(selectedSafe: readonly PullReviewItem[]): {
+	localPaths: string[];
+	remoteGroups: RemoteSafeGroup[];
+	remoteSelectedCount: number;
+} {
+	const localPaths: string[] = [];
+	const remoteMap = new Map<string, RemoteSafeGroup>();
+	let remoteSelectedCount = 0;
+
+	for (const item of selectedSafe) {
+		if (item.isLocal) {
+			if (item.repo.localPath) localPaths.push(item.repo.localPath);
+			continue;
+		}
+		if (!item.repo.repoKey) continue;
+		const existing = remoteMap.get(item.machineId) ?? {
+			machineId: item.machineId,
+			displayName: item.machineName,
+			repoKeys: [],
+			count: 0,
+		};
+		existing.repoKeys.push(item.repo.repoKey);
+		existing.count = existing.repoKeys.length;
+		remoteMap.set(item.machineId, existing);
+		remoteSelectedCount += 1;
+	}
+
+	return {
+		localPaths,
+		remoteGroups: Array.from(remoteMap.values()),
+		remoteSelectedCount,
+	};
+}
+
+export function buildPullReviewKpiValues(
+	counts: PullReviewSummaryCounts,
+): Record<PullReviewBucket, number> {
+	return {
+		safe_fast_forward: counts.safeFastForward,
+		needs_stash: counts.needsStash,
+		blocked: counts.blocked,
+		diverged_or_branch: counts.divergedOrBranch,
+	};
+}
+
+export function filterAndGroupPullReviewItems(
+	items: readonly PullReviewItem[],
+	filters: { machineFilter: string; bucketFilter: PullReviewBucket | "all"; query: string },
+): Array<{ bucket: PullReviewBucket; rows: PullReviewItem[] }> {
+	const q = filters.query.trim().toLowerCase();
+	const filtered = items.filter((item) => {
+		if (filters.machineFilter !== "all" && item.machineId !== filters.machineFilter) return false;
+		if (filters.bucketFilter !== "all" && item.bucket !== filters.bucketFilter) return false;
+		if (q && !item.repo.name.toLowerCase().includes(q) && !item.reason.toLowerCase().includes(q)) {
+			return false;
+		}
+		return true;
+	});
+	return PULL_REVIEW_BUCKET_ORDER.map((bucket) => ({
+		bucket,
+		rows: filtered.filter((item) => item.bucket === bucket),
+	})).filter((g) => g.rows.length > 0);
+}

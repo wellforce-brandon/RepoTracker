@@ -4,7 +4,31 @@ import {
 	workerCreateRemoteJob,
 	workerListRemoteJobs,
 } from "@/lib/tauri-jobs";
-import { isActiveRemoteJob, type RemoteJob } from "@/types/remote-jobs";
+import { isActiveRemoteJob, type RemoteJob, type RemoteJobStatus } from "@/types/remote-jobs";
+
+export interface QueueRemoteJobOptions {
+	preserveNotices?: boolean;
+}
+
+export function shouldTriggerJobCompleted(status: RemoteJobStatus): boolean {
+	return (
+		status === "succeeded" ||
+		status === "partial" ||
+		status === "failed" ||
+		status === "completed_late"
+	);
+}
+
+export function mergeJobWarning(
+	prev: string | null,
+	next: string | null,
+	preserveNotices: boolean,
+): string | null {
+	if (!next) return preserveNotices ? prev : null;
+	if (!preserveNotices || !prev) return next;
+	if (prev.includes(next)) return prev;
+	return `${prev} ${next}`;
+}
 
 interface UseRemoteJobsArgs {
 	enabled: boolean;
@@ -18,7 +42,8 @@ export function useRemoteJobs({ enabled, machineId, onJobCompleted }: UseRemoteJ
 	const [dismissedIds, setDismissedIds] = useState<Set<string>>(() => new Set());
 	const [error, setError] = useState<string | null>(null);
 	const [warning, setWarning] = useState<string | null>(null);
-	const [queueing, setQueueing] = useState(false);
+	const [queueingCount, setQueueingCount] = useState(0);
+	const queueing = queueingCount > 0;
 
 	const prevActiveIdsRef = useRef<Set<string>>(new Set());
 	const onCompletedRef = useRef(onJobCompleted);
@@ -52,7 +77,7 @@ export function useRemoteJobs({ enabled, machineId, onJobCompleted }: UseRemoteJ
 					return next;
 				});
 				for (const finished of newlyFinished) {
-					if (finished.status === "succeeded" || finished.status === "failed") {
+					if (shouldTriggerJobCompleted(finished.status)) {
 						await onCompletedRef.current?.(finished);
 					}
 				}
@@ -83,9 +108,14 @@ export function useRemoteJobs({ enabled, machineId, onJobCompleted }: UseRemoteJ
 		return () => window.clearInterval(id);
 	}, [enabled, activeJobs.length, refreshJobs]);
 
+	const clearNotices = useCallback(() => {
+		setError(null);
+		setWarning(null);
+	}, []);
+
 	const queuePullSafe = useCallback(
 		async (targetMachineId: string, repoKeys?: string[], fetch = false) => {
-			setQueueing(true);
+			setQueueingCount((c) => c + 1);
 			setError(null);
 			setWarning(null);
 			try {
@@ -104,34 +134,42 @@ export function useRemoteJobs({ enabled, machineId, onJobCompleted }: UseRemoteJ
 				setError(msg);
 				throw err;
 			} finally {
-				setQueueing(false);
+				setQueueingCount((c) => Math.max(0, c - 1));
 			}
 		},
 		[],
 	);
 
-	const queueRescan = useCallback(async (targetMachineId: string, fetch = true) => {
-		setQueueing(true);
-		setError(null);
-		setWarning(null);
-		try {
-			const res = await workerCreateRemoteJob({
-				machineId: targetMachineId,
-				action: "rescan",
-				fetch,
-			});
-			if (res.warning) setWarning(res.warning);
-			prevActiveIdsRef.current.add(res.job.job_id);
-			setJobs((prev) => [res.job, ...prev.filter((j) => j.job_id !== res.job.job_id)]);
-			return res.job;
-		} catch (err) {
-			const msg = err instanceof Error ? err.message : String(err);
-			setError(msg);
-			throw err;
-		} finally {
-			setQueueing(false);
-		}
-	}, []);
+	const queueRescan = useCallback(
+		async (targetMachineId: string, fetch = true, options?: QueueRemoteJobOptions) => {
+			const preserveNotices = options?.preserveNotices === true;
+			setQueueingCount((c) => c + 1);
+			if (!preserveNotices) {
+				setError(null);
+				setWarning(null);
+			}
+			try {
+				const res = await workerCreateRemoteJob({
+					machineId: targetMachineId,
+					action: "rescan",
+					fetch,
+				});
+				setWarning((prev) => mergeJobWarning(prev, res.warning, preserveNotices));
+				prevActiveIdsRef.current.add(res.job.job_id);
+				setJobs((prev) => [res.job, ...prev.filter((j) => j.job_id !== res.job.job_id)]);
+				return res.job;
+			} catch (err) {
+				const msg = err instanceof Error ? err.message : String(err);
+				if (!preserveNotices) {
+					setError(msg);
+				}
+				throw err;
+			} finally {
+				setQueueingCount((c) => Math.max(0, c - 1));
+			}
+		},
+		[],
+	);
 
 	const queueT3Handoff = useCallback(
 		async (args: {
@@ -143,7 +181,7 @@ export function useRemoteJobs({ enabled, machineId, onJobCompleted }: UseRemoteJ
 			provider?: string;
 			model?: string;
 		}) => {
-			setQueueing(true);
+			setQueueingCount((c) => c + 1);
 			setError(null);
 			setWarning(null);
 			try {
@@ -166,7 +204,7 @@ export function useRemoteJobs({ enabled, machineId, onJobCompleted }: UseRemoteJ
 				setError(msg);
 				throw err;
 			} finally {
-				setQueueing(false);
+				setQueueingCount((c) => Math.max(0, c - 1));
 			}
 		},
 		[],
@@ -211,8 +249,10 @@ export function useRemoteJobs({ enabled, machineId, onJobCompleted }: UseRemoteJ
 		activeJobs,
 		recentDoneJobs,
 		busyLabel,
+		queueing,
 		error,
 		warning,
+		clearNotices,
 		queuePullSafe,
 		queueRescan,
 		queueT3Handoff,

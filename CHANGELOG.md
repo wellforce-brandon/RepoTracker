@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.17.3.0] - 2026-12-19
+
+### Changed
+- **Pull Review Remote Rescan Triggering**: Updated Pull Review's **Fetch & Recheck All** button (`PullReviewView.tsx`, `src/lib/pull-review-recheck.ts`) to respect the active machine filter: `All machines` runs local fetch and queues remote `rescan` (`fetch: true`) jobs on all eligible paired machines with per-machine failure isolation; filtering to the local machine runs local fetch only; filtering to a specific remote machine skips local fetch and queues a remote rescan for that machine
+- **Multi-Machine Remote Rescan Progress & Reload**: Updated `useRemoteJobs.ts` and `RemotePullJobsBanner.tsx` to preserve offline warnings across multi-machine rescan batches, label fetch rescans as `Remote fetch & rescan`, keep button busy/disabled state clean while queuing, and reload snapshots on `succeeded`, `partial`, `failed`, and `completed_late` completions
+- Bumped workspace crates and Tauri app (`1.17.3` / `1.17.3.0`); Worker remains on `1.17.1`
+
 ## [1.17.2.0] - 2026-12-18
 
 ### Fixed

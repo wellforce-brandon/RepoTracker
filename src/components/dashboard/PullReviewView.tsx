@@ -3,15 +3,24 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRemoteJobs } from "@/hooks/useRemoteJobs";
 import type { RepoRow } from "@/hooks/useRepos";
 import { cn } from "@/lib/cn";
+import {
+	combineBannerErrors,
+	executePullReviewRecheck,
+	getFetchRecheckButtonMeta,
+	planPullReviewRecheck,
+} from "@/lib/pull-review-recheck";
 import { batchSafeFastForwardRepos } from "@/lib/tauri";
 import type { MachineReposInput } from "@/types/compare";
 import {
 	buildPullReviewItems,
+	buildPullReviewKpiValues,
+	filterAndGroupPullReviewItems,
 	PULL_REVIEW_BUCKET_META,
-	PULL_REVIEW_BUCKET_ORDER,
 	type PullReviewBucket,
+	partitionSelectedSafeItems,
 } from "@/types/pull-review";
 import type { BatchPullProgressPayload, BatchSafePullSummary } from "@/types/pull-safety";
+import type { WorkerMachineSummary } from "@/types/worker";
 import { PullReviewBatchBar } from "./PullReviewBatchBar";
 import { PullReviewFilters } from "./PullReviewFilters";
 import { PullReviewRow, pullReviewSelectionKey } from "./PullReviewRow";
@@ -19,28 +28,28 @@ import { RemotePullJobsBanner } from "./RemotePullJobsBanner";
 
 interface PullReviewViewProps {
 	machines: MachineReposInput[];
+	remoteMachines: WorkerMachineSummary[];
 	localMachineId: string;
 	workerConfigured: boolean;
-	hasRemoteMachines: boolean;
 	localSnapshotLoading: boolean;
 	remoteLoading: boolean;
 	onSelectRepo: (repo: RepoRow, machineId: string) => void;
 	onLoadAllMachines: () => Promise<void>;
-	onFetchRecheckAll: () => Promise<void>;
+	onFetchLocalSnapshot: () => Promise<void>;
 	onReload: () => Promise<void>;
 	onBusyChange: (label: string | null) => void;
 }
 
 export function PullReviewView({
 	machines,
+	remoteMachines,
 	localMachineId,
 	workerConfigured,
-	hasRemoteMachines,
 	localSnapshotLoading,
 	remoteLoading,
 	onSelectRepo,
 	onLoadAllMachines,
-	onFetchRecheckAll,
+	onFetchLocalSnapshot,
 	onReload,
 	onBusyChange,
 }: PullReviewViewProps) {
@@ -50,11 +59,13 @@ export function PullReviewView({
 	const [deselected, setDeselected] = useState<Set<string>>(() => new Set());
 	const [confirmOpen, setConfirmOpen] = useState(false);
 	const [batchRunning, setBatchRunning] = useState(false);
+	const [recheckRunning, setRecheckRunning] = useState(false);
+	const [recheckError, setRecheckError] = useState<string | null>(null);
 	const [progress, setProgress] = useState<BatchPullProgressPayload | null>(null);
 	const [summary, setSummary] = useState<BatchSafePullSummary | null>(null);
 	const [batchError, setBatchError] = useState<string | null>(null);
 
-	const canQueueRemote = workerConfigured && hasRemoteMachines;
+	const canQueueRemote = workerConfigured && remoteMachines.length > 0;
 	const handleRemoteDone = useCallback(async () => {
 		await onLoadAllMachines();
 		await onReload();
@@ -109,50 +120,14 @@ export function PullReviewView({
 		() => selectableSafe.filter((i) => !deselected.has(pullReviewSelectionKey(i))),
 		[selectableSafe, deselected],
 	);
-	const localPaths = useMemo(
-		() =>
-			selectedSafe
-				.filter((i) => i.isLocal)
-				.map((i) => i.repo.localPath)
-				.filter((p): p is string => Boolean(p)),
+	const { localPaths, remoteGroups, remoteSelectedCount } = useMemo(
+		() => partitionSelectedSafeItems(selectedSafe),
 		[selectedSafe],
 	);
-	const remoteGroups = useMemo(() => {
-		const map = new Map<string, { machineId: string; displayName: string; repoKeys: string[] }>();
-		for (const item of selectedSafe) {
-			if (item.isLocal || !item.repo.repoKey) continue;
-			const cur = map.get(item.machineId) ?? {
-				machineId: item.machineId,
-				displayName: item.machineName,
-				repoKeys: [],
-			};
-			cur.repoKeys.push(item.repo.repoKey);
-			map.set(item.machineId, cur);
-		}
-		return Array.from(map.values());
-	}, [selectedSafe]);
-	const remoteSelectedCount = useMemo(
-		() => remoteGroups.reduce((s, g) => s + g.repoKeys.length, 0),
-		[remoteGroups],
-	);
 
-	const filtered = useMemo(() => {
-		const q = query.trim().toLowerCase();
-		return items.filter((item) => {
-			if (machineFilter !== "all" && item.machineId !== machineFilter) return false;
-			if (bucketFilter !== "all" && item.bucket !== bucketFilter) return false;
-			if (q && !item.repo.name.toLowerCase().includes(q) && !item.reason.toLowerCase().includes(q))
-				return false;
-			return true;
-		});
-	}, [items, machineFilter, bucketFilter, query]);
 	const grouped = useMemo(
-		() =>
-			PULL_REVIEW_BUCKET_ORDER.map((bucket) => ({
-				bucket,
-				rows: filtered.filter((item) => item.bucket === bucket),
-			})).filter((g) => g.rows.length > 0),
-		[filtered],
+		() => filterAndGroupPullReviewItems(items, { machineFilter, bucketFilter, query }),
+		[items, machineFilter, bucketFilter, query],
 	);
 
 	function toggleKey(key: string) {
@@ -168,6 +143,7 @@ export function PullReviewView({
 		if ((localPaths.length === 0 && remoteGroups.length === 0) || batchRunning) return;
 		setBatchRunning(true);
 		setConfirmOpen(false);
+		setRecheckError(null);
 		setBatchError(null);
 		setSummary(null);
 		try {
@@ -188,13 +164,45 @@ export function PullReviewView({
 		}
 	}
 
-	const isRefreshing = localSnapshotLoading || remoteLoading;
-	const kpiValues: Record<PullReviewBucket, number> = {
-		safe_fast_forward: counts.safeFastForward,
-		needs_stash: counts.needsStash,
-		blocked: counts.blocked,
-		diverged_or_branch: counts.divergedOrBranch,
-	};
+	const isRefreshing =
+		localSnapshotLoading || remoteLoading || recheckRunning || remoteJobs.queueing;
+	const buttonMeta = getFetchRecheckButtonMeta({
+		machineFilter,
+		localMachineId,
+		machines,
+		canQueueRemote,
+		isRefreshing,
+		queueingRemote: remoteJobs.queueing,
+	});
+	const recheckDisabled = isRefreshing || batchRunning || buttonMeta.disabledByConfig;
+
+	async function handleFetchRecheck() {
+		if (recheckDisabled) return;
+		setRecheckRunning(true);
+		setRecheckError(null);
+		try {
+			const plan = planPullReviewRecheck({
+				machineFilter,
+				localMachineId,
+				workerConfigured,
+				remoteMachines,
+			});
+			const result = await executePullReviewRecheck({
+				plan,
+				remoteMachines,
+				onFetchLocalSnapshot,
+				onLoadAllMachines,
+				queueRescan: remoteJobs.queueRescan,
+				clearNotices: remoteJobs.clearNotices,
+			});
+			setRecheckError(result.errorMessage);
+		} finally {
+			setRecheckRunning(false);
+		}
+	}
+
+	const bannerError = combineBannerErrors(recheckError, remoteJobs.error);
+	const kpiValues = buildPullReviewKpiValues(counts);
 
 	return (
 		<div className="flex h-full flex-col gap-4 overflow-hidden">
@@ -208,19 +216,17 @@ export function PullReviewView({
 				query={query}
 				onQueryChange={setQuery}
 				isRefreshing={isRefreshing}
-				disabled={isRefreshing || batchRunning}
-				onFetchRecheckAll={() => void onFetchRecheckAll()}
+				disabled={recheckDisabled}
+				refreshButtonLabel={buttonMeta.label}
+				refreshButtonTitle={buttonMeta.title}
+				onFetchRecheckAll={() => void handleFetchRecheck()}
 			/>
 
 			<PullReviewBatchBar
 				totalSafeCount={selectableSafe.length}
 				localSelectedCount={localPaths.length}
 				remoteSelectedCount={remoteSelectedCount}
-				remoteMachineBreakdown={remoteGroups.map((g) => ({
-					machineId: g.machineId,
-					displayName: g.displayName,
-					count: g.repoKeys.length,
-				}))}
+				remoteMachineBreakdown={remoteGroups}
 				selectedNames={selectedSafe.map((i) => i.repo.name)}
 				confirmOpen={confirmOpen}
 				batchRunning={batchRunning}
@@ -238,7 +244,7 @@ export function PullReviewView({
 				activeJobs={remoteJobs.activeJobs}
 				recentDoneJobs={remoteJobs.recentDoneJobs}
 				warning={remoteJobs.warning}
-				error={remoteJobs.error}
+				error={bannerError}
 				onCancelJob={(id) => void remoteJobs.cancelJob(id)}
 				onDismissJob={remoteJobs.dismissJob}
 			/>
