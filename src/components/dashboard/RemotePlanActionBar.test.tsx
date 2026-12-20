@@ -195,6 +195,29 @@ describe("Remote plan UI components", () => {
 		expect(html).toContain("Ship remote plan preview.");
 		expect(html).not.toContain("Mark Done");
 		expect(html).not.toContain("Superseded");
+		expect(html).not.toContain("Archive");
+		expect(html).not.toContain("Delete");
 		expect(html).not.toContain("Review in T3 Code");
+	});
+
+	it("renders PlanViewerModal local status and cleanup actions when canWriteLocal is true", () => {
+		const html = renderToStaticMarkup(
+			<PlanViewerModal
+				open={true}
+				group={sampleGroup}
+				planRootPath="/home/brandon/Repos/caravail"
+				canWriteLocal={true}
+				reviewActions={noopReviewActions}
+				onClose={() => {}}
+				onRequestStatusUpdate={() => {}}
+				onRequestCleanup={() => {}}
+			/>,
+		);
+		expect(html).toContain("Mark Done");
+		expect(html).toContain("Superseded");
+		expect(html).toContain("Park");
+		expect(html).toContain("Drop");
+		expect(html).toContain("Archive");
+		expect(html).toContain("Delete");
 	});
 });

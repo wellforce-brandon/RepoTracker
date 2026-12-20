@@ -456,6 +456,18 @@ export function buildTriageQueue(groups: GroupedPlanItem[]): GroupedPlanItem[] {
 		});
 }
 
+export const CLOSED_PLAN_STATUSES: ReadonlySet<PlanStatus> = new Set([
+	"done",
+	"dropped",
+	"parked",
+	"superseded",
+]);
+
+export function isClosedPlanStatus(status: string | null | undefined): boolean {
+	if (!status) return false;
+	return CLOSED_PLAN_STATUSES.has(status.trim().toLowerCase() as PlanStatus);
+}
+
 function repoKeyForCount(machineId: string, repo: RepoRow): string {
 	const explicit = repo.repoKey?.trim().toLowerCase();
 	if (explicit) return explicit;
@@ -476,9 +488,7 @@ export function countDistinctOpenPlans(
 					if (
 						!plan.is_handoff &&
 						plan.open_tasks > 0 &&
-						plan.frontmatter_status !== "done" &&
-						plan.frontmatter_status !== "dropped" &&
-						plan.frontmatter_status !== "parked"
+						!isClosedPlanStatus(plan.frontmatter_status)
 					) {
 						keys.add(planGroupKey(repoKey, plan.path));
 					}
@@ -491,13 +501,7 @@ export function countDistinctOpenPlans(
 	for (const repo of fallbackRepos) {
 		const repoKey = repoKeyForCount("local", repo);
 		for (const plan of repo.plans ?? []) {
-			if (
-				!plan.is_handoff &&
-				plan.open_tasks > 0 &&
-				plan.frontmatter_status !== "done" &&
-				plan.frontmatter_status !== "dropped" &&
-				plan.frontmatter_status !== "parked"
-			) {
+			if (!plan.is_handoff && plan.open_tasks > 0 && !isClosedPlanStatus(plan.frontmatter_status)) {
 				keys.add(planGroupKey(repoKey, plan.path));
 			}
 		}

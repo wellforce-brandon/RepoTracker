@@ -1,10 +1,12 @@
 import {
+	IconArchive,
 	IconChevronLeft,
 	IconChevronRight,
 	IconFolderOpen,
 	IconGitMerge,
 	IconMaximize,
 	IconTag,
+	IconTrash,
 	IconX,
 } from "@tabler/icons-react";
 import { useState } from "react";
@@ -15,6 +17,7 @@ import { cn } from "@/lib/cn";
 import type { WritablePlanStatus } from "@/types/cleanup";
 import type { GroupedPlanItem } from "@/types/plans";
 import type { OverlapCluster } from "@/types/tags";
+import type { PlanCleanupMode } from "./PlanCleanupConfirmModal";
 import { PlanPhaseTree } from "./PlanPhaseTree";
 import { PlanReviewActionBar } from "./PlanReviewActionBar";
 import { PlanTagChips, statusPillClasses } from "./PlanTagChips";
@@ -33,6 +36,7 @@ interface PlanInspectorProps {
 	onOpenViewer: () => void;
 	onSelectPlanRepo: (machineId: string, repoKey: string) => void;
 	onRequestStatusUpdate: (group: GroupedPlanItem, status: WritablePlanStatus) => void;
+	onRequestCleanup: (group: GroupedPlanItem, mode: PlanCleanupMode) => void;
 	onRequestWriteTags: (group: GroupedPlanItem) => void;
 	onClickTag: (tag: string) => void;
 	onOpenOverlap: (cluster: OverlapCluster) => void;
@@ -52,6 +56,7 @@ export function PlanInspector({
 	onOpenViewer,
 	onSelectPlanRepo,
 	onRequestStatusUpdate,
+	onRequestCleanup,
 	onRequestWriteTags,
 	onClickTag,
 	onOpenOverlap,
@@ -191,37 +196,71 @@ export function PlanInspector({
 				/>
 
 				{canWriteLocal && (
-					<div className="grid grid-cols-2 gap-1.5">
-						<button
-							type="button"
-							onClick={() => onRequestStatusUpdate(group, "done")}
-							className="rt-key min-h-[28px] text-xs"
-						>
-							Mark Done
-						</button>
-						<button
-							type="button"
-							onClick={() => onRequestStatusUpdate(group, "superseded")}
-							className="rt-key min-h-[28px] text-xs"
-						>
-							Superseded
-						</button>
-						<button
-							type="button"
-							onClick={() => onRequestStatusUpdate(group, "parked")}
-							className="rt-key min-h-[28px] text-xs"
-						>
-							Park
-						</button>
-						<button
-							type="button"
-							onClick={() => onRequestWriteTags(group)}
-							className="rt-key min-h-[28px] text-xs"
-						>
-							<IconTag size={12} />
-							Write Tags
-						</button>
-					</div>
+					<>
+						<div className="grid grid-cols-2 gap-1.5">
+							<button
+								type="button"
+								title="Set status: done in YAML frontmatter (work finished, keeps file)"
+								onClick={() => onRequestStatusUpdate(group, "done")}
+								className="rt-key min-h-[28px] text-xs"
+							>
+								Mark Done
+							</button>
+							<button
+								type="button"
+								title="Set status: superseded in YAML frontmatter (replaced by a newer plan, keeps file)"
+								onClick={() => onRequestStatusUpdate(group, "superseded")}
+								className="rt-key min-h-[28px] text-xs"
+							>
+								Superseded
+							</button>
+							<button
+								type="button"
+								title="Set status: parked in YAML frontmatter (paused for later, keeps file)"
+								onClick={() => onRequestStatusUpdate(group, "parked")}
+								className="rt-key min-h-[28px] text-xs"
+							>
+								Park
+							</button>
+							<button
+								type="button"
+								title="Set status: dropped in YAML frontmatter (abandoned, keeps file)"
+								onClick={() => onRequestStatusUpdate(group, "dropped")}
+								className="rt-key min-h-[28px] text-xs"
+							>
+								Drop
+							</button>
+						</div>
+						<div className="grid grid-cols-3 gap-1.5">
+							<button
+								type="button"
+								title="Write tags into YAML frontmatter"
+								onClick={() => onRequestWriteTags(group)}
+								className="rt-key min-h-[28px] text-xs"
+							>
+								<IconTag size={12} />
+								Tags
+							</button>
+							<button
+								type="button"
+								title="Move plan file into an archive/ subfolder (keeps file in repo, hides from RepoTracker)"
+								onClick={() => onRequestCleanup(group, "archive")}
+								className="rt-key min-h-[28px] text-xs"
+							>
+								<IconArchive size={12} />
+								Archive
+							</button>
+							<button
+								type="button"
+								title="Delete the local plan file from disk (checks git recovery state first)"
+								onClick={() => onRequestCleanup(group, "delete")}
+								className="rt-key min-h-[28px] border-[var(--danger)]/40 text-xs text-[var(--danger)] hover:bg-[var(--danger)]/10"
+							>
+								<IconTrash size={12} />
+								Delete
+							</button>
+						</div>
+					</>
 				)}
 				<button
 					type="button"

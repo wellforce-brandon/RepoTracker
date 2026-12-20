@@ -1,19 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { PendingPlanStatusWrite } from "@/components/dashboard/PlanStatusConfirmModal";
-import type { PendingTagWrite } from "@/components/dashboard/WriteTagsConfirmModal";
-import { updateLocalPlanStatus, workerFetchPlans } from "@/lib/tauri-cleanup";
-import { workerFetchOverlaps, writeLocalPlanTags } from "@/lib/tauri-tags";
-import type { PlanStatus, WorkerPlanItem, WritablePlanStatus } from "@/types/cleanup";
+import { workerFetchPlans } from "@/lib/tauri-cleanup";
+import { workerFetchOverlaps } from "@/lib/tauri-tags";
+import type { PlanStatus, WorkerPlanItem } from "@/types/cleanup";
 import {
 	buildTriageQueue,
 	type GroupedPlanItem,
 	groupPlansAcrossMachines,
+	isClosedPlanStatus,
 	planGroupKey,
-	suggestTriageAction,
 } from "@/types/plans";
 import type { Snapshot } from "@/types/snapshot";
 import type { OverlapCluster } from "@/types/tags";
 import type { WorkerMachineSummary } from "@/types/worker";
+import { usePlanMutations } from "./usePlanMutations";
+
+export type PlansViewMode = "all" | "triage" | "closed";
 
 interface UsePlansViewArgs {
 	localSnapshot: Snapshot | null;
@@ -21,6 +22,7 @@ interface UsePlansViewArgs {
 	machines: WorkerMachineSummary[];
 	workerConfigured: boolean;
 	onRefreshLocalPlans?: () => Promise<void>;
+	onPlansRemoved?: (removedPaths: string[]) => void;
 }
 
 export function usePlansView({
@@ -29,14 +31,16 @@ export function usePlansView({
 	machines,
 	workerConfigured,
 	onRefreshLocalPlans,
+	onPlansRemoved,
 }: UsePlansViewArgs) {
 	const [workerPlans, setWorkerPlans] = useState<WorkerPlanItem[]>([]);
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
-	const [mode, setMode] = useState<"all" | "triage">("all");
+	const [mode, setModeState] = useState<PlansViewMode>("all");
 	const [machineFilter, setMachineFilter] = useState("all");
 	const [statusFilter, setStatusFilter] = useState<"all" | PlanStatus>("all");
 	const [openOnly, setOpenOnly] = useState(false);
+	const [hideClosed, setHideClosed] = useState(true);
 	const [needsReviewOnly, setNeedsReviewOnly] = useState(false);
 	const [hasOverlapOnly, setHasOverlapOnly] = useState(false);
 	const [overlapClusters, setOverlapClusters] = useState<OverlapCluster[]>([]);
@@ -45,10 +49,15 @@ export function usePlansView({
 	const [includeReference, setIncludeReference] = useState(false);
 	const [query, setQuery] = useState("");
 	const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
-	const [pendingWrites, setPendingWrites] = useState<PendingPlanStatusWrite[]>([]);
-	const [pendingTagWrite, setPendingTagWrite] = useState<PendingTagWrite | null>(null);
-	const [writeBusy, setWriteBusy] = useState(false);
-	const [writeError, setWriteError] = useState<string | null>(null);
+
+	const clearSelection = useCallback(() => {
+		setSelectedKeys(new Set());
+	}, []);
+
+	const setMode = useCallback((next: PlansViewMode) => {
+		setModeState(next);
+		setSelectedKeys(new Set());
+	}, []);
 
 	const loadPlans = useCallback(async () => {
 		if (!workerConfigured) return;
@@ -171,7 +180,23 @@ export function usePlansView({
 	);
 
 	const triageBase = useMemo(() => buildTriageQueue(groupedBase), [groupedBase]);
-	const openCount = useMemo(() => groupedBase.filter((g) => g.openTasks > 0).length, [groupedBase]);
+	const closedBase = useMemo(
+		() => groupedBase.filter((g) => isClosedPlanStatus(g.status)),
+		[groupedBase],
+	);
+	const activeTotalCount = useMemo(
+		() =>
+			groupedBase.filter(
+				(g) =>
+					(!hideClosed || !isClosedPlanStatus(g.status)) &&
+					(includeReference || g.status !== "reference"),
+			).length,
+		[groupedBase, hideClosed, includeReference],
+	);
+	const openCount = useMemo(
+		() => groupedBase.filter((g) => g.openTasks > 0 && !isClosedPlanStatus(g.status)).length,
+		[groupedBase],
+	);
 	const needsReviewCount = useMemo(
 		() => groupedBase.filter((g) => g.needsReview).length,
 		[groupedBase],
@@ -194,11 +219,14 @@ export function usePlansView({
 
 	const filtered = useMemo(() => {
 		const q = query.trim().toLowerCase();
-		const base = mode === "triage" ? triageBase : groupedBase;
+		const base = mode === "triage" ? triageBase : mode === "closed" ? closedBase : groupedBase;
 		return base.filter((g) => {
 			if (mode === "all" && !includeReference && g.status === "reference") return false;
+			if (mode === "all" && hideClosed && statusFilter === "all" && isClosedPlanStatus(g.status)) {
+				return false;
+			}
 			if (statusFilter !== "all" && g.status !== statusFilter) return false;
-			if (openOnly && g.openTasks <= 0) return false;
+			if (openOnly && (g.openTasks <= 0 || isClosedPlanStatus(g.status))) return false;
 			if (needsReviewOnly && !g.needsReview) return false;
 			if (hasOverlapOnly && !getOverlapForGroup(g)) return false;
 			if (selectedTags.length > 0 && !selectedTags.every((t) => g.tags.includes(t))) return false;
@@ -213,7 +241,9 @@ export function usePlansView({
 	}, [
 		groupedBase,
 		triageBase,
+		closedBase,
 		mode,
+		hideClosed,
 		includeReference,
 		statusFilter,
 		openOnly,
@@ -232,6 +262,16 @@ export function usePlansView({
 		[filtered, resolveLocalRepoPath],
 	);
 
+	const visibleSelectedCount = useMemo(() => {
+		if (selectedKeys.size === 0) return 0;
+		const visibleSet = new Set(visibleWritableKeys);
+		let count = 0;
+		for (const k of selectedKeys) {
+			if (visibleSet.has(k)) count += 1;
+		}
+		return count;
+	}, [selectedKeys, visibleWritableKeys]);
+
 	const toggleSelect = useCallback((groupKey: string) => {
 		setSelectedKeys((prev) => {
 			const next = new Set(prev);
@@ -247,114 +287,16 @@ export function usePlansView({
 		);
 	}, [visibleWritableKeys]);
 
-	const requestSingleWrite = useCallback(
-		(group: GroupedPlanItem, status: WritablePlanStatus) => {
-			const repoPath = resolveLocalRepoPath(group);
-			if (!repoPath) return;
-			setWriteError(null);
-			setPendingWrites([
-				{
-					repoPath,
-					repoName: group.repoName,
-					relPath: group.path,
-					title: group.title ?? group.path,
-					newStatus: status,
-				},
-			]);
-		},
-		[resolveLocalRepoPath],
-	);
-
-	const requestBulkWrite = useCallback(
-		(explicitStatus: WritablePlanStatus | "inferred") => {
-			const writes: PendingPlanStatusWrite[] = [];
-			for (const g of filtered) {
-				if (!selectedKeys.has(g.groupKey) || g.sourceWorktree) continue;
-				const repoPath = resolveLocalRepoPath(g);
-				if (!repoPath) continue;
-				writes.push({
-					repoPath,
-					repoName: g.repoName,
-					relPath: g.path,
-					title: g.title ?? g.path,
-					newStatus: explicitStatus === "inferred" ? suggestTriageAction(g) : explicitStatus,
-				});
-			}
-			if (writes.length > 0) {
-				setWriteError(null);
-				setPendingWrites(writes);
-			}
-		},
-		[filtered, selectedKeys, resolveLocalRepoPath],
-	);
-
-	const confirmPendingWrites = useCallback(async () => {
-		if (pendingWrites.length === 0) return;
-		setWriteBusy(true);
-		setWriteError(null);
-		try {
-			for (const item of pendingWrites) {
-				await updateLocalPlanStatus(item.repoPath, item.relPath, item.newStatus);
-			}
-			setPendingWrites([]);
-			setSelectedKeys(new Set());
-			if (onRefreshLocalPlans) await onRefreshLocalPlans();
-			if (workerConfigured) await loadPlans();
-		} catch (err) {
-			setWriteError(err instanceof Error ? err.message : String(err));
-		} finally {
-			setWriteBusy(false);
-		}
-	}, [pendingWrites, onRefreshLocalPlans, workerConfigured, loadPlans]);
-
-	const requestTagWrite = useCallback(
-		(group: GroupedPlanItem) => {
-			const repoPath = resolveLocalRepoPath(group);
-			if (!repoPath) return;
-			setWriteError(null);
-			setPendingTagWrite({
-				repoPath,
-				repoName: group.repoName,
-				relPath: group.path,
-				title: group.title ?? group.path,
-				tags: group.tags,
-			});
-		},
-		[resolveLocalRepoPath],
-	);
-
-	const confirmPendingTagWrite = useCallback(
-		async (tags: string[]) => {
-			if (!pendingTagWrite) return;
-			setWriteBusy(true);
-			setWriteError(null);
-			try {
-				await writeLocalPlanTags(pendingTagWrite.repoPath, pendingTagWrite.relPath, tags);
-				setPendingTagWrite(null);
-				if (onRefreshLocalPlans) await onRefreshLocalPlans();
-				if (workerConfigured) await loadPlans();
-			} catch (err) {
-				setWriteError(err instanceof Error ? err.message : String(err));
-			} finally {
-				setWriteBusy(false);
-			}
-		},
-		[pendingTagWrite, onRefreshLocalPlans, workerConfigured, loadPlans],
-	);
-
-	const cancelPendingTagWrite = useCallback(() => {
-		if (!writeBusy) {
-			setPendingTagWrite(null);
-			setWriteError(null);
-		}
-	}, [writeBusy]);
-
-	const cancelPendingWrites = useCallback(() => {
-		if (!writeBusy) {
-			setPendingWrites([]);
-			setWriteError(null);
-		}
-	}, [writeBusy]);
+	const mutations = usePlanMutations({
+		filtered,
+		selectedKeys,
+		clearSelection,
+		resolveLocalRepoPath,
+		workerConfigured,
+		loadPlans,
+		onRefreshLocalPlans,
+		onPlansRemoved,
+	});
 
 	return {
 		sourcePlans,
@@ -368,6 +310,8 @@ export function usePlansView({
 		setStatusFilter,
 		openOnly,
 		setOpenOnly,
+		hideClosed,
+		setHideClosed,
 		needsReviewOnly,
 		setNeedsReviewOnly,
 		needsReviewCount,
@@ -388,25 +332,19 @@ export function usePlansView({
 		setQuery,
 		groupedBase,
 		triageBase,
+		closedCount: closedBase.length,
+		activeTotalCount,
 		openCount,
 		filtered,
 		selectedKeys,
 		visibleWritableKeys,
-		pendingWrites,
-		pendingTagWrite,
-		writeBusy,
-		writeError,
+		visibleSelectedCount,
 		loadPlans,
 		resolveLocalRepoPath,
 		resolveLocalPlanRoot,
 		toggleSelect,
 		toggleSelectAll,
-		requestSingleWrite,
-		requestBulkWrite,
-		requestTagWrite,
-		confirmPendingTagWrite,
-		cancelPendingTagWrite,
-		confirmPendingWrites,
-		cancelPendingWrites,
+		clearSelection,
+		...mutations,
 	};
 }

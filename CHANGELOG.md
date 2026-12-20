@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.21.3.0] - 2026-12-20
+
+### Added
+- **Direct Local Plan Cleanup (`Archive` & `Delete`) with Git-Aware Guardrails**:
+  - Added Rust core plan cleanup actions (`crates/repotracker-core/src/plan_cleanup.rs`: `inspect_local_plan_cleanup`, `archive_local_plan_file`, `delete_local_plan_file`) and Tauri commands (`inspect_plan_cleanup_cmd`, `archive_plan_file_cmd`, `delete_plan_file_cmd`) with strict relative `.md` path, symlink, and repo-boundary checks.
+  - Added `PlanCleanupConfirmModal.tsx` showing per-file git recovery state (`committed_clean`, `committed_modified`, `staged_new`, `untracked`, `not_git`), requiring explicit confirmation before deleting untracked or modified plan files, and offering a one-click **Archive instead** option.
+  - Added `Drop`, `Archive`, and `Delete` actions with descriptive tooltips to `PlanViewerModal.tsx` and `PlanInspector.tsx`.
+  - Updated plan scanner (`crates/repotracker-core/src/probe_plans.rs`) to automatically skip `archive` subdirectories.
+- **Closed Plans View, Hide Closed Toggle, and Bulk Plan Actions Everywhere**:
+  - Added a **Closed** view (`done`, `superseded`, `dropped`, `parked`) and a **Hide closed** toggle (enabled by default in **All Plans**) in `PlansSliceRail.tsx` and `usePlansView.ts`.
+  - Enabled row checkboxes, select-all, and the floating `PlansBulkActionBar.tsx` across all plan views (not only Triage mode) for bulk status updates, archiving, and deleting.
+
+### Fixed
+- Excluded `superseded` plans (alongside `done`, `dropped`, and `parked`) from `countDistinctOpenPlans` (`src/types/plans.ts`) and excluded closed plans from the **Open Only** view even when they have leftover unchecked checkboxes.
+
+### Changed
+- Bumped workspace crates and Tauri app to `1.21.3` (`package.json` `1.21.3.0`); Worker remains on `1.21.0`.
+
 ## [1.21.2.0] - 2026-12-19
 
 ### Fixed

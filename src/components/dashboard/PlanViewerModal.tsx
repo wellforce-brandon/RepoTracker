@@ -1,4 +1,4 @@
-import { IconCopy, IconExternalLink } from "@tabler/icons-react";
+import { IconArchive, IconCopy, IconExternalLink, IconTrash } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 import { MarkdownView } from "@/components/ui/MarkdownView";
 import { V2Modal } from "@/components/ui/V2Modal";
@@ -18,6 +18,7 @@ import {
 import { openT3Link } from "@/lib/tauri-t3";
 import type { WritablePlanStatus } from "@/types/cleanup";
 import type { GroupedPlanItem } from "@/types/plans";
+import type { PlanCleanupMode } from "./PlanCleanupConfirmModal";
 import { statusPillClasses } from "./PlanTagChips";
 import { PlanViewerToolbar } from "./PlanViewerToolbar";
 import { PlanVisualView } from "./PlanVisualView";
@@ -33,6 +34,7 @@ interface PlanViewerModalProps {
 	initialViewMode?: PlanViewerMode;
 	onClose: () => void;
 	onRequestStatusUpdate: (group: GroupedPlanItem, status: WritablePlanStatus) => void;
+	onRequestCleanup?: (group: GroupedPlanItem, mode: PlanCleanupMode) => void;
 }
 
 export function PlanViewerModal({
@@ -45,6 +47,7 @@ export function PlanViewerModal({
 	initialViewMode,
 	onClose,
 	onRequestStatusUpdate,
+	onRequestCleanup,
 }: PlanViewerModalProps) {
 	const [viewMode, setViewMode] = useState<PlanViewerMode>(initialViewMode ?? "rendered");
 	const [visualLayout, setVisualLayout] = useState<PlanVisualLayout>("timeline");
@@ -152,6 +155,7 @@ export function PlanViewerModal({
 							<>
 								<button
 									type="button"
+									title="Set status: done in YAML frontmatter (work finished, keeps file)"
 									onClick={() => onRequestStatusUpdate(group, "done")}
 									className="rt-key min-h-[28px] px-2.5 text-xs"
 								>
@@ -159,6 +163,7 @@ export function PlanViewerModal({
 								</button>
 								<button
 									type="button"
+									title="Set status: superseded in YAML frontmatter (replaced by a newer plan, keeps file)"
 									onClick={() => onRequestStatusUpdate(group, "superseded")}
 									className="rt-key min-h-[28px] px-2.5 text-xs"
 								>
@@ -166,11 +171,43 @@ export function PlanViewerModal({
 								</button>
 								<button
 									type="button"
+									title="Set status: parked in YAML frontmatter (paused for later, keeps file)"
 									onClick={() => onRequestStatusUpdate(group, "parked")}
 									className="rt-key min-h-[28px] px-2.5 text-xs"
 								>
 									Park
 								</button>
+								<button
+									type="button"
+									title="Set status: dropped in YAML frontmatter (abandoned, keeps file)"
+									onClick={() => onRequestStatusUpdate(group, "dropped")}
+									className="rt-key min-h-[28px] px-2.5 text-xs"
+								>
+									Drop
+								</button>
+								{onRequestCleanup && (
+									<>
+										<span className="mx-0.5 h-4 w-px bg-[var(--line-2)]" aria-hidden="true" />
+										<button
+											type="button"
+											title="Move plan file into an archive/ subfolder (keeps file in repo, hides from RepoTracker)"
+											onClick={() => onRequestCleanup(group, "archive")}
+											className="rt-key min-h-[28px] px-2.5 text-xs"
+										>
+											<IconArchive size={13} />
+											Archive
+										</button>
+										<button
+											type="button"
+											title="Delete the local plan file from disk (checks git recovery state first)"
+											onClick={() => onRequestCleanup(group, "delete")}
+											className="rt-key min-h-[28px] border-[var(--danger)]/40 px-2.5 text-xs text-[var(--danger)] hover:bg-[var(--danger)]/10"
+										>
+											<IconTrash size={13} />
+											Delete
+										</button>
+									</>
+								)}
 							</>
 						)}
 					</div>

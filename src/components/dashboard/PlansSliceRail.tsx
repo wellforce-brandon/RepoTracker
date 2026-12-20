@@ -1,15 +1,19 @@
 import { IconTag, IconX } from "@tabler/icons-react";
+import type { PlansViewMode } from "@/hooks/usePlansView";
 import type { PlanStatus } from "@/types/cleanup";
 import type { WorkerMachineSummary } from "@/types/worker";
 
 interface PlansSliceRailProps {
-	mode: "all" | "triage";
-	onChangeMode: (mode: "all" | "triage") => void;
+	mode: PlansViewMode;
+	onChangeMode: (mode: PlansViewMode) => void;
 	totalCount: number;
 	triageCount: number;
+	closedCount: number;
 	openCount: number;
 	openOnly: boolean;
 	onToggleOpenOnly: () => void;
+	hideClosed: boolean;
+	onChangeHideClosed: (v: boolean) => void;
 	needsReviewOnly: boolean;
 	needsReviewCount: number;
 	onToggleNeedsReview: () => void;
@@ -72,7 +76,10 @@ export function PlansSliceRail(props: PlansSliceRailProps) {
 				<button
 					type="button"
 					aria-current={props.openOnly ? "true" : undefined}
-					onClick={props.onToggleOpenOnly}
+					onClick={() => {
+						if (!props.openOnly && props.mode === "closed") props.onChangeMode("all");
+						props.onToggleOpenOnly();
+					}}
 					className="rt-rail-item"
 				>
 					<span>Open Only</span>
@@ -97,6 +104,19 @@ export function PlansSliceRail(props: PlansSliceRailProps) {
 				>
 					<span>Overlaps</span>
 					<span className="font-mono text-[10px] text-[var(--warning)]">{props.overlapCount}</span>
+				</button>
+				<button
+					type="button"
+					aria-current={props.mode === "closed" ? "true" : undefined}
+					onClick={() => {
+						if (props.mode !== "closed" && props.openOnly) props.onToggleOpenOnly();
+						props.onChangeMode(props.mode === "closed" ? "all" : "closed");
+					}}
+					title="Done, superseded, dropped, and parked plans (ready for archive or deletion)"
+					className="rt-rail-item"
+				>
+					<span>Closed</span>
+					<span className="font-mono text-[10px] text-[var(--text-3)]">{props.closedCount}</span>
 				</button>
 			</div>
 
@@ -146,6 +166,18 @@ export function PlansSliceRail(props: PlansSliceRailProps) {
 					<option value="uncommitted">Uncommitted</option>
 					<option value="committed">Committed</option>
 				</select>
+				<label
+					className="flex cursor-pointer items-center gap-2 px-1 text-[11.5px] text-[var(--text-2)]"
+					title="Hide done, superseded, dropped, and parked plans from All Plans"
+				>
+					<input
+						type="checkbox"
+						checked={props.hideClosed}
+						onChange={(e) => props.onChangeHideClosed(e.target.checked)}
+						className="accent-[var(--accent)]"
+					/>
+					<span>Hide closed ({props.closedCount})</span>
+				</label>
 				<label className="flex cursor-pointer items-center gap-2 px-1 text-[11.5px] text-[var(--text-2)]">
 					<input
 						type="checkbox"

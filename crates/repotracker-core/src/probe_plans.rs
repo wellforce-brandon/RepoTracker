@@ -35,7 +35,7 @@ const MAX_CHANGELOG_BYTES: u64 = 48 * 1024;
 const MAX_WORKTREE_PLAN_PROBES: usize = 40;
 const WORKTREE_PLAN_BUDGET: Duration = Duration::from_secs(5);
 
-const SKIP_DIRS: [&str; 9] = [
+const SKIP_DIRS: [&str; 10] = [
     ".git",
     "node_modules",
     "target",
@@ -45,6 +45,7 @@ const SKIP_DIRS: [&str; 9] = [
     ".turbo",
     ".venv",
     "__pycache__",
+    "archive",
 ];
 
 #[derive(Debug, Clone)]
@@ -646,11 +647,13 @@ mod tests {
             uuid::Uuid::new_v4()
         ));
         fs::create_dir_all(dir.join("tasks")).unwrap();
+        fs::create_dir_all(dir.join("tasks/archive")).unwrap();
         fs::create_dir_all(dir.join("planning")).unwrap();
         fs::create_dir_all(dir.join("docs/plans")).unwrap();
         fs::create_dir_all(dir.join(".claude/plans")).unwrap();
 
         fs::write(dir.join("tasks/2025-01-01-old.md"), "# Old\n- [ ] a").unwrap();
+        fs::write(dir.join("tasks/archive/2024-01-01-archived.md"), "# Archived\n- [ ] x").unwrap();
         fs::write(dir.join("planning/mcp-buildout.md"), "# MCP Buildout").unwrap();
         fs::write(dir.join("docs/plans/2026-12-19-new.md"), "# New Plan").unwrap();
         fs::write(dir.join(".claude/plans/gleaming-token.md"), "# Gleaming").unwrap();
@@ -676,6 +679,7 @@ mod tests {
         assert!(paths.contains("docs/plans/2026-12-19-new.md"));
         assert!(paths.contains(".claude/plans/gleaming-token.md"));
         assert!(paths.contains("TODO.md"));
+        assert!(!paths.contains("tasks/archive/2024-01-01-archived.md"));
 
         let _ = fs::remove_dir_all(&dir);
     }

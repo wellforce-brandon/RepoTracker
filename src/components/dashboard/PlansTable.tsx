@@ -20,7 +20,8 @@ interface PlansTableProps {
 	rows: GroupedPlanItem[];
 	totalSourceCount: number;
 	loading: boolean;
-	triageMode: boolean;
+	hasWritableRows: boolean;
+	allWritableSelected: boolean;
 	selectedKeys: Set<string>;
 	activeGroupKey: string | null;
 	resetKey: string;
@@ -29,13 +30,15 @@ interface PlansTableProps {
 	onSelectRow: (groupKey: string) => void;
 	onOpenRow?: (groupKey: string) => void;
 	onToggleCheck: (groupKey: string) => void;
+	onToggleSelectAll: () => void;
 }
 
 export function PlansTable({
 	rows,
 	totalSourceCount,
 	loading,
-	triageMode,
+	hasWritableRows,
+	allWritableSelected,
 	selectedKeys,
 	activeGroupKey,
 	resetKey,
@@ -44,6 +47,7 @@ export function PlansTable({
 	onSelectRow,
 	onOpenRow,
 	onToggleCheck,
+	onToggleSelectAll,
 }: PlansTableProps) {
 	const wrapRef = useRef<HTMLDivElement>(null);
 	const pager = usePagedTable({
@@ -65,7 +69,18 @@ export function PlansTable({
 					<thead>
 						<tr>
 							<th className="rt-sort-active" style={{ width: "44%" }}>
-								Plan & Repository
+								<div className="flex items-center gap-2">
+									{hasWritableRows && (
+										<input
+											type="checkbox"
+											aria-label="Select all local plans"
+											checked={allWritableSelected}
+											onChange={onToggleSelectAll}
+											className="h-3.5 w-3.5 shrink-0 accent-[var(--accent)]"
+										/>
+									)}
+									<span>Plan & Repository</span>
+								</div>
 							</th>
 							<th style={{ width: "26%" }}>Status</th>
 							<th style={{ width: "16%" }}>Machines</th>
@@ -106,9 +121,10 @@ export function PlansTable({
 													className="h-6 w-1 shrink-0 rounded-full"
 													style={{ background: spineForPlanStatus(group.status) }}
 												/>
-												{triageMode && (
+												{hasWritableRows && (
 													<input
 														type="checkbox"
+														aria-label={`Select ${group.title ?? group.path}`}
 														disabled={!canWriteLocal}
 														checked={selectedKeys.has(group.groupKey)}
 														onClick={(e) => e.stopPropagation()}

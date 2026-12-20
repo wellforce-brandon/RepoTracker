@@ -156,6 +156,74 @@ export interface PlanFileContent {
 	truncated: boolean;
 }
 
+export type PlanCleanupGitState =
+	| "committed_clean"
+	| "committed_modified"
+	| "staged_new"
+	| "untracked"
+	| "not_git";
+
+export interface PlanCleanupInspection {
+	path: string;
+	git_state: PlanCleanupGitState;
+	recoverable_from_git: boolean;
+	archive_target_path: string;
+	already_archived: boolean;
+	size_bytes: number;
+}
+
+export interface PlanArchiveOutcome {
+	source_path: string;
+	archive_path: string;
+}
+
+export interface PlanDeleteOutcome {
+	path: string;
+	deleted: boolean;
+	git_state: PlanCleanupGitState;
+	recoverable_from_git: boolean;
+}
+
+const VALID_PLAN_CLEANUP_GIT_STATES: ReadonlySet<string> = new Set([
+	"committed_clean",
+	"committed_modified",
+	"staged_new",
+	"untracked",
+	"not_git",
+]);
+
+export function isPlanCleanupInspection(value: unknown): value is PlanCleanupInspection {
+	if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+	const rec = value as Record<string, unknown>;
+	return (
+		typeof rec.path === "string" &&
+		typeof rec.git_state === "string" &&
+		VALID_PLAN_CLEANUP_GIT_STATES.has(rec.git_state) &&
+		typeof rec.recoverable_from_git === "boolean" &&
+		typeof rec.archive_target_path === "string" &&
+		typeof rec.already_archived === "boolean" &&
+		typeof rec.size_bytes === "number"
+	);
+}
+
+export function isPlanArchiveOutcome(value: unknown): value is PlanArchiveOutcome {
+	if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+	const rec = value as Record<string, unknown>;
+	return typeof rec.source_path === "string" && typeof rec.archive_path === "string";
+}
+
+export function isPlanDeleteOutcome(value: unknown): value is PlanDeleteOutcome {
+	if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+	const rec = value as Record<string, unknown>;
+	return (
+		typeof rec.path === "string" &&
+		typeof rec.deleted === "boolean" &&
+		typeof rec.git_state === "string" &&
+		VALID_PLAN_CLEANUP_GIT_STATES.has(rec.git_state) &&
+		typeof rec.recoverable_from_git === "boolean"
+	);
+}
+
 export function isPlanStatusUpdateOutcome(value: unknown): value is PlanStatusUpdateOutcome {
 	if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
 	const rec = value as Record<string, unknown>;

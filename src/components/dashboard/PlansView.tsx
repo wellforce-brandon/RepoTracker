@@ -16,6 +16,7 @@ import type { Snapshot } from "@/types/snapshot";
 import type { OverlapCluster } from "@/types/tags";
 import type { WorkerMachineSummary } from "@/types/worker";
 import { PlanInspector } from "./PlanInspector";
+import { PlansBulkActionBar } from "./PlansBulkActionBar";
 import { PlansSliceRail } from "./PlansSliceRail";
 import { PlansTable } from "./PlansTable";
 import { PlansViewModals } from "./PlansViewModals";
@@ -33,19 +34,23 @@ interface PlansViewProps {
 }
 
 export function PlansView(props: PlansViewProps) {
-	const vm = usePlansView({
-		localSnapshot: props.localSnapshot,
-		localMachineId: props.localMachineId,
-		machines: props.machines,
-		workerConfigured: props.workerConfigured,
-		onRefreshLocalPlans: props.onRefreshLocalPlans,
-	});
 	const [prepOpen, setPrepOpen] = useState(false);
 	const [taxonomyOpen, setTaxonomyOpen] = useState(false);
 	const [activeOverlap, setActiveOverlap] = useState<OverlapCluster | null>(null);
 	const [selectedGroupKey, setSelectedGroupKey] = useState<string | null>(null);
 	const [viewerOpen, setViewerOpen] = useState(false);
 	const [pendingRemoteOpenKey, setPendingRemoteOpenKey] = useState<string | null>(null);
+
+	const vm = usePlansView({
+		localSnapshot: props.localSnapshot,
+		localMachineId: props.localMachineId,
+		machines: props.machines,
+		workerConfigured: props.workerConfigured,
+		onRefreshLocalPlans: props.onRefreshLocalPlans,
+		onPlansRemoved: () => {
+			setViewerOpen(false);
+		},
+	});
 
 	const activeIdx = selectedGroupKey
 		? vm.filtered.findIndex((g) => g.groupKey === selectedGroupKey)
@@ -70,7 +75,7 @@ export function PlansView(props: PlansViewProps) {
 			void remoteFetch.fetchAndView();
 		}
 	}, [pendingRemoteOpenKey, activeGroup?.groupKey, activePlanRootPath, remoteFetch.fetchAndView]);
-	const resetKey = `${vm.mode}|${vm.machineFilter}|${vm.statusFilter}|${vm.commitFilter}|${vm.openOnly}|${vm.needsReviewOnly}|${vm.hasOverlapOnly}|${vm.selectedTags.join(",")}|${vm.query}`;
+	const resetKey = `${vm.mode}|${vm.machineFilter}|${vm.statusFilter}|${vm.commitFilter}|${vm.openOnly}|${vm.hideClosed}|${vm.needsReviewOnly}|${vm.hasOverlapOnly}|${vm.selectedTags.join(",")}|${vm.query}`;
 
 	return (
 		<>
@@ -81,11 +86,14 @@ export function PlansView(props: PlansViewProps) {
 					<PlansSliceRail
 						mode={vm.mode}
 						onChangeMode={vm.setMode}
-						totalCount={vm.groupedBase.length}
+						totalCount={vm.activeTotalCount}
 						triageCount={vm.triageBase.length}
+						closedCount={vm.closedCount}
 						openCount={vm.openCount}
 						openOnly={vm.openOnly}
 						onToggleOpenOnly={() => vm.setOpenOnly((prev) => !prev)}
+						hideClosed={vm.hideClosed}
+						onChangeHideClosed={vm.setHideClosed}
 						needsReviewOnly={vm.needsReviewOnly}
 						needsReviewCount={vm.needsReviewCount}
 						onToggleNeedsReview={() => vm.setNeedsReviewOnly((prev) => !prev)}
@@ -170,7 +178,11 @@ export function PlansView(props: PlansViewProps) {
 						rows={vm.filtered}
 						totalSourceCount={vm.sourcePlans.length}
 						loading={vm.loading}
-						triageMode={vm.mode === "triage"}
+						hasWritableRows={vm.visibleWritableKeys.length > 0}
+						allWritableSelected={
+							vm.visibleWritableKeys.length > 0 &&
+							vm.visibleSelectedCount === vm.visibleWritableKeys.length
+						}
 						selectedKeys={vm.selectedKeys}
 						activeGroupKey={activeGroup?.groupKey ?? null}
 						resetKey={resetKey}
@@ -185,36 +197,18 @@ export function PlansView(props: PlansViewProps) {
 							else setPendingRemoteOpenKey(groupKey);
 						}}
 						onToggleCheck={vm.toggleSelect}
+						onToggleSelectAll={vm.toggleSelectAll}
 					/>
 				}
 				floatingBar={
-					vm.mode === "triage" &&
-					vm.visibleWritableKeys.length > 0 && (
-						<div className="rt-float-bar flex items-center justify-between gap-2 px-3 py-2 text-xs">
-							<div className="flex items-center gap-2">
-								<span className="font-semibold text-[var(--text)]">
-									{vm.selectedKeys.size} selected
-								</span>
-								<button
-									type="button"
-									onClick={vm.toggleSelectAll}
-									className="text-[var(--accent-ink)] hover:underline"
-								>
-									{vm.selectedKeys.size === vm.visibleWritableKeys.length
-										? "Clear"
-										: `Select all (${vm.visibleWritableKeys.length})`}
-								</button>
-							</div>
-							<button
-								type="button"
-								disabled={vm.selectedKeys.size === 0}
-								onClick={() => vm.requestBulkWrite("inferred")}
-								className="rt-key-primary min-h-[28px]"
-							>
-								Apply Suggested Status
-							</button>
-						</div>
-					)
+					<PlansBulkActionBar
+						mode={vm.mode}
+						selectedCount={vm.visibleSelectedCount}
+						totalWritableCount={vm.visibleWritableKeys.length}
+						onToggleSelectAll={vm.toggleSelectAll}
+						onBulkStatus={vm.requestBulkWrite}
+						onBulkCleanup={vm.requestBulkCleanup}
+					/>
 				}
 				inspector={
 					<PlanInspector
@@ -246,6 +240,7 @@ export function PlansView(props: PlansViewProps) {
 						onOpenViewer={() => setViewerOpen(true)}
 						onSelectPlanRepo={props.onSelectPlanRepo}
 						onRequestStatusUpdate={vm.requestSingleWrite}
+						onRequestCleanup={vm.requestSingleCleanup}
 						onRequestWriteTags={vm.requestTagWrite}
 						onClickTag={vm.toggleTagFilter}
 						onOpenOverlap={setActiveOverlap}

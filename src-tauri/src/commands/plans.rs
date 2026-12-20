@@ -5,6 +5,10 @@ use repotracker_core::plan_actions::{
     format_local_plan_file_path, read_local_plan_file, resolve_local_plan_file_path,
     update_local_plan_status, PlanFileContent, PlanStatusUpdateOutcome,
 };
+use repotracker_core::plan_cleanup::{
+    archive_local_plan_file, delete_local_plan_file, inspect_local_plan_cleanup,
+    PlanArchiveOutcome, PlanCleanupInspection, PlanDeleteOutcome,
+};
 use repotracker_core::remote_plan_files::{
     check_saved_dir_overlaps_scan_roots, default_remote_plan_cache_dir, default_saved_files_dir,
     find_remote_plan_copy, now_unix_secs, validate_file_within_base, write_remote_plan_copy,
@@ -117,6 +121,35 @@ pub async fn update_plan_status_cmd(
     tokio::task::spawn_blocking(move || update_local_plan_status(&dir, &rel_path, &new_status))
         .await
         .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+pub async fn inspect_plan_cleanup_cmd(
+    repo_path: String,
+    rel_path: String,
+) -> Result<PlanCleanupInspection, String> {
+    let dir = validate_repo_dir(&repo_path)?;
+    inspect_local_plan_cleanup(&dir, &rel_path, false).await
+}
+
+#[tauri::command]
+pub async fn archive_plan_file_cmd(
+    repo_path: String,
+    rel_path: String,
+) -> Result<PlanArchiveOutcome, String> {
+    let dir = validate_repo_dir(&repo_path)?;
+    tokio::task::spawn_blocking(move || archive_local_plan_file(&dir, &rel_path))
+        .await
+        .map_err(|e| format!("Task join error: {e}"))?
+}
+
+#[tauri::command]
+pub async fn delete_plan_file_cmd(
+    repo_path: String,
+    rel_path: String,
+) -> Result<PlanDeleteOutcome, String> {
+    let dir = validate_repo_dir(&repo_path)?;
+    delete_local_plan_file(&dir, &rel_path, false).await
 }
 
 #[tauri::command]

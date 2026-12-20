@@ -3,6 +3,9 @@ import type {
 	BatchCleanupWorktreesOutcome,
 	DeleteBranchOutcome,
 	DropStashOutcome,
+	PlanArchiveOutcome,
+	PlanCleanupInspection,
+	PlanDeleteOutcome,
 	PlanFileContent,
 	PlanStatusUpdateOutcome,
 	RemoveWorktreeOutcome,
@@ -12,7 +15,13 @@ import type {
 	WorkerPlansResponse,
 	WritablePlanStatus,
 } from "@/types/cleanup";
-import { isPlanFileContent, isPlanStatusUpdateOutcome } from "@/types/cleanup";
+import {
+	isPlanArchiveOutcome,
+	isPlanCleanupInspection,
+	isPlanDeleteOutcome,
+	isPlanFileContent,
+	isPlanStatusUpdateOutcome,
+} from "@/types/cleanup";
 import { isWorkerConfig, type WorkerConfig } from "@/types/worker";
 
 export function inspectStash(path: string, stashRef: string): Promise<StashInspection> {
@@ -131,6 +140,48 @@ export async function updateLocalPlanStatus(
 	});
 	if (!isPlanStatusUpdateOutcome(raw)) {
 		throw new Error("update_plan_status_cmd returned an invalid PlanStatusUpdateOutcome payload");
+	}
+	return raw;
+}
+
+export async function inspectLocalPlanCleanup(
+	repoPath: string,
+	relPath: string,
+): Promise<PlanCleanupInspection> {
+	const raw = await invoke<unknown>("inspect_plan_cleanup_cmd", {
+		repoPath,
+		relPath,
+	});
+	if (!isPlanCleanupInspection(raw)) {
+		throw new Error("inspect_plan_cleanup_cmd returned an invalid PlanCleanupInspection payload");
+	}
+	return raw;
+}
+
+export async function archiveLocalPlanFile(
+	repoPath: string,
+	relPath: string,
+): Promise<PlanArchiveOutcome> {
+	const raw = await invoke<unknown>("archive_plan_file_cmd", {
+		repoPath,
+		relPath,
+	});
+	if (!isPlanArchiveOutcome(raw)) {
+		throw new Error("archive_plan_file_cmd returned an invalid PlanArchiveOutcome payload");
+	}
+	return raw;
+}
+
+export async function deleteLocalPlanFile(
+	repoPath: string,
+	relPath: string,
+): Promise<PlanDeleteOutcome> {
+	const raw = await invoke<unknown>("delete_plan_file_cmd", {
+		repoPath,
+		relPath,
+	});
+	if (!isPlanDeleteOutcome(raw)) {
+		throw new Error("delete_plan_file_cmd returned an invalid PlanDeleteOutcome payload");
 	}
 	return raw;
 }

@@ -5,6 +5,7 @@ import type { GroupedPlanItem } from "@/types/plans";
 import type { Snapshot } from "@/types/snapshot";
 import type { OverlapCluster } from "@/types/tags";
 import { OverlapClusterDrawer } from "./OverlapClusterDrawer";
+import { PlanCleanupConfirmModal } from "./PlanCleanupConfirmModal";
 import { PlanStatusConfirmModal } from "./PlanStatusConfirmModal";
 import { PlanViewerModal } from "./PlanViewerModal";
 import { PrepModal } from "./PrepModal";
@@ -61,6 +62,7 @@ export function PlansViewModals({
 				remoteFetch={remoteFetch}
 				onClose={onCloseViewer}
 				onRequestStatusUpdate={vm.requestSingleWrite}
+				onRequestCleanup={vm.requestSingleCleanup}
 			/>
 			<PlanStatusConfirmModal
 				items={vm.pendingWrites}
@@ -68,6 +70,14 @@ export function PlansViewModals({
 				error={vm.writeError}
 				onConfirm={() => void vm.confirmPendingWrites()}
 				onCancel={vm.cancelPendingWrites}
+			/>
+			<PlanCleanupConfirmModal
+				pending={vm.pendingCleanup}
+				busy={vm.writeBusy}
+				error={vm.writeError}
+				onConfirm={() => void vm.confirmPendingCleanup()}
+				onSwitchMode={vm.switchPendingCleanupMode}
+				onCancel={vm.cancelPendingCleanup}
 			/>
 			<PrepModal
 				open={prepOpen}

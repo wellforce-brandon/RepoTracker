@@ -6,6 +6,7 @@ import {
 	buildTriageQueue,
 	countDistinctOpenPlans,
 	groupPlansAcrossMachines,
+	isClosedPlanStatus,
 	planGroupKey,
 	suggestTriageAction,
 } from "./plans";
@@ -268,5 +269,58 @@ describe("plan grouping across machines", () => {
 		const [firstTriage, secondTriage] = triage;
 		expect(firstTriage && suggestTriageAction(firstTriage)).toBe("done");
 		expect(secondTriage && suggestTriageAction(secondTriage)).toBe("parked");
+	});
+
+	it("identifies closed plan statuses and excludes superseded plans from open counts", () => {
+		expect(isClosedPlanStatus("done")).toBe(true);
+		expect(isClosedPlanStatus("superseded")).toBe(true);
+		expect(isClosedPlanStatus("dropped")).toBe(true);
+		expect(isClosedPlanStatus("parked")).toBe(true);
+		expect(isClosedPlanStatus("active")).toBe(false);
+		expect(isClosedPlanStatus("stale")).toBe(false);
+		expect(isClosedPlanStatus(null)).toBe(false);
+
+		const repoWithClosed = makeRepo({
+			plans: [
+				{
+					path: "tasks/active.md",
+					title: "Active",
+					open_tasks: 2,
+					done_tasks: 0,
+					modified_at: 1000,
+					committed: true,
+					is_handoff: false,
+					frontmatter_status: "active",
+				},
+				{
+					path: "tasks/old-superseded.md",
+					title: "Old Superseded",
+					open_tasks: 5,
+					done_tasks: 1,
+					modified_at: 1000,
+					committed: true,
+					is_handoff: false,
+					frontmatter_status: "superseded",
+				},
+				{
+					path: "tasks/parked.md",
+					title: "Parked",
+					open_tasks: 3,
+					done_tasks: 0,
+					modified_at: 1000,
+					committed: true,
+					is_handoff: false,
+					frontmatter_status: "parked",
+				},
+			],
+		});
+
+		expect(
+			countDistinctOpenPlans(
+				[{ machineId: "pendragon", displayName: "Pendragon", repos: [repoWithClosed] }],
+				[],
+			),
+		).toBe(1);
+		expect(countDistinctOpenPlans([], [repoWithClosed])).toBe(1);
 	});
 });

@@ -3,6 +3,9 @@ import {
 	buildWorktreeCleanupCommand,
 	classifyWorktreeBucket,
 	detectWorktreeAgentKind,
+	isPlanArchiveOutcome,
+	isPlanCleanupInspection,
+	isPlanDeleteOutcome,
 } from "./cleanup";
 import type { WorktreeState } from "./snapshot";
 
@@ -59,5 +62,39 @@ describe("cleanup worktree helpers", () => {
 		expect(buildWorktreeCleanupCommand(makeWt(), false)).toBe(
 			"git worktree remove C:\\Github\\tcg\\.claude\\worktrees\\wt1",
 		);
+	});
+
+	it("validates plan cleanup IPC payloads with runtime type guards", () => {
+		expect(
+			isPlanCleanupInspection({
+				path: "tasks/old.md",
+				git_state: "committed_clean",
+				recoverable_from_git: true,
+				archive_target_path: "tasks/archive/old.md",
+				already_archived: false,
+				size_bytes: 512,
+			}),
+		).toBe(true);
+		expect(
+			isPlanCleanupInspection({
+				path: "tasks/old.md",
+				git_state: "bogus",
+				recoverable_from_git: true,
+				archive_target_path: "tasks/archive/old.md",
+				already_archived: false,
+				size_bytes: 512,
+			}),
+		).toBe(false);
+		expect(
+			isPlanArchiveOutcome({ source_path: "tasks/a.md", archive_path: "tasks/archive/a.md" }),
+		).toBe(true);
+		expect(
+			isPlanDeleteOutcome({
+				path: "tasks/a.md",
+				deleted: true,
+				git_state: "untracked",
+				recoverable_from_git: false,
+			}),
+		).toBe(true);
 	});
 });

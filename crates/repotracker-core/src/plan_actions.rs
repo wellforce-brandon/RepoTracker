@@ -53,7 +53,7 @@ pub fn validate_writable_plan_status(raw: &str) -> Result<String, String> {
     }
 }
 
-fn validate_plan_rel_path(repo_path: &Path, rel_path: &str) -> Result<PathBuf, String> {
+pub(crate) fn validate_plan_rel_path(repo_path: &Path, rel_path: &str) -> Result<PathBuf, String> {
     let norm = rel_path.trim().replace('\\', "/");
     if norm.is_empty() {
         return Err("Plan path must not be empty.".to_string());

@@ -7,6 +7,7 @@ pub mod job_executor;
 mod job_executor_plan;
 pub mod outbox;
 pub mod plan_actions;
+pub mod plan_cleanup;
 pub mod prep_handoff;
 pub mod prep_scan;
 pub mod prep_verify;
