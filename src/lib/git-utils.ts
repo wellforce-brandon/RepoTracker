@@ -1,7 +1,10 @@
 export function normalizeGitUrl(url: string): string {
 	return url
-		.replace(/\.git$/, "")
-		.replace(/^git@github\.com:/, "https://github.com/")
-		.replace(/^ssh:\/\/git@github\.com\//, "https://github.com/")
+		.trim()
+		.replace(/\/+$/, "")
+		.replace(/\.git$/i, "")
+		.replace(/\/+$/, "")
+		.replace(/^git@github\.com:/i, "https://github.com/")
+		.replace(/^ssh:\/\/git@github\.com\//i, "https://github.com/")
 		.toLowerCase();
 }

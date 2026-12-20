@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.21.2.0] - 2026-12-19
+
+### Fixed
+- **Windows Case-Duplicate Local Repositories (`ll-g` / `LL-G`) and Stale Local Entries**:
+  - Added automatic local SQLite deduplication (`src/lib/repo-dedup.ts`, `src/lib/repo-reconcile.ts`) that runs on app launch (`loadRepos`) and scan upsert, merging duplicate rows sharing the same normalized Windows path (case-insensitive) or normalized GitHub URL while preserving `user_meta` (notes, pins, dev ports), `repo_tag`, and `scan_result` history.
+  - Updated local repo upsert to match existing rows by normalized path key, reclaim orphaned renamed folders by normalized remote URL, upgrade existing GitHub-only rows when cloned locally, and detach or prune stale local folders no longer present on disk.
+  - Deduplicated scan directories, discovered repo paths, and exclusions in `scan_directories_sequential` (`src-tauri/src/commands/scan.rs`) using Windows case-insensitive / POSIX case-preserving path normalization.
+
+### Changed
+- Bumped workspace crates and Tauri app to `1.21.2` (`package.json` `1.21.2.0`); Worker remains on `1.21.0`.
+
 ## [1.21.1.0] - 2026-12-19
 
 ### Added

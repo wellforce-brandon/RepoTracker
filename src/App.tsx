@@ -9,6 +9,7 @@ import { isSetupComplete } from "@/hooks/useConfig";
 import { useMachineSnapshots } from "@/hooks/useMachineSnapshots";
 import { type RepoRow, useRepos } from "@/hooks/useRepos";
 import { useUpdater } from "@/hooks/useUpdater";
+import { normalizeLocalPathKey } from "@/lib/repo-dedup";
 import type { MachineReposInput } from "@/types/compare";
 import { enrichLocalRepoRow } from "@/types/snapshot";
 import { workerRepoEntryToRepoRow } from "@/types/worker";
@@ -16,10 +17,6 @@ import { workerRepoEntryToRepoRow } from "@/types/worker";
 type AppState = "loading" | "wizard" | "scanning" | "dashboard";
 
 const EMPTY_REPOS: RepoRow[] = [];
-
-function normalizePathKey(rawPath: string): string {
-	return rawPath.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
-}
 
 export function App() {
 	const [appState, setAppState] = useState<AppState>("loading");
@@ -134,11 +131,11 @@ export function App() {
 	const enrichedLocalRepos = useMemo(() => {
 		if (repos.length === 0) return EMPTY_REPOS;
 		if (!localSnapshot) return repos;
-		const byPath = new Map(localSnapshot.repos.map((r) => [normalizePathKey(r.path), r]));
+		const byPath = new Map(localSnapshot.repos.map((r) => [normalizeLocalPathKey(r.path), r]));
 		return repos.map((row) =>
 			enrichLocalRepoRow(
 				row,
-				row.localPath ? byPath.get(normalizePathKey(row.localPath)) : undefined,
+				row.localPath ? byPath.get(normalizeLocalPathKey(row.localPath)) : undefined,
 			),
 		);
 	}, [repos, localSnapshot]);

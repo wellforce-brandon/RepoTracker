@@ -17,6 +17,56 @@ fn normalize_path_key(raw: &str) -> String {
         .to_lowercase()
 }
 
+fn is_windows_style_path(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    let bytes = trimmed.as_bytes();
+    let has_drive = bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && (bytes[2] == b'\\' || bytes[2] == b'/');
+    has_drive || trimmed.starts_with("\\\\") || trimmed.contains('\\')
+}
+
+fn normalize_dedup_key(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    let forward = trimmed.replace('\\', "/");
+    let stripped = if forward.len() > 1
+        && !(forward.len() == 3 && forward.as_bytes()[1] == b':' && forward.ends_with('/'))
+    {
+        forward.trim_end_matches('/')
+    } else {
+        forward.as_str()
+    };
+    if cfg!(windows) || is_windows_style_path(trimmed) {
+        stripped.to_lowercase()
+    } else {
+        stripped.to_string()
+    }
+}
+
+fn deduplicate_and_filter_paths(paths: Vec<PathBuf>, excluded: &[String]) -> Vec<PathBuf> {
+    let excluded_set: HashSet<String> = excluded
+        .iter()
+        .map(|item| normalize_dedup_key(item))
+        .filter(|item| !item.is_empty())
+        .collect();
+    let mut seen_paths: HashSet<String> = HashSet::new();
+    let mut filtered = Vec::with_capacity(paths.len());
+    for path in paths {
+        let key = normalize_dedup_key(&path.display().to_string());
+        if excluded_set.contains(&key) {
+            continue;
+        }
+        if seen_paths.insert(key) {
+            filtered.push(path);
+        }
+    }
+    filtered
+}
+
 fn emit_repo_status(
     app: &tauri::AppHandle,
     path_str: &str,
@@ -150,11 +200,16 @@ pub async fn scan_directories_sequential(
     excluded: Option<Vec<String>>,
     skip_fetch_paths: Option<Vec<String>>,
 ) -> Result<Vec<LocalRepoInfo>, String> {
-    let excluded_set: HashSet<String> = excluded.unwrap_or_default().into_iter().collect();
+    let excluded_list = excluded.unwrap_or_default();
     // Phase 1: discover all repo paths
-    let mut repo_paths: Vec<PathBuf> = Vec::new();
+    let mut discovered_paths: Vec<PathBuf> = Vec::new();
+    let mut seen_dirs: HashSet<String> = HashSet::new();
 
     for dir in &directories {
+        let dir_key = normalize_dedup_key(dir);
+        if dir_key.is_empty() || !seen_dirs.insert(dir_key) {
+            continue;
+        }
         let path = PathBuf::from(dir);
         if !tokio::fs::try_exists(&path).await.unwrap_or(false) {
             continue;
@@ -170,13 +225,12 @@ pub async fn scan_directories_sequential(
                 .await
                 .unwrap_or(false)
             {
-                let path_str = entry_path.display().to_string();
-                if !excluded_set.contains(&path_str) {
-                    repo_paths.push(entry_path);
-                }
+                discovered_paths.push(entry_path);
             }
         }
     }
+
+    let mut repo_paths = deduplicate_and_filter_paths(discovered_paths, &excluded_list);
 
     repo_paths.sort_by_key(|p| {
         p.file_name()
@@ -457,7 +511,8 @@ pub async fn list_repos_with_remotes(path: String) -> Result<Vec<LocalRepoEntry>
 
 #[cfg(test)]
 mod tests {
-    use super::normalize_path_key;
+    use super::{deduplicate_and_filter_paths, normalize_dedup_key, normalize_path_key};
+    use std::path::PathBuf;
 
     #[test]
     fn normalize_path_key_normalizes_separators_trailing_slashes_and_case() {
@@ -469,5 +524,38 @@ mod tests {
             normalize_path_key("/home/Brandon/Repos/RepoTracker/"),
             "/home/brandon/repos/repotracker"
         );
+    }
+
+    #[test]
+    fn deduplicate_and_filter_paths_handles_windows_casing_and_exclusions() {
+        let input = vec![
+            PathBuf::from(r"C:\Github\ll-g"),
+            PathBuf::from(r"C:\Github\LL-G"),
+            PathBuf::from(r"c:/github/ll-g/"),
+            PathBuf::from(r"C:\Github\ExcludedRepo"),
+            PathBuf::from(r"C:\Github\RepoTracker"),
+        ];
+        let excluded = vec![r"c:\github\excludedrepo\".to_string()];
+        let out = deduplicate_and_filter_paths(input, &excluded);
+        assert_eq!(
+            out,
+            vec![
+                PathBuf::from(r"C:\Github\ll-g"),
+                PathBuf::from(r"C:\Github\RepoTracker"),
+            ]
+        );
+    }
+
+    #[test]
+    fn normalize_dedup_key_preserves_posix_case_on_unix() {
+        #[cfg(not(windows))]
+        {
+            assert_eq!(normalize_dedup_key("/home/brandon/Repos/ll-g/"), "/home/brandon/Repos/ll-g");
+            assert_ne!(
+                normalize_dedup_key("/home/brandon/Repos/ll-g"),
+                normalize_dedup_key("/home/brandon/Repos/LL-G")
+            );
+        }
+        assert_eq!(normalize_dedup_key(r"C:\Github\LL-G\"), "c:/github/ll-g");
     }
 }

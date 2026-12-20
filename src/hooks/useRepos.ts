@@ -2,13 +2,13 @@ import { desc, eq } from "drizzle-orm";
 import { useCallback, useState } from "react";
 import { repository, repoTag, scanDirectory, scanResult, tag, userMeta } from "@/db/schema";
 import { db } from "@/lib/drizzle-bridge";
-import { collectFreshRepoPaths, isTimestampRecent, parseSkipSyncHours } from "@/lib/sync-freshness";
 import {
-	fetchGithubRepos,
-	type GitHubRepo,
-	type LocalRepoInfo,
-	scanDirectoriesSequential,
-} from "@/lib/tauri";
+	deduplicateRepositories,
+	mergeAndUpsertRepositories,
+	pruneOldScans,
+} from "@/lib/repo-reconcile";
+import { collectFreshRepoPaths, isTimestampRecent, parseSkipSyncHours } from "@/lib/sync-freshness";
+import { fetchGithubRepos, type GitHubRepo, scanDirectoriesSequential } from "@/lib/tauri";
 import type { RepoPrepSummary } from "@/types/prep";
 import type { PullSafetyReport } from "@/types/pull-safety";
 import type {
@@ -67,151 +67,13 @@ export interface RepoRow {
 	isRemote?: boolean;
 }
 
-import { normalizeGitUrl } from "@/lib/git-utils";
-
-function computeSyncStatus(local: LocalRepoInfo): SyncStatus {
-	if (local.ahead_count > 0 && local.behind_count > 0) return "diverged";
-	if (local.ahead_count > 0) return "ahead";
-	if (local.behind_count > 0) return "behind";
-	if (local.remote_commit_hash) return "synced";
-	return "local_only";
-}
-
-async function mergeAndUpsert(
-	localRepos: LocalRepoInfo[],
-	githubRepos: GitHubRepo[],
-): Promise<void> {
-	const matchedGithub = new Set<string>();
-
-	for (const local of localRepos) {
-		const normalizedLocal = local.remote_url ? normalizeGitUrl(local.remote_url) : null;
-
-		const ghMatch = normalizedLocal
-			? githubRepos.find(
-					(gh) =>
-						normalizeGitUrl(gh.clone_url) === normalizedLocal ||
-						normalizeGitUrl(gh.ssh_url) === normalizedLocal,
-				)
-			: undefined;
-
-		if (ghMatch) {
-			matchedGithub.add(ghMatch.full_name);
-		}
-
-		const syncStatus = computeSyncStatus(local);
-
-		const existing = await db.select().from(repository).where(eq(repository.localPath, local.path));
-
-		let repoId: number;
-
-		if (existing[0]) {
-			repoId = existing[0].id;
-			await db
-				.update(repository)
-				.set({
-					name: local.name,
-					githubUrl: ghMatch?.html_url ?? existing[0].githubUrl,
-					cloneUrl: ghMatch?.clone_url ?? local.remote_url,
-					defaultBranch: local.default_branch,
-					primaryLanguage: ghMatch?.language ?? existing[0].primaryLanguage,
-					description: ghMatch?.description ?? existing[0].description,
-				})
-				.where(eq(repository.id, repoId));
-		} else {
-			await db.insert(repository).values({
-				name: local.name,
-				localPath: local.path,
-				githubUrl: ghMatch?.html_url,
-				cloneUrl: ghMatch?.clone_url ?? local.remote_url,
-				defaultBranch: local.default_branch,
-				primaryLanguage: ghMatch?.language,
-				description: ghMatch?.description,
-			});
-			const inserted = await db
-				.select()
-				.from(repository)
-				.where(eq(repository.localPath, local.path));
-			if (!inserted[0]) throw new Error(`Failed to retrieve inserted repo: ${local.name}`);
-			repoId = inserted[0].id;
-		}
-
-		await db.insert(scanResult).values({
-			repoId,
-			scannedAt: new Date().toISOString(),
-			localCommitHash: local.local_commit_hash,
-			localCommitMessage: local.local_commit_message,
-			localCommitDate: local.local_commit_date,
-			remoteCommitHash: local.remote_commit_hash,
-			aheadCount: local.ahead_count,
-			behindCount: local.behind_count,
-			currentBranch: local.current_branch,
-			hasUncommitted: local.has_uncommitted,
-			syncStatus,
-		});
-	}
-
-	// Upsert GitHub-only repos
-	for (const gh of githubRepos) {
-		if (matchedGithub.has(gh.full_name)) continue;
-
-		const existing = await db
-			.select()
-			.from(repository)
-			.where(eq(repository.githubUrl, gh.html_url));
-
-		let repoId: number | undefined;
-
-		if (existing[0]) {
-			repoId = existing[0].id;
-		} else {
-			await db.insert(repository).values({
-				name: gh.name,
-				githubUrl: gh.html_url,
-				cloneUrl: gh.clone_url,
-				defaultBranch: gh.default_branch,
-				primaryLanguage: gh.language,
-				description: gh.description,
-			});
-			const inserted = await db
-				.select()
-				.from(repository)
-				.where(eq(repository.githubUrl, gh.html_url));
-			repoId = inserted[0]?.id;
-		}
-
-		if (!repoId) {
-			console.warn(`[mergeAndUpsert] No repoId for GitHub repo: ${gh.name}, skipping scan_result`);
-			continue;
-		}
-
-		await db.insert(scanResult).values({
-			repoId,
-			scannedAt: new Date().toISOString(),
-			syncStatus: "remote_only",
-		});
-	}
-}
-
-async function pruneOldScans(repoId: number, keepCount: number) {
-	const all = await db
-		.select()
-		.from(scanResult)
-		.where(eq(scanResult.repoId, repoId))
-		.orderBy(desc(scanResult.scannedAt));
-
-	// Keep the first `keepCount` rows, delete the rest
-	const toDelete = all.slice(keepCount);
-	for (const row of toDelete) {
-		await db.delete(scanResult).where(eq(scanResult.id, row.id));
-	}
-}
-
 export function useRepos() {
 	const [repos, setRepos] = useState<RepoRow[]>([]);
 	const [loading, setLoading] = useState(false);
 	const { sync, startListening, stopListening } = useSync();
 
 	const loadRepos = useCallback(async () => {
+		await deduplicateRepositories();
 		const allRepos = await db.select().from(repository);
 		const allMeta = await db.select().from(userMeta);
 		const allRepoTags = await db.select().from(repoTag);
@@ -294,7 +156,6 @@ export function useRepos() {
 				const dirs = await db.select().from(scanDirectory);
 				const activeDirs = dirs.filter((d) => d.enabled).map((d) => d.path);
 
-				// Load exclusion list
 				const excludedJson = await getConfig("excluded_repos");
 				const excludedList: string[] = JSON.parse(excludedJson ?? "[]");
 				const excludedSet = new Set<string>(excludedList);
@@ -324,7 +185,6 @@ export function useRepos() {
 					}
 				}
 
-				// Pass exclusions and recently-synced fetch skips to Rust
 				const localRepos =
 					activeDirs.length > 0
 						? await scanDirectoriesSequential(activeDirs, excludedList, skipFetchPaths)
@@ -337,12 +197,10 @@ export function useRepos() {
 					console.warn("[runScan] GitHub fetch failed, continuing with local repos only:", err);
 				}
 
-				// Filter GitHub-only excluded repos
 				const filteredGithub = githubRepos.filter((r) => !excludedSet.has(r.html_url));
 
-				await mergeAndUpsert(localRepos, filteredGithub);
+				await mergeAndUpsertRepositories(localRepos, filteredGithub, activeDirs.length);
 
-				// Prune old scans
 				const limitStr = await getConfig("scan_history_limit");
 				const limit = Number.parseInt(limitStr ?? "10", 10);
 				const allRepos = await db.select().from(repository);
