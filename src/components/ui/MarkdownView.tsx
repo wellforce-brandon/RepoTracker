@@ -1,5 +1,5 @@
 import { IconCheck, IconClock, IconSquare } from "@tabler/icons-react";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { cn } from "@/lib/cn";
 import {
 	type InlineToken,
@@ -13,6 +13,7 @@ import { openT3Link } from "@/lib/tauri-t3";
 interface MarkdownViewProps {
 	content: string;
 	className?: string;
+	highlightAnchorId?: string | null;
 }
 
 function renderInline(tokens: InlineToken[], keyPrefix: string) {
@@ -63,16 +64,24 @@ function renderInline(tokens: InlineToken[], keyPrefix: string) {
 	});
 }
 
-function renderBlock(block: MarkdownBlock) {
+function renderBlock(block: MarkdownBlock, highlightAnchorId?: string | null) {
 	const key = block.id;
 	switch (block.type) {
 		case "heading": {
 			const content = renderInline(parseInlineMarkdown(block.text), key);
+			const isHighlighted = Boolean(highlightAnchorId && block.anchorId === highlightAnchorId);
+			const highlightClass = isHighlighted
+				? "rounded bg-[var(--accent)]/15 px-1.5 ring-1 ring-[var(--accent)]/50 transition-colors"
+				: undefined;
 			if (block.level === 1) {
 				return (
 					<h1
 						key={key}
-						className="rt-display mt-5 mb-2 border-b border-[var(--line)] pb-1.5 text-[28px] leading-tight text-[var(--text)] first:mt-0"
+						id={block.anchorId}
+						className={cn(
+							"rt-display mt-5 mb-2 border-b border-[var(--line)] pb-1.5 text-[28px] leading-tight text-[var(--text)] first:mt-0",
+							highlightClass,
+						)}
 					>
 						{content}
 					</h1>
@@ -82,7 +91,11 @@ function renderBlock(block: MarkdownBlock) {
 				return (
 					<h2
 						key={key}
-						className="mt-5 mb-2 border-b border-[var(--line)] pb-1 text-base font-semibold text-[var(--text)] first:mt-0"
+						id={block.anchorId}
+						className={cn(
+							"mt-5 mb-2 border-b border-[var(--line)] pb-1 text-base font-semibold text-[var(--text)] first:mt-0",
+							highlightClass,
+						)}
 					>
 						{content}
 					</h2>
@@ -90,7 +103,11 @@ function renderBlock(block: MarkdownBlock) {
 			}
 			if (block.level === 3) {
 				return (
-					<h3 key={key} className="mt-4 mb-1.5 text-sm font-semibold text-[var(--text)]">
+					<h3
+						key={key}
+						id={block.anchorId}
+						className={cn("mt-4 mb-1.5 text-sm font-semibold text-[var(--text)]", highlightClass)}
+					>
 						{content}
 					</h3>
 				);
@@ -98,7 +115,11 @@ function renderBlock(block: MarkdownBlock) {
 			return (
 				<h4
 					key={key}
-					className="mt-3 mb-1 text-xs font-semibold tracking-wide uppercase text-[var(--text-2)]"
+					id={block.anchorId}
+					className={cn(
+						"mt-3 mb-1 text-xs font-semibold tracking-wide uppercase text-[var(--text-2)]",
+						highlightClass,
+					)}
 				>
 					{content}
 				</h4>
@@ -220,7 +241,8 @@ function renderBlock(block: MarkdownBlock) {
 	}
 }
 
-export function MarkdownView({ content, className }: MarkdownViewProps) {
+export function MarkdownView({ content, className, highlightAnchorId }: MarkdownViewProps) {
+	const containerRef = useRef<HTMLDivElement | null>(null);
 	const { frontmatter, blocks } = useMemo(() => {
 		const parsed = parseFrontmatter(content);
 		return {
@@ -229,8 +251,16 @@ export function MarkdownView({ content, className }: MarkdownViewProps) {
 		};
 	}, [content]);
 
+	useEffect(() => {
+		if (!highlightAnchorId || !containerRef.current) return;
+		const target = containerRef.current.querySelector<HTMLElement>(
+			`[id="${CSS.escape(highlightAnchorId)}"]`,
+		);
+		target?.scrollIntoView({ behavior: "smooth", block: "start" });
+	}, [highlightAnchorId]);
+
 	return (
-		<div className={cn("space-y-1", className)}>
+		<div ref={containerRef} className={cn("space-y-1", className)}>
 			{frontmatter.length > 0 && (
 				<div className="rt-sunken mb-4 flex flex-wrap gap-x-4 gap-y-1.5 px-3 py-2 text-xs">
 					{frontmatter.map((entry) => (
@@ -245,7 +275,7 @@ export function MarkdownView({ content, className }: MarkdownViewProps) {
 					))}
 				</div>
 			)}
-			{blocks.map((block) => renderBlock(block))}
+			{blocks.map((block) => renderBlock(block, highlightAnchorId))}
 		</div>
 	);
 }

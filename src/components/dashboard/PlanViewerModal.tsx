@@ -1,24 +1,26 @@
-import {
-	IconCheck,
-	IconCode,
-	IconCopy,
-	IconExternalLink,
-	IconFileText,
-	IconLoader2,
-	IconRefresh,
-	IconTerminal2,
-} from "@tabler/icons-react";
-import { useState } from "react";
+import { IconCopy, IconExternalLink } from "@tabler/icons-react";
+import { useEffect, useState } from "react";
 import { MarkdownView } from "@/components/ui/MarkdownView";
 import { V2Modal } from "@/components/ui/V2Modal";
+import { getConfig, setConfig } from "@/hooks/useConfig";
 import { usePlanFileContent } from "@/hooks/usePlanFileContent";
 import type { PlanReviewActions } from "@/hooks/usePlanReviewLaunch";
 import type { RemotePlanFetchState } from "@/hooks/useRemotePlanFetch";
 import { cn } from "@/lib/cn";
+import {
+	type PlanBoardGrouping,
+	type PlanViewerMode,
+	type PlanVisualLayout,
+	parsePlanBoardGrouping,
+	parsePlanViewerMode,
+	parsePlanVisualLayout,
+} from "@/lib/plan-visual-model";
 import { openT3Link } from "@/lib/tauri-t3";
 import type { WritablePlanStatus } from "@/types/cleanup";
 import type { GroupedPlanItem } from "@/types/plans";
 import { statusPillClasses } from "./PlanTagChips";
+import { PlanViewerToolbar } from "./PlanViewerToolbar";
+import { PlanVisualView } from "./PlanVisualView";
 import { RemotePlanViewerBanner } from "./RemotePlanViewerBanner";
 
 interface PlanViewerModalProps {
@@ -28,6 +30,7 @@ interface PlanViewerModalProps {
 	canWriteLocal: boolean;
 	reviewActions: PlanReviewActions;
 	remoteFetch?: RemotePlanFetchState;
+	initialViewMode?: PlanViewerMode;
 	onClose: () => void;
 	onRequestStatusUpdate: (group: GroupedPlanItem, status: WritablePlanStatus) => void;
 }
@@ -39,17 +42,50 @@ export function PlanViewerModal({
 	canWriteLocal,
 	reviewActions,
 	remoteFetch,
+	initialViewMode,
 	onClose,
 	onRequestStatusUpdate,
 }: PlanViewerModalProps) {
-	const [viewMode, setViewMode] = useState<"rendered" | "raw">("rendered");
+	const [viewMode, setViewMode] = useState<PlanViewerMode>(initialViewMode ?? "rendered");
+	const [visualLayout, setVisualLayout] = useState<PlanVisualLayout>("timeline");
+	const [boardGrouping, setBoardGrouping] = useState<PlanBoardGrouping>("phase");
+	const [highlightAnchorId, setHighlightAnchorId] = useState<string | null>(null);
 	const [copiedPath, setCopiedPath] = useState(false);
+
 	const isRemoteMode = !planRootPath;
 	const { file, loading, error, reload } = usePlanFileContent(
 		open && !isRemoteMode,
 		planRootPath,
 		group?.path ?? null,
 	);
+
+	useEffect(() => {
+		if (!open || initialViewMode) return;
+		let cancelled = false;
+		void Promise.all([
+			getConfig("plan_viewer_mode").catch(() => null),
+			getConfig("plan_visual_layout").catch(() => null),
+			getConfig("plan_board_grouping").catch(() => null),
+		]).then(([modeVal, layoutVal, groupVal]) => {
+			if (cancelled) return;
+			setViewMode(parsePlanViewerMode(modeVal));
+			setVisualLayout(parsePlanVisualLayout(layoutVal));
+			setBoardGrouping(parsePlanBoardGrouping(groupVal));
+		});
+		return () => {
+			cancelled = true;
+		};
+	}, [open, initialViewMode]);
+
+	useEffect(() => {
+		if (!open) setHighlightAnchorId(null);
+	}, [open]);
+
+	useEffect(() => {
+		if (!highlightAnchorId) return;
+		const timer = window.setTimeout(() => setHighlightAnchorId(null), 2500);
+		return () => window.clearTimeout(timer);
+	}, [highlightAnchorId]);
 
 	if (!group) return null;
 
@@ -62,6 +98,27 @@ export function PlanViewerModal({
 		: Boolean(file?.truncated);
 	const totalTasks = group.openTasks + group.doneTasks;
 	const subtitle = `${group.repoName} · ${group.path}${totalTasks > 0 ? ` · ${group.doneTasks}/${totalTasks} tasks` : ""}`;
+
+	function handleChangeViewMode(next: PlanViewerMode) {
+		setViewMode(next);
+		void setConfig("plan_viewer_mode", next).catch(() => {});
+	}
+
+	function handleChangeVisualLayout(next: PlanVisualLayout) {
+		setVisualLayout(next);
+		void setConfig("plan_visual_layout", next).catch(() => {});
+	}
+
+	function handleChangeBoardGrouping(next: PlanBoardGrouping) {
+		setBoardGrouping(next);
+		void setConfig("plan_board_grouping", next).catch(() => {});
+	}
+
+	function handleJumpToHeading(anchorId: string) {
+		if (!anchorId) return;
+		setViewMode("rendered");
+		setHighlightAnchorId(anchorId);
+	}
 
 	function handleCopyPath() {
 		const target = isRemoteMode
@@ -124,89 +181,17 @@ export function PlanViewerModal({
 			}
 		>
 			<div className="space-y-3">
-				<div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] pb-2.5">
-					<div className="rt-sunken inline-flex items-center gap-0.5 p-0.5">
-						<button
-							type="button"
-							onClick={() => setViewMode("rendered")}
-							className={cn(
-								"inline-flex items-center gap-1 rounded px-2.5 py-1 text-xs font-medium transition-colors",
-								viewMode === "rendered"
-									? "border border-[var(--accent-dim)] bg-[var(--raised)] text-[var(--accent-ink)]"
-									: "border border-transparent text-[var(--text-3)] hover:text-[var(--text)]",
-							)}
-						>
-							<IconFileText size={13} />
-							Rendered
-						</button>
-						<button
-							type="button"
-							onClick={() => setViewMode("raw")}
-							className={cn(
-								"inline-flex items-center gap-1 rounded px-2.5 py-1 text-xs font-medium transition-colors",
-								viewMode === "raw"
-									? "border border-[var(--accent-dim)] bg-[var(--raised)] text-[var(--accent-ink)]"
-									: "border border-transparent text-[var(--text-3)] hover:text-[var(--text)]",
-							)}
-						>
-							<IconCode size={13} />
-							Raw
-						</button>
-					</div>
-
-					<div className="flex flex-wrap items-center gap-1.5">
-						{!isRemoteMode && (
-							<button
-								type="button"
-								onClick={() => void reload()}
-								disabled={loading}
-								title="Reload plan from disk"
-								className="rt-key min-h-[28px] px-2 text-xs"
-							>
-								<IconRefresh size={13} className={loading ? "animate-spin" : ""} />
-							</button>
-						)}
-						<button
-							type="button"
-							onClick={handleCopyPath}
-							title={isRemoteMode ? "Copy plan path" : "Copy full file path"}
-							className="rt-key min-h-[28px] px-2.5 text-xs"
-						>
-							{copiedPath ? <IconCheck size={13} /> : <IconCopy size={13} />}
-							{copiedPath ? "Copied" : "Copy Path"}
-						</button>
-						{!isRemoteMode && (
-							<>
-								<button
-									type="button"
-									disabled={!planRootPath || reviewActions.openingApp}
-									onClick={() => void reviewActions.openInDefaultApp()}
-									className="rt-key min-h-[28px] px-2.5 text-xs"
-								>
-									{reviewActions.openingApp ? (
-										<IconLoader2 size={13} className="animate-spin" />
-									) : (
-										<IconExternalLink size={13} />
-									)}
-									Open in App
-								</button>
-								<button
-									type="button"
-									disabled={!planRootPath || reviewActions.launchingT3}
-									onClick={() => void reviewActions.reviewInT3()}
-									className="rt-key-primary min-h-[28px] px-2.5 text-xs"
-								>
-									{reviewActions.launchingT3 ? (
-										<IconLoader2 size={13} className="animate-spin" />
-									) : (
-										<IconTerminal2 size={13} />
-									)}
-									{reviewActions.launchingT3 ? "Launching..." : "Review in T3 Code"}
-								</button>
-							</>
-						)}
-					</div>
-				</div>
+				<PlanViewerToolbar
+					viewMode={viewMode}
+					isRemoteMode={isRemoteMode}
+					planRootPath={planRootPath}
+					loading={loading}
+					copiedPath={copiedPath}
+					reviewActions={reviewActions}
+					onChangeViewMode={handleChangeViewMode}
+					onReload={() => void reload()}
+					onCopyPath={handleCopyPath}
+				/>
 
 				{isRemoteMode && remoteFetch && <RemotePlanViewerBanner remoteFetch={remoteFetch} />}
 
@@ -264,13 +249,24 @@ export function PlanViewerModal({
 									: 'Showing first 512 KB of this file. Use "Open in App" to inspect the full document.'}
 							</div>
 						)}
-						{viewMode === "raw" ? (
+						{viewMode === "visual" ? (
+							<PlanVisualView
+								content={effectiveContent}
+								evaluatedPhases={group.evaluatedPhases}
+								layout={visualLayout}
+								boardGrouping={boardGrouping}
+								onChangeLayout={handleChangeVisualLayout}
+								onChangeBoardGrouping={handleChangeBoardGrouping}
+								onJumpToHeading={handleJumpToHeading}
+								onSwitchToRendered={() => handleChangeViewMode("rendered")}
+							/>
+						) : viewMode === "raw" ? (
 							<pre className="overflow-x-auto whitespace-pre-wrap rounded-lg border border-[var(--line)] bg-[var(--well)] p-3.5 font-mono text-xs leading-relaxed text-[var(--text)]">
 								{effectiveContent}
 							</pre>
 						) : (
 							<div className="rounded-lg border border-[var(--line)] bg-[var(--panel)] px-5 py-4">
-								<MarkdownView content={effectiveContent} />
+								<MarkdownView content={effectiveContent} highlightAnchorId={highlightAnchorId} />
 							</div>
 						)}
 					</>

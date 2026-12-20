@@ -16,6 +16,9 @@ export type ConfigKey =
 	| "skip_sync_hours"
 	| "handoff_dir"
 	| "saved_files_dir"
+	| "plan_viewer_mode"
+	| "plan_visual_layout"
+	| "plan_board_grouping"
 	| "pinned_repos"
 	| "t3_provider"
 	| "t3_model"
@@ -33,6 +36,9 @@ const DEFAULTS: Partial<Record<ConfigKey, string>> = {
 	skip_sync_hours: "3",
 	handoff_dir: "tasks/handoffs",
 	saved_files_dir: "",
+	plan_viewer_mode: "rendered",
+	plan_visual_layout: "timeline",
+	plan_board_grouping: "phase",
 	pinned_repos: "[]",
 	t3_provider: "",
 	t3_model: "",

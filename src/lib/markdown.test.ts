@@ -62,4 +62,26 @@ describe("markdown parser", () => {
 		});
 		expect(tokens.some((t) => t.type === "link" && t.href.startsWith("javascript:"))).toBe(false);
 	});
+
+	it("generates unique deterministic heading anchor IDs and parses slash partial checkboxes", () => {
+		const md = [
+			"## Phase 1: Setup",
+			"- [/] Half done",
+			"### Tasks",
+			"## Phase 2: Build",
+			"### Tasks",
+		].join("\n");
+		const blocks = parseMarkdownBlocks(md);
+		const headings = blocks.filter((b) => b.type === "heading");
+		expect(headings.map((h) => h.anchorId)).toEqual([
+			"md-phase-1-setup",
+			"md-tasks",
+			"md-phase-2-build",
+			"md-tasks-2",
+		]);
+		const list = blocks.find((b) => b.type === "list");
+		if (list?.type === "list") {
+			expect(list.items[0]?.checkbox).toBe("partial");
+		}
+	});
 });

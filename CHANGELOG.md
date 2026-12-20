@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.21.1.0] - 2026-12-19
+
+### Added
+- **Visual Plan Views in `PlanViewerModal` (`Visual` Tab)**:
+  - Added a **Visual** tab alongside `Rendered` (default) and `Raw` inside `PlanViewerModal`, working identically for both local clones and read-only remote plan copies, with persisted preferences (`plan_viewer_mode`, `plan_visual_layout`, `plan_board_grouping` in `src/hooks/useConfig.ts`).
+  - Added a unified client-side visual plan model (`src/lib/plan-visual-sections.ts`, `src/lib/plan-visual-model.ts`) that merges `evaluatedPhases` repo evidence (`from pr`, `from commit`, `from changelog`, `file exists`) with live Markdown parsing (`Phase`, `Step`, `Stage`, `Milestone`, `Part`, `Wave`, `Sprint`, status tables, and heading-based fallback).
+  - Added four visual layouts: **Timeline** (`PlanVisualTimeline.tsx`, vertical roadmap stepper), **Pipeline** (`PlanVisualPipeline.tsx` + `PlanProgressRing.tsx`, horizontal connected stage cards with detail panel), **Board** (`PlanVisualBoard.tsx`, 4 status columns with **By Phase**, **By Step**, and **By Task** grouping), and **Focus** (`PlanVisualFocus.tsx`, overall progress ring, clickable segmented phase bar, and Current Focus spotlight).
+  - Completed items remain clearly marked and visible with strikethrough and green checks (plus an optional `Open only` filter toggle).
+  - Added deterministic Markdown heading anchors (`slugifyHeadingId` in `src/lib/markdown.ts`, `highlightAnchorId` in `MarkdownView.tsx`) so clicking **Markdown** / **View in Markdown** on any visual stage jumps straight to that heading in `Rendered` view.
+
+### Changed
+- Bumped workspace crates and Tauri app to `1.21.1` (`package.json` `1.21.1.0`); Worker remains on `1.21.0`.
+
 ## [1.21.0.0] - 2026-12-19
 
 ### Added

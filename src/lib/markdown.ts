@@ -26,7 +26,7 @@ export interface MarkdownTableRow {
 }
 
 export type MarkdownBlock =
-	| { id: string; type: "heading"; level: 1 | 2 | 3 | 4 | 5 | 6; text: string }
+	| { id: string; anchorId: string; type: "heading"; level: 1 | 2 | 3 | 4 | 5 | 6; text: string }
 	| { id: string; type: "code"; lang: string; code: string }
 	| { id: string; type: "hr" }
 	| { id: string; type: "blockquote"; lines: MarkdownQuoteLine[] }
@@ -110,7 +110,23 @@ function isHorizontalRule(line: string): boolean {
 
 const UL_RE = /^(\s*)[-*+]\s+(.*)$/;
 const OL_RE = /^(\s*)\d+[.)]\s+(.*)$/;
-const CHECKBOX_RE = /^\[([ xX~])\]\s+(.*)$/;
+const CHECKBOX_RE = /^\[([ xX~/])\]\s+(.*)$/;
+
+export function slugifyHeadingId(text: string, seen?: Map<string, number>): string {
+	const base =
+		text
+			.toLowerCase()
+			.replace(/`([^`]+)`/g, "$1")
+			.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+			.replace(/[^a-z0-9\s-]/g, "")
+			.trim()
+			.replace(/\s+/g, "-")
+			.replace(/-+/g, "-") || "section";
+	if (!seen) return `md-${base}`;
+	const count = (seen.get(base) ?? 0) + 1;
+	seen.set(base, count);
+	return count === 1 ? `md-${base}` : `md-${base}-${count}`;
+}
 
 function parseListLine(line: string): {
 	ordered: boolean;
@@ -125,7 +141,8 @@ function parseListLine(line: string): {
 		const cb = CHECKBOX_RE.exec(rest);
 		if (cb) {
 			const mark = cb[1] ?? " ";
-			const checkbox = mark === "x" || mark === "X" ? "done" : mark === "~" ? "partial" : "open";
+			const checkbox =
+				mark === "x" || mark === "X" ? "done" : mark === "~" || mark === "/" ? "partial" : "open";
 			return { ordered: false, depth: Math.floor(indent / 2), text: cb[2] ?? "", checkbox };
 		}
 		return { ordered: false, depth: Math.floor(indent / 2), text: rest };
@@ -156,6 +173,7 @@ function isBlockStart(lines: string[], idx: number): boolean {
 export function parseMarkdownBlocks(body: string): MarkdownBlock[] {
 	const lines = body.replace(/\r\n/g, "\n").split("\n");
 	const blocks: MarkdownBlock[] = [];
+	const seenAnchors = new Map<string, number>();
 	let i = 0;
 	let seq = 0;
 	const nextId = (prefix: string) => `${prefix}-${++seq}`;
@@ -190,7 +208,8 @@ export function parseMarkdownBlocks(body: string): MarkdownBlock[] {
 		if (headingMatch) {
 			const level = Math.min(6, headingMatch[1]?.length ?? 1) as 1 | 2 | 3 | 4 | 5 | 6;
 			const text = (headingMatch[2] ?? "").replace(/\s+#+\s*$/, "").trim();
-			blocks.push({ id: nextId("h"), type: "heading", level, text });
+			const anchorId = slugifyHeadingId(text, seenAnchors);
+			blocks.push({ id: nextId("h"), anchorId, type: "heading", level, text });
 			i++;
 			continue;
 		}
