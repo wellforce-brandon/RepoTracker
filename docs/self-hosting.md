@@ -64,7 +64,7 @@ pnpm --dir worker run setup -- --code-only
 From the Desktop App (**Machines -> Add Machine**) or via CLI (`repotracker machines pair-code`), generate a one-time `RT-XXXX-XXXX-XXXX` pairing code and redeem it on your other laptops or Linux servers.
 
 ### Background Scanning
-- **Windows**: Run `.\scripts\install-windows-task.ps1` (dry run) then `.\scripts\install-windows-task.ps1 -Apply` to install a user-scoped Task Scheduler job running `repotracker.exe scan --push` every 30 minutes.
+- **Windows**: Run `.\scripts\install-windows-task.ps1` (dry run) then `.\scripts\install-windows-task.ps1 -Apply` to install a silent, user-scoped Task Scheduler job running `scan --push` every 30 minutes (prefers the windowless `repotrackerw.exe` binary and falls back to `conhost.exe --headless` if only `repotracker.exe` is present).
 - **Linux**: Copy `scripts/systemd/repotracker-scan.service` and `scripts/systemd/repotracker-scan.timer` into `~/.config/systemd/user/`, then run:
   ```bash
   systemctl --user daemon-reload

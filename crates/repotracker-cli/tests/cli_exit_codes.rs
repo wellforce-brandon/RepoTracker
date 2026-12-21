@@ -62,4 +62,15 @@ fn cli_exit_codes_0_2_and_1() {
         .output()
         .unwrap();
     assert_eq!(fatal_out.status.code(), Some(1));
+
+    // 4. Silent GUI-subsystem binary (repotrackerw) shares the same CLI behavior
+    let silent_bin = env!("CARGO_BIN_EXE_repotrackerw");
+    let silent_out = Command::new(silent_bin)
+        .args(["scan", "--json", "--repo", clean.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert_eq!(silent_out.status.code(), Some(0));
+    let silent_snap: Snapshot = serde_json::from_slice(&silent_out.stdout).unwrap();
+    assert_eq!(silent_snap.repo_count, 1);
+    assert_eq!(silent_snap.error_count, 0);
 }

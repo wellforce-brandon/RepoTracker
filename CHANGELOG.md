@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.22.2.0] - 2026-12-21
+
+### Fixed
+- **Silent Windows Scheduled Task Scans (`repotrackerw`, `install-windows-task.ps1`)**:
+  - Added a windowless `repotrackerw` binary target (`#![cfg_attr(windows, windows_subsystem = "windows")]`) sharing the `repotracker-cli` library so scheduled scans never pop open a Windows Terminal or console window.
+  - Updated `scripts/install-windows-task.ps1` to prefer `repotrackerw.exe`, fall back to `conhost.exe --headless` when only `repotracker.exe` is present, and set `-MultipleInstances IgnoreNew`.
+  - Included `repotrackerw.exe` in the Windows CLI GitHub Release archive.
+
+### Changed
+- Bumped workspace crates and Tauri app to `1.22.2` (`package.json` `1.22.2.0`); Worker remains on `1.21.0`.
+
 ## [1.22.1.0] - 2026-12-21
 
 ### Fixed

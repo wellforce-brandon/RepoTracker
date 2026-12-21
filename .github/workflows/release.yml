@@ -123,7 +123,7 @@ jobs:
       - name: Package CLI archive (Windows)
         if: matrix.archive == 'zip'
         shell: pwsh
-        run: Compress-Archive -Path "target/${{ matrix.target }}/release/${{ matrix.bin }}" -DestinationPath "${{ matrix.asset }}" -Force
+        run: Compress-Archive -Path "target/${{ matrix.target }}/release/repotracker.exe","target/${{ matrix.target }}/release/repotrackerw.exe" -DestinationPath "${{ matrix.asset }}" -Force
 
       - name: Upload CLI archive to GitHub Release
         env:

@@ -11,6 +11,9 @@ $ErrorActionPreference = "Stop"
 if (-not $BinaryPath) {
     $candidates = @(
         @(
+            (Join-Path $PSScriptRoot "..\target\release\repotrackerw.exe"),
+            (Join-Path $env:USERPROFILE ".cargo\bin\repotrackerw.exe"),
+            (Get-Command repotrackerw.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -ErrorAction SilentlyContinue),
             (Join-Path $PSScriptRoot "..\target\release\repotracker.exe"),
             (Join-Path $env:USERPROFILE ".cargo\bin\repotracker.exe"),
             (Get-Command repotracker.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -ErrorAction SilentlyContinue)
@@ -22,6 +25,19 @@ if (-not $BinaryPath) {
     }
 }
 
+$isWindowlessBinary = $BinaryPath -and ([System.IO.Path]::GetFileName($BinaryPath) -ieq "repotrackerw.exe")
+if (-not $BinaryPath) {
+    $launchMode = "N/A"
+} elseif ($isWindowlessBinary) {
+    $executeTarget = $BinaryPath
+    $executeArgs = "scan --push"
+    $launchMode = "Silent GUI-subsystem binary (no console window)"
+} else {
+    $executeTarget = "conhost.exe"
+    $executeArgs = "--headless `"$BinaryPath`" scan --push"
+    $launchMode = "Headless console host via conhost.exe --headless (build repotrackerw.exe for native silent launch)"
+}
+
 $configPath = Join-Path $env:APPDATA "RepoTracker\config.json"
 $currentUser = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
 
@@ -29,11 +45,12 @@ Write-Host "RepoTracker Windows Scheduled Task Plan"
 Write-Host "  Task Name : $TaskName"
 Write-Host "  Run As    : $currentUser (never SYSTEM)"
 Write-Host "  Interval  : Every $IntervalMinutes minutes"
-Write-Host "  Binary    : $(if ($BinaryPath) { $BinaryPath } else { 'MISSING - build repotracker.exe first' })"
+Write-Host "  Binary    : $(if ($BinaryPath) { $BinaryPath } else { 'MISSING - build repotrackerw.exe / repotracker.exe first' })"
+Write-Host "  Launch    : $launchMode"
 Write-Host "  Config    : $configPath (exists: $(Test-Path $configPath))"
 
 if (-not $BinaryPath) {
-    throw "Cannot locate repotracker.exe. Build with: cargo build --release -p repotracker-cli"
+    throw "Cannot locate repotrackerw.exe or repotracker.exe. Build with: cargo build --release -p repotracker-cli"
 }
 if (-not (Test-Path $configPath)) {
     throw "Config not found at $configPath. Run repotracker config add-root and set --server-url first."
@@ -51,11 +68,11 @@ if (-not $Apply) {
     exit 0
 }
 
-$action = New-ScheduledTaskAction -Execute $BinaryPath -Argument "scan --push"
+$action = New-ScheduledTaskAction -Execute $executeTarget -Argument $executeArgs
 $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) `
     -RepetitionInterval (New-TimeSpan -Minutes $IntervalMinutes)
-$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
+$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -MultipleInstances IgnoreNew
 $principal = New-ScheduledTaskPrincipal -UserId $currentUser -LogonType Interactive -RunLevel Limited
 
 Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Force | Out-Null
-Write-Host "Installed scheduled task '$TaskName' running as '$currentUser'."
+Write-Host "Installed scheduled task '$TaskName' running silently as '$currentUser'."

@@ -5,9 +5,17 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
+[lib]
+name = "repotracker_cli"
+path = "src/lib.rs"
+
 [[bin]]
 name = "repotracker"
 path = "src/main.rs"
+
+[[bin]]
+name = "repotrackerw"
+path = "src/repotrackerw.rs"
 
 [dependencies]
 clap = { version = "4", features = ["derive"] }
