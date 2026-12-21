@@ -1,13 +1,14 @@
 import { useMemo, useRef } from "react";
 import { PagerFooter } from "@/components/ui/PagerFooter";
+import { useExperienceMode } from "@/hooks/useExperienceMode";
 import { usePagedTable } from "@/hooks/usePagedTable";
 import { buildNamedPageKeys } from "@/lib/pagination";
+import { getAttentionKindCopy } from "@/lib/ui-copy";
 import {
 	formatAgeDuration,
 	type WorkerAttentionItem,
 	type WorkerMachineSummary,
 } from "@/types/worker";
-import { RADAR_KIND_LABELS } from "./RadarItemRow";
 
 interface RadarTableProps {
 	rows: WorkerAttentionItem[];
@@ -28,6 +29,7 @@ export function RadarTable({
 	resetKey,
 	onSelect,
 }: RadarTableProps) {
+	const { mode, isEveryday } = useExperienceMode();
 	const wrapRef = useRef<HTMLDivElement>(null);
 	const pager = usePagedTable({
 		containerRef: wrapRef,
@@ -54,9 +56,9 @@ export function RadarTable({
 					<thead>
 						<tr>
 							<th className="rt-sort-active" style={{ width: "44%" }}>
-								Alert & Repo
+								{isEveryday ? "Reminder & Project" : "Alert & Repo"}
 							</th>
-							<th style={{ width: "22%" }}>Machine</th>
+							<th style={{ width: "22%" }}>{isEveryday ? "Computer" : "Machine"}</th>
 							<th style={{ width: "20%" }}>Kind</th>
 							<th style={{ width: "14%" }}>Age</th>
 						</tr>
@@ -83,6 +85,7 @@ export function RadarTable({
 											? "var(--warning)"
 											: "var(--info)";
 								const summary = machineMap.get(item.machine_id);
+								const kindCopy = getAttentionKindCopy(item.kind, mode);
 								return (
 									<tr
 										key={item.item_key}
@@ -111,8 +114,12 @@ export function RadarTable({
 											</span>
 										</td>
 										<td>
-											<span className="font-mono text-[11px]" style={{ color: sevColor }}>
-												{RADAR_KIND_LABELS[item.kind] ?? item.kind}
+											<span
+												title={kindCopy.description}
+												className="font-mono text-[11px]"
+												style={{ color: sevColor }}
+											>
+												{kindCopy.label}
 											</span>
 										</td>
 										<td>

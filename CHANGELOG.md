@@ -6,6 +6,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.22.0.0] - 2026-12-21
+
+### Added
+- **Home ("Today at a Glance") Landing Screen (`HomeView.tsx`, `HomeSummaryCard.tsx`, `HomeComputersStrip.tsx`, `HomeGuideCard.tsx`)**:
+  - Summarizes safe vs. needs-care project updates, active plans and plans needing a check, waiting attention items, and connected computer status (or a clean single-computer status strip when Worker sync is off) with one-click navigation into every workspace.
+  - Includes a collapsible, persisted "How RepoTracker works" guide (`home_guide_dismissed`) explaining the read-only scanning model.
+- **Everyday vs. Advanced Mode Switch (`useExperienceMode.tsx`, `src/lib/ui-copy.ts`)**:
+  - Added a persistent Experience Mode toggle (`ui_experience_mode`: `"everyday"` default or `"advanced"`) in the top bar and **Settings -> Appearance & Mode**, plus a configurable **Startup Screen** (`default_start_view`: `Home`, `Projects`, or `Plans`).
+  - Everyday Mode translates developer jargon into plain English (`Projects`, `Updates`, `Attention`, `Computers`, `Unsaved Edits`, `Safe to Update`, `Save Local Edits First`, `Has Conflicts`, `Not Backed Up`, `Replaced`, `Pause`) while Advanced Mode reveals raw git verdicts, parser confidence, and all developer controls directly.
+- **Guided Workspace Headers, Inline `?` Help Popovers, and Action Safety Cues (`ViewIntroHeader.tsx`, `HelpPopover.tsx`, `ActionSafetyBanner.tsx`)**:
+  - Added concise plain-English headers and keyboard-accessible `?` help popovers across all workspaces.
+  - Added explicit border, icon, and text safety banners (`Read-only`, `Safe update`, `Edits local file`, `Runs on <computer>`) above pull, plan, and remote machine actions so users know the impact of any button before clicking.
+- **Progressive Disclosure with Zero Lost Functionality**:
+  - Added a collapsible **More Filters** drawer in `PlansSliceRail.tsx` (auto-expanding whenever an advanced filter is active) and a **More Tools** menu (`PlansToolsMenu.tsx`) for Taxonomy and Repo Prep in Everyday Mode.
+  - Reorganized **Settings** (`SettingsPanel.tsx`, `AppearanceSettings.tsx`, `GeneralSettings.tsx`) into **Everyday Settings** and a collapsible **Advanced & Developer** group, tucked SSH/handoff options behind an **Advanced options** disclosure in Everyday Mode, and removed the internal `"Zero-scroll pane"` badge.
+  - Updated numeric shortcuts to `1` through `6` (`Home` through `Computers`) plus `,` (`Settings`) and synced `ShortcutsModal.tsx` with the active experience mode.
+
+### Changed
+- Bumped workspace crates and Tauri app to `1.22.0` (`package.json` `1.22.0.0`); Worker remains on `1.21.0`.
+
 ## [1.21.3.0] - 2026-12-20
 
 ### Added

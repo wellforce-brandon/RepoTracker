@@ -1,7 +1,9 @@
 import { useMemo, useRef } from "react";
 import { PagerFooter } from "@/components/ui/PagerFooter";
+import { useExperienceMode } from "@/hooks/useExperienceMode";
 import { usePagedTable } from "@/hooks/usePagedTable";
 import { buildNamedPageKeys } from "@/lib/pagination";
+import { getPullBucketCopy } from "@/lib/ui-copy";
 import type { PullReviewItem } from "@/types/pull-review";
 import { getVerdictMeta } from "@/types/pull-safety";
 import { pullReviewSelectionKey } from "./PullReviewRow";
@@ -29,6 +31,7 @@ export function PullReviewTable({
 	onSelect,
 	onToggleCheck,
 }: PullReviewTableProps) {
+	const { mode, isEveryday } = useExperienceMode();
 	const wrapRef = useRef<HTMLDivElement>(null);
 	const pager = usePagedTable({
 		containerRef: wrapRef,
@@ -49,17 +52,18 @@ export function PullReviewTable({
 					<thead>
 						<tr>
 							<th className="rt-sort-active" style={{ width: "42%" }}>
-								Repository
+								{isEveryday ? "Project" : "Repository"}
 							</th>
-							<th style={{ width: "22%" }}>Machine</th>
-							<th style={{ width: "22%" }}>Verdict</th>
-							<th style={{ width: "14%" }}>Delta</th>
+							<th style={{ width: "22%" }}>{isEveryday ? "Computer" : "Machine"}</th>
+							<th style={{ width: "22%" }}>{isEveryday ? "Safety" : "Verdict"}</th>
+							<th style={{ width: "14%" }}>{isEveryday ? "Updates" : "Delta"}</th>
 						</tr>
 					</thead>
 					<tbody>
 						{pageRows.map((item) => {
 							const key = pullReviewSelectionKey(item);
 							const meta = getVerdictMeta(item.verdict);
+							const bucketCopy = getPullBucketCopy(item.bucket, mode);
 							const canCheck =
 								item.bucket === "safe_fast_forward" &&
 								(item.isLocal
@@ -105,13 +109,19 @@ export function PullReviewTable({
 										</span>
 									</td>
 									<td>
-										<span className="truncate font-mono text-[11px]" style={{ color: spine }}>
-											{meta.label}
+										<span
+											title={`${bucketCopy.description} (${bucketCopy.technicalLabel})`}
+											className="truncate font-mono text-[11px]"
+											style={{ color: spine }}
+										>
+											{isEveryday ? bucketCopy.label : meta.label}
 										</span>
 									</td>
 									<td>
 										<span className="font-mono text-[11px] text-[var(--warning)]">
-											-{item.behindCount}
+											{isEveryday
+												? `${item.behindCount} ${item.behindCount === 1 ? "update" : "updates"}`
+												: `-${item.behindCount}`}
 										</span>
 									</td>
 								</tr>
@@ -121,8 +131,12 @@ export function PullReviewTable({
 							<tr>
 								<td colSpan={4} className="py-12 text-center text-sm text-[var(--text-3)]">
 									{totalBehind === 0
-										? "All loaded repositories are up to date."
-										: "No behind repositories match the current filters."}
+										? isEveryday
+											? "All projects are up to date."
+											: "All loaded repositories are up to date."
+										: isEveryday
+											? "No projects with updates match the current filters."
+											: "No behind repositories match the current filters."}
 								</td>
 							</tr>
 						)}

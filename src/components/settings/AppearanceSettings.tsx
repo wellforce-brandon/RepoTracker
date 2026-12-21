@@ -1,3 +1,9 @@
+import { IconSparkles, IconTerminal2 } from "@tabler/icons-react";
+import {
+	type ExperienceMode,
+	type StartViewPreference,
+	useExperienceMode,
+} from "@/hooks/useExperienceMode";
 import { type ThemeAccent, type ThemeDensity, type ThemePalette, useTheme } from "@/hooks/useTheme";
 import { cn } from "@/lib/cn";
 
@@ -56,9 +62,86 @@ const ACCENT_OPTIONS: Array<{ id: ThemeAccent; label: string; dot: string }> = [
 
 export function AppearanceSettings() {
 	const { prefs, setPalette, setAccent, setDensity } = useTheme();
+	const { mode, setMode, startView, setStartView, isEveryday } = useExperienceMode();
 
 	return (
 		<div className="space-y-4">
+			<div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+				<div className="rt-sunken flex flex-col gap-2.5 p-3.5">
+					<div className="font-mono text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-3)]">
+						Experience Mode
+					</div>
+					<div className="grid flex-1 grid-cols-2 gap-2">
+						{(
+							[
+								[
+									"everyday",
+									"Everyday Mode",
+									"Plain-English labels, tidy filters, and guided help.",
+									IconSparkles,
+								],
+								[
+									"advanced",
+									"Advanced Mode",
+									"Raw git verdicts, parser stats, and all developer tools.",
+									IconTerminal2,
+								],
+							] as Array<[ExperienceMode, string, string, typeof IconSparkles]>
+						).map(([id, label, desc, Icon]) => (
+							<button
+								key={id}
+								type="button"
+								aria-pressed={mode === id}
+								onClick={() => setMode(id)}
+								className={cn(
+									"rt-key w-full flex-col items-start justify-start gap-1 p-3 text-left whitespace-normal",
+									mode === id && "rt-key-active",
+								)}
+							>
+								<span className="inline-flex items-center gap-1.5 text-xs leading-snug font-semibold">
+									<Icon size={14} />
+									{label}
+								</span>
+								<span className="text-[11px] leading-snug font-normal text-[var(--text-3)]">
+									{desc}
+								</span>
+							</button>
+						))}
+					</div>
+				</div>
+
+				<div className="rt-sunken flex flex-col gap-2.5 p-3.5">
+					<div className="font-mono text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-3)]">
+						Startup Screen
+					</div>
+					<div className="grid flex-1 grid-cols-3 gap-2">
+						{(
+							[
+								["home", "Home", "Today at a Glance overview"],
+								["dashboard", isEveryday ? "Projects" : "Repos", "Open directly to your projects"],
+								["plans", "Plans", "Open directly to task plans"],
+							] as Array<[StartViewPreference, string, string]>
+						).map(([id, label, desc]) => (
+							<button
+								key={id}
+								type="button"
+								aria-pressed={startView === id}
+								onClick={() => setStartView(id)}
+								className={cn(
+									"rt-key w-full flex-col items-start justify-start gap-1 p-2.5 text-left whitespace-normal",
+									startView === id && "rt-key-active",
+								)}
+							>
+								<span className="text-xs leading-snug font-semibold">{label}</span>
+								<span className="text-[11px] leading-snug font-normal text-[var(--text-3)]">
+									{desc}
+								</span>
+							</button>
+						))}
+					</div>
+				</div>
+			</div>
+
 			<div>
 				<div className="mb-2 font-mono text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-3)]">
 					Palette

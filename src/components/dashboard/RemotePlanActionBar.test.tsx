@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { ExperienceModeProvider } from "@/hooks/useExperienceMode";
 import type { PlanReviewActions } from "@/hooks/usePlanReviewLaunch";
 import type { RemotePlanFetchState } from "@/hooks/useRemotePlanFetch";
 import type { GroupedPlanItem } from "@/types/plans";
@@ -201,23 +202,42 @@ describe("Remote plan UI components", () => {
 	});
 
 	it("renders PlanViewerModal local status and cleanup actions when canWriteLocal is true", () => {
-		const html = renderToStaticMarkup(
-			<PlanViewerModal
-				open={true}
-				group={sampleGroup}
-				planRootPath="/home/brandon/Repos/caravail"
-				canWriteLocal={true}
-				reviewActions={noopReviewActions}
-				onClose={() => {}}
-				onRequestStatusUpdate={() => {}}
-				onRequestCleanup={() => {}}
-			/>,
+		const everydayHtml = renderToStaticMarkup(
+			<ExperienceModeProvider initialMode="everyday">
+				<PlanViewerModal
+					open={true}
+					group={sampleGroup}
+					planRootPath="/home/brandon/Repos/caravail"
+					canWriteLocal={true}
+					reviewActions={noopReviewActions}
+					onClose={() => {}}
+					onRequestStatusUpdate={() => {}}
+					onRequestCleanup={() => {}}
+				/>
+			</ExperienceModeProvider>,
 		);
-		expect(html).toContain("Mark Done");
-		expect(html).toContain("Superseded");
-		expect(html).toContain("Park");
-		expect(html).toContain("Drop");
-		expect(html).toContain("Archive");
-		expect(html).toContain("Delete");
+		expect(everydayHtml).toContain("Mark Done");
+		expect(everydayHtml).toContain("Replaced");
+		expect(everydayHtml).toContain("Pause");
+		expect(everydayHtml).toContain("Drop");
+		expect(everydayHtml).toContain("Archive");
+		expect(everydayHtml).toContain("Delete");
+
+		const advancedHtml = renderToStaticMarkup(
+			<ExperienceModeProvider initialMode="advanced">
+				<PlanViewerModal
+					open={true}
+					group={sampleGroup}
+					planRootPath="/home/brandon/Repos/caravail"
+					canWriteLocal={true}
+					reviewActions={noopReviewActions}
+					onClose={() => {}}
+					onRequestStatusUpdate={() => {}}
+					onRequestCleanup={() => {}}
+				/>
+			</ExperienceModeProvider>,
+		);
+		expect(advancedHtml).toContain("Superseded");
+		expect(advancedHtml).toContain("Park");
 	});
 });

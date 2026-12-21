@@ -25,10 +25,25 @@ interface PlanViewerToolbarProps {
 	onCopyPath: () => void;
 }
 
-const VIEW_MODES: Array<{ id: PlanViewerMode; label: string; icon: typeof IconFileText }> = [
-	{ id: "rendered", label: "Rendered", icon: IconFileText },
-	{ id: "visual", label: "Visual", icon: IconLayoutDashboard },
-	{ id: "raw", label: "Raw", icon: IconCode },
+const VIEW_MODES: Array<{
+	id: PlanViewerMode;
+	label: string;
+	title: string;
+	icon: typeof IconFileText;
+}> = [
+	{ id: "rendered", label: "Rendered", title: "Read formatted plan document", icon: IconFileText },
+	{
+		id: "visual",
+		label: "Visual",
+		title: "View phases as Timeline, Pipeline, Board, or Focus",
+		icon: IconLayoutDashboard,
+	},
+	{
+		id: "raw",
+		label: "Raw",
+		title: "Read-only raw Markdown source text",
+		icon: IconCode,
+	},
 ];
 
 export function PlanViewerToolbar({
@@ -58,6 +73,7 @@ export function PlanViewerToolbar({
 							type="button"
 							role="tab"
 							aria-selected={active}
+							title={mode.title}
 							onClick={() => onChangeViewMode(mode.id)}
 							className={cn(
 								"inline-flex items-center gap-1 rounded px-2.5 py-1 text-xs font-medium transition-colors",
@@ -112,6 +128,7 @@ export function PlanViewerToolbar({
 						<button
 							type="button"
 							disabled={!planRootPath || reviewActions.launchingT3}
+							title="Opens a new T3 Code review thread for this local project"
 							onClick={() => void reviewActions.reviewInT3()}
 							className="rt-key-primary min-h-[28px] px-2.5 text-xs"
 						>

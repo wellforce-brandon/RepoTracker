@@ -7,11 +7,14 @@ import {
 	IconTags,
 } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
+import { ViewIntroHeader } from "@/components/ui/ViewIntroHeader";
 import { WorkspaceFrame } from "@/components/ui/WorkspaceFrame";
+import { useExperienceMode } from "@/hooks/useExperienceMode";
 import { usePlanReviewLaunch } from "@/hooks/usePlanReviewLaunch";
 import { usePlansView } from "@/hooks/usePlansView";
 import { useRemotePlanFetch } from "@/hooks/useRemotePlanFetch";
 import { cn } from "@/lib/cn";
+import { getChromeCopy, getWorkspaceCopy } from "@/lib/ui-copy";
 import type { Snapshot } from "@/types/snapshot";
 import type { OverlapCluster } from "@/types/tags";
 import type { WorkerMachineSummary } from "@/types/worker";
@@ -19,6 +22,7 @@ import { PlanInspector } from "./PlanInspector";
 import { PlansBulkActionBar } from "./PlansBulkActionBar";
 import { PlansSliceRail } from "./PlansSliceRail";
 import { PlansTable } from "./PlansTable";
+import { PlansToolsMenu } from "./PlansToolsMenu";
 import { PlansViewModals } from "./PlansViewModals";
 
 interface PlansViewProps {
@@ -34,6 +38,9 @@ interface PlansViewProps {
 }
 
 export function PlansView(props: PlansViewProps) {
+	const { mode, isEveryday } = useExperienceMode();
+	const copy = getWorkspaceCopy("plans", mode);
+	const chrome = getChromeCopy(mode);
 	const [prepOpen, setPrepOpen] = useState(false);
 	const [taxonomyOpen, setTaxonomyOpen] = useState(false);
 	const [activeOverlap, setActiveOverlap] = useState<OverlapCluster | null>(null);
@@ -78,7 +85,14 @@ export function PlansView(props: PlansViewProps) {
 	const resetKey = `${vm.mode}|${vm.machineFilter}|${vm.statusFilter}|${vm.commitFilter}|${vm.openOnly}|${vm.hideClosed}|${vm.needsReviewOnly}|${vm.hasOverlapOnly}|${vm.selectedTags.join(",")}|${vm.query}`;
 
 	return (
-		<>
+		<div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+			<ViewIntroHeader
+				title={copy.title}
+				subtitle={copy.subtitle}
+				helpTitle={copy.helpTitle}
+				helpBody={copy.helpBody}
+				helpBullets={copy.helpBullets}
+			/>
 			<WorkspaceFrame
 				leftRailOpen={props.railOpen}
 				inspectorOpen={props.inspectorOpen}
@@ -118,9 +132,6 @@ export function PlansView(props: PlansViewProps) {
 				}
 				header={
 					<>
-						<h1 className="rt-display shrink-0 text-[28px] leading-none text-[var(--text)]">
-							Plans
-						</h1>
 						<div className="relative min-w-[140px] flex-1">
 							<IconSearch
 								size={14}
@@ -131,14 +142,25 @@ export function PlansView(props: PlansViewProps) {
 								data-rt-search="true"
 								value={vm.query}
 								onChange={(e) => vm.setQuery(e.target.value)}
-								placeholder="Search plan files, repos... (/)"
+								placeholder={
+									isEveryday
+										? "Search plans and projects... (/)"
+										: "Search plan files, repos... (/)"
+								}
 								className="rt-input w-full pr-3 pl-8"
 							/>
 						</div>
-						<button type="button" onClick={() => setTaxonomyOpen(true)} className="rt-key px-2.5">
-							<IconTags size={14} />
-							Taxonomy
-						</button>
+						{isEveryday ? (
+							<PlansToolsMenu
+								onOpenTaxonomy={() => setTaxonomyOpen(true)}
+								onOpenRepoPrep={() => setPrepOpen(true)}
+							/>
+						) : (
+							<button type="button" onClick={() => setTaxonomyOpen(true)} className="rt-key px-2.5">
+								<IconTags size={14} />
+								Taxonomy
+							</button>
+						)}
 						<button
 							type="button"
 							onClick={() => void vm.loadPlans()}
@@ -150,6 +172,7 @@ export function PlansView(props: PlansViewProps) {
 						<button
 							type="button"
 							aria-pressed={props.inspectorOpen}
+							title={chrome.detailsToggleTooltip}
 							onClick={props.onToggleInspector}
 							className={cn("rt-key px-2.5", props.inspectorOpen && "rt-key-active")}
 						>
@@ -158,12 +181,14 @@ export function PlansView(props: PlansViewProps) {
 							) : (
 								<IconLayoutSidebarRightExpand size={15} />
 							)}
-							<span>Panel</span>
+							<span>{chrome.detailsToggleLabel}</span>
 						</button>
-						<button type="button" onClick={() => setPrepOpen(true)} className="rt-key-primary">
-							<IconSparkles size={14} />
-							Repo Prep
-						</button>
+						{!isEveryday && (
+							<button type="button" onClick={() => setPrepOpen(true)} className="rt-key-primary">
+								<IconSparkles size={14} />
+								Repo Prep
+							</button>
+						)}
 					</>
 				}
 				banner={
@@ -267,6 +292,6 @@ export function PlansView(props: PlansViewProps) {
 				onCloseOverlap={() => setActiveOverlap(null)}
 				onRefreshLocalPlans={props.onRefreshLocalPlans}
 			/>
-		</>
+		</div>
 	);
 }

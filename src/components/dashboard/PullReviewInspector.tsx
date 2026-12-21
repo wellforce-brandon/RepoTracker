@@ -1,6 +1,9 @@
 import { IconChevronLeft, IconChevronRight, IconExternalLink, IconX } from "@tabler/icons-react";
+import { ActionSafetyBanner } from "@/components/ui/ActionSafetyBanner";
+import { useExperienceMode } from "@/hooks/useExperienceMode";
 import type { RepoRow } from "@/hooks/useRepos";
 import type { QueueRemoteT3HandoffArgs } from "@/hooks/useT3HandoffLaunch";
+import { getPullBucketCopy } from "@/lib/ui-copy";
 import type { PullReviewItem } from "@/types/pull-review";
 import { getVerdictMeta } from "@/types/pull-safety";
 import { PullHandoffBar } from "./PullHandoffBar";
@@ -33,16 +36,25 @@ export function PullReviewInspector({
 	onBusyChange,
 	onQueueRemoteT3Handoff,
 }: PullReviewInspectorProps) {
+	const { mode, isEveryday } = useExperienceMode();
+
 	if (!item) {
 		return (
 			<div className="flex h-full flex-col items-center justify-center gap-2 text-center text-xs text-[var(--text-3)]">
-				<p className="rt-display text-2xl text-[var(--text-2)]">Pull Review</p>
-				<p>Select a behind repository to review incoming changes and fast-forward safety.</p>
+				<p className="rt-display text-2xl text-[var(--text-2)]">
+					{isEveryday ? "Project Updates" : "Pull Review"}
+				</p>
+				<p>
+					{isEveryday
+						? "Select a project on the left to review incoming changes and update safety."
+						: "Select a behind repository to review incoming changes and fast-forward safety."}
+				</p>
 			</div>
 		);
 	}
 
 	const meta = getVerdictMeta(item.verdict);
+	const bucketCopy = getPullBucketCopy(item.bucket, mode);
 	const toneColor =
 		meta.tone === "success"
 			? "var(--success)"
@@ -51,6 +63,21 @@ export function PullReviewInspector({
 				: meta.tone === "destructive"
 					? "var(--danger)"
 					: "var(--text-3)";
+
+	const safetyTone = !item.isLocal
+		? "runs_remote"
+		: item.bucket === "safe_fast_forward"
+			? "safe_pull"
+			: item.bucket === "needs_stash"
+				? "edits_local"
+				: "readonly";
+	const safetyDescription = !item.isLocal
+		? `Update actions queue a safe check on ${item.machineName} and do not change files on this PC.`
+		: item.bucket === "safe_fast_forward"
+			? "Downloads updates directly without modifying any local edits."
+			: item.bucket === "needs_stash"
+				? "Sets aside local edits temporarily, downloads updates, and keeps your stash safe."
+				: "Read-only preview until conflicts or branch differences are reviewed.";
 
 	return (
 		<div className="flex h-full min-h-0 flex-col gap-2.5 overflow-hidden">
@@ -96,9 +123,13 @@ export function PullReviewInspector({
 					<span>{item.machineName}</span>
 					<span>·</span>
 					<span>{item.repo.currentBranch ?? "HEAD"}</span>
-					<span style={{ color: toneColor }}>-{item.behindCount} behind</span>
+					<span style={{ color: toneColor }}>
+						{isEveryday ? `${item.behindCount} updates ready` : `-${item.behindCount} behind`}
+					</span>
 					{item.aheadCount > 0 && (
-						<span className="text-[var(--info)]">+{item.aheadCount} ahead</span>
+						<span className="text-[var(--info)]">
+							{isEveryday ? `${item.aheadCount} not backed up` : `+${item.aheadCount} ahead`}
+						</span>
 					)}
 				</div>
 			</div>
@@ -111,10 +142,24 @@ export function PullReviewInspector({
 				}}
 			>
 				<div className="font-semibold" style={{ color: toneColor }}>
-					{meta.label}
+					{isEveryday ? bucketCopy.label : meta.label}
 				</div>
-				<p className="mt-0.5 text-[11.5px] text-[var(--text-2)]">{item.reason}</p>
+				<p className="mt-0.5 text-[11.5px] text-[var(--text-2)]">
+					{isEveryday ? bucketCopy.description : item.reason}
+				</p>
+				{!isEveryday && (
+					<div className="mt-1 font-mono text-[10px] text-[var(--text-3)]">
+						{bucketCopy.technicalLabel}
+					</div>
+				)}
 			</div>
+
+			<ActionSafetyBanner
+				tone={safetyTone}
+				compact
+				computerName={item.machineName}
+				description={safetyDescription}
+			/>
 
 			<div className="min-h-0 flex-1 overflow-hidden">
 				<PullSafetyPanel
@@ -142,7 +187,7 @@ export function PullReviewInspector({
 					className="rt-key w-full justify-center"
 				>
 					<IconExternalLink size={14} />
-					Open in Repos
+					{isEveryday ? "Open in Projects" : "Open in Repos"}
 				</button>
 			</div>
 		</div>

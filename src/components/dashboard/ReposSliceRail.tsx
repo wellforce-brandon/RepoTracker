@@ -1,4 +1,5 @@
 import { IconCloudOff, IconDeviceDesktop, IconGitCompare, IconServer } from "@tabler/icons-react";
+import { useExperienceMode } from "@/hooks/useExperienceMode";
 import type { MachineTab } from "@/hooks/useMachineSnapshots";
 import type { Snapshot } from "@/types/snapshot";
 import { formatCacheAge, type WorkerMachineSummary } from "@/types/worker";
@@ -50,13 +51,14 @@ export function ReposSliceRail({
 	activeRemoteSummary,
 	remoteCacheFetchedAt,
 }: ReposSliceRailProps) {
+	const { isEveryday } = useExperienceMode();
 	const isCompare = activeMachine === "all";
 
 	return (
 		<div className="flex h-full min-h-0 flex-col gap-3 overflow-hidden">
 			<div className="space-y-1">
 				<div className="px-2 pb-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--text-3)]">
-					Machines
+					{isEveryday ? "Computers" : "Machines"}
 				</div>
 				<button
 					type="button"
@@ -122,7 +124,7 @@ export function ReposSliceRail({
 					>
 						<span className="flex min-w-0 items-center gap-2">
 							<IconGitCompare size={14} className="shrink-0 text-[var(--warning)]" />
-							<span className="truncate">Compare Diffs</span>
+							<span className="truncate">{isEveryday ? "Compare Computers" : "Compare Diffs"}</span>
 						</span>
 						{compareDiffCount > 0 && (
 							<span className="rounded-full border border-[var(--warning)]/35 bg-[var(--warning)]/15 px-1.5 py-0.5 font-mono text-[10px] text-[var(--warning)]">
@@ -140,9 +142,9 @@ export function ReposSliceRail({
 					</div>
 					{(
 						[
-							["all", "Everything", false],
-							["behind", "Needs Pull", true],
-							["dirty", "Dirty Tree", true],
+							["all", isEveryday ? "All Projects" : "Everything", false],
+							["behind", isEveryday ? "Updates Ready" : "Needs Pull", true],
+							["dirty", isEveryday ? "Unsaved Edits" : "Dirty Tree", true],
 							["pinned", "Pinned", false],
 							["plans", "Has Plans", false],
 						] as const

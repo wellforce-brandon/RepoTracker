@@ -23,7 +23,10 @@ export type ConfigKey =
 	| "t3_provider"
 	| "t3_model"
 	| "t3_auto_save_handoff"
-	| "enforce_auto_update";
+	| "enforce_auto_update"
+	| "ui_experience_mode"
+	| "default_start_view"
+	| "home_guide_dismissed";
 
 const DEFAULTS: Partial<Record<ConfigKey, string>> = {
 	theme: "dark",
@@ -44,6 +47,9 @@ const DEFAULTS: Partial<Record<ConfigKey, string>> = {
 	t3_model: "",
 	t3_auto_save_handoff: "false",
 	enforce_auto_update: "false",
+	ui_experience_mode: "everyday",
+	default_start_view: "home",
+	home_guide_dismissed: "false",
 };
 
 export async function getConfig(key: ConfigKey): Promise<string | null> {

@@ -8,7 +8,15 @@ import {
 	IconX,
 } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
-import { formatCacheAge, type WorkerMachineSummary } from "@/types/worker";
+import { ActionSafetyBanner } from "@/components/ui/ActionSafetyBanner";
+import { useExperienceMode } from "@/hooks/useExperienceMode";
+import {
+	formatCacheAge,
+	formatJobPolicyLabel,
+	formatMachineAuthLabel,
+	jobPolicySelectValue,
+	type WorkerMachineSummary,
+} from "@/types/worker";
 
 interface MachineInspectorProps {
 	machine: WorkerMachineSummary | null;
@@ -24,27 +32,9 @@ interface MachineInspectorProps {
 	onRemove: (machineId: string) => Promise<void>;
 }
 
-function formatJobPolicyLabel(policy: WorkerMachineSummary["accept_jobs_from"]): string {
-	if (!policy || policy === "any") return "Any machine";
-	if (policy === "mcp_only") return "MCP only";
-	return policy.length === 0 ? "None" : policy.join(", ");
-}
-
-function policyValue(policy: WorkerMachineSummary["accept_jobs_from"]): string {
-	if (!policy || policy === "any") return "any";
-	return policy === "mcp_only" ? "mcp_only" : "self";
-}
-
-function formatAuth(source?: string, count?: number): string {
-	const n = typeof count === "number" ? ` (${count})` : "";
-	if (source === "d1") return `D1 Token${n}`;
-	if (source === "env_secret") return `Worker Secret${n}`;
-	if (source === "both") return `D1 + Secret${n}`;
-	return "No active token";
-}
-
 export function MachineInspector(props: MachineInspectorProps) {
 	const { machine, isLocal, canEditPolicy, busy } = props;
+	const { isEveryday } = useExperienceMode();
 	const [editing, setEditing] = useState(false);
 	const [draftName, setDraftName] = useState(machine?.display_name ?? "");
 	const [confirmAction, setConfirmAction] = useState<"revoke" | "remove" | null>(null);
@@ -143,24 +133,18 @@ export function MachineInspector(props: MachineInspectorProps) {
 
 			<div className="rt-sunken space-y-2 p-3 text-xs">
 				<div className="grid grid-cols-3 gap-2">
-					<div>
-						<div className="text-[10px] text-[var(--text-3)]">Repos</div>
-						<div className="font-mono text-sm font-semibold text-[var(--text)]">
-							{machine.repo_count}
+					{(
+						[
+							[isEveryday ? "Projects" : "Repos", machine.repo_count, "text-[var(--text)]"],
+							[isEveryday ? "Unsaved" : "Dirty", machine.dirty_count, "text-[var(--warning)]"],
+							["Errors", machine.error_count, "text-[var(--danger)]"],
+						] as const
+					).map(([label, value, cls]) => (
+						<div key={label}>
+							<div className="text-[10px] text-[var(--text-3)]">{label}</div>
+							<div className={`font-mono text-sm font-semibold ${cls}`}>{value}</div>
 						</div>
-					</div>
-					<div>
-						<div className="text-[10px] text-[var(--text-3)]">Dirty</div>
-						<div className="font-mono text-sm font-semibold text-[var(--warning)]">
-							{machine.dirty_count}
-						</div>
-					</div>
-					<div>
-						<div className="text-[10px] text-[var(--text-3)]">Errors</div>
-						<div className="font-mono text-sm font-semibold text-[var(--danger)]">
-							{machine.error_count}
-						</div>
-					</div>
+					))}
 				</div>
 				<div className="flex flex-wrap gap-1.5 border-t border-[var(--line)] pt-2 font-mono text-[10px] text-[var(--text-2)]">
 					<span className="rounded-full border border-[var(--line)] bg-[var(--panel)] px-2 py-0.5">
@@ -179,7 +163,7 @@ export function MachineInspector(props: MachineInspectorProps) {
 				<div className="flex items-center justify-between rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2">
 					<span className="text-[var(--text-2)]">Auth</span>
 					<span className="font-mono text-[11px] text-[var(--text)]">
-						{formatAuth(machine.auth_source, machine.active_token_count)}
+						{formatMachineAuthLabel(machine.auth_source, machine.active_token_count)}
 					</span>
 				</div>
 				<div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-2">
@@ -188,7 +172,7 @@ export function MachineInspector(props: MachineInspectorProps) {
 						<select
 							aria-label={`Accept remote jobs from for ${machine.machine_id}`}
 							disabled={busy}
-							value={policyValue(machine.accept_jobs_from)}
+							value={jobPolicySelectValue(machine.accept_jobs_from)}
 							onChange={(e) => {
 								const v = e.target.value;
 								void props.onUpdateJobPolicy(
@@ -217,15 +201,23 @@ export function MachineInspector(props: MachineInspectorProps) {
 			</div>
 
 			{!isLocal && (
-				<button
-					type="button"
-					disabled={busy}
-					onClick={() => props.onRescanMachine(machine.machine_id)}
-					className="rt-key-primary w-full justify-center"
-				>
-					<IconRefresh size={14} />
-					Queue Remote Rescan
-				</button>
+				<div className="space-y-1.5">
+					<ActionSafetyBanner
+						tone="runs_remote"
+						compact
+						computerName={machine.display_name}
+						description="Remote rescan checks folder status on that computer without editing files."
+					/>
+					<button
+						type="button"
+						disabled={busy}
+						onClick={() => props.onRescanMachine(machine.machine_id)}
+						className="rt-key-primary w-full justify-center"
+					>
+						<IconRefresh size={14} />
+						{isEveryday ? "Remote Check Now" : "Queue Remote Rescan"}
+					</button>
+				</div>
 			)}
 
 			<div className="mt-auto space-y-2 border-t border-[var(--line)] pt-2.5">
@@ -233,8 +225,8 @@ export function MachineInspector(props: MachineInspectorProps) {
 					<div className="space-y-2 rounded-lg border border-[var(--danger)]/40 bg-[var(--danger)]/10 p-2.5 text-xs">
 						<p className="text-[var(--danger)]">
 							{confirmAction === "remove"
-								? `Delete ${machine.machine_id} and its history?`
-								: `Revoke D1 tokens for ${machine.machine_id}?`}
+								? `Remove ${machine.display_name} and its sync history?`
+								: `Revoke sync tokens for ${machine.display_name}?`}
 						</p>
 						<div className="flex justify-end gap-1.5">
 							<button
@@ -261,7 +253,7 @@ export function MachineInspector(props: MachineInspectorProps) {
 							onClick={() => props.onViewRepos(machine.machine_id)}
 							className="rt-key min-h-[30px] text-xs"
 						>
-							View Repos <IconArrowRight size={12} />
+							{isEveryday ? "View Projects" : "View Repos"} <IconArrowRight size={12} />
 						</button>
 						<button
 							type="button"

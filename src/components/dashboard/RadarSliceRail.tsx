@@ -1,5 +1,6 @@
+import { useExperienceMode } from "@/hooks/useExperienceMode";
+import { getAttentionKindCopy } from "@/lib/ui-copy";
 import type { WorkerAttentionItem, WorkerMachineSummary } from "@/types/worker";
-import { RADAR_KIND_LABELS } from "./RadarItemRow";
 
 interface RadarSliceRailProps {
 	items: WorkerAttentionItem[];
@@ -30,6 +31,8 @@ export function RadarSliceRail({
 	machineFilter,
 	onChangeMachineFilter,
 }: RadarSliceRailProps) {
+	const { mode, isEveryday } = useExperienceMode();
+
 	return (
 		<div className="flex h-full flex-col gap-3 overflow-hidden">
 			<div className="space-y-0.5">
@@ -82,22 +85,26 @@ export function RadarSliceRail({
 				>
 					<span>All Kinds</span>
 				</button>
-				{availableKinds.slice(0, 6).map((k) => (
-					<button
-						key={k}
-						type="button"
-						aria-current={kindFilter === k ? "true" : undefined}
-						onClick={() => onChangeKindFilter(k)}
-						className="rt-rail-item min-h-[26px] text-xs"
-					>
-						<span className="truncate">{RADAR_KIND_LABELS[k] ?? k}</span>
-					</button>
-				))}
+				{availableKinds.slice(0, 6).map((k) => {
+					const kindCopy = getAttentionKindCopy(k, mode);
+					return (
+						<button
+							key={k}
+							type="button"
+							title={kindCopy.description}
+							aria-current={kindFilter === k ? "true" : undefined}
+							onClick={() => onChangeKindFilter(k)}
+							className="rt-rail-item min-h-[26px] text-xs"
+						>
+							<span className="truncate">{kindCopy.label}</span>
+						</button>
+					);
+				})}
 			</div>
 
 			<div className="mt-auto space-y-0.5 border-t border-[var(--line)] pt-2">
 				<div className="px-2 pb-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--text-3)]">
-					Machines
+					{isEveryday ? "Computers" : "Machines"}
 				</div>
 				<button
 					type="button"

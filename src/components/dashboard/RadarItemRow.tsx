@@ -6,7 +6,9 @@ import {
 	IconInfoCircle,
 } from "@tabler/icons-react";
 import { useState } from "react";
+import { useExperienceMode } from "@/hooks/useExperienceMode";
 import { cn } from "@/lib/cn";
+import { getAttentionKindCopy } from "@/lib/ui-copy";
 import { formatAgeDuration, type WorkerAttentionItem } from "@/types/worker";
 
 export const RADAR_KIND_LABELS: Record<string, string> = {
@@ -40,11 +42,13 @@ interface RadarItemRowProps {
 }
 
 export function RadarItemRow({ item, busy, onSelect, onSnooze, onUnsnooze }: RadarItemRowProps) {
+	const { mode } = useExperienceMode();
 	const [editing, setEditing] = useState(false);
 	const [days, setDays] = useState(30);
 	const [reason, setReason] = useState("");
 
 	const badge = severityBadge(item.severity);
+	const kindCopy = getAttentionKindCopy(item.kind, mode);
 	const Icon = badge.Icon;
 	const isSnoozed = Boolean(item.snoozed_until);
 
@@ -66,8 +70,11 @@ export function RadarItemRow({ item, busy, onSelect, onSnooze, onUnsnooze }: Rad
 							<Icon size={12} />
 							{badge.label}
 						</span>
-						<span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
-							{RADAR_KIND_LABELS[item.kind] ?? item.kind}
+						<span
+							title={kindCopy.description}
+							className="rounded border border-border bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground"
+						>
+							{kindCopy.label}
 						</span>
 						<span className="truncate font-mono text-xs font-medium text-foreground hover:underline">
 							{item.repo_key}

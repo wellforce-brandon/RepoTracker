@@ -5,6 +5,7 @@ import {
 	IconShieldCheck,
 } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
+import { useExperienceMode } from "@/hooks/useExperienceMode";
 import type { RepoRow } from "@/hooks/useRepos";
 import { cn } from "@/lib/cn";
 import { needsResolutionHandoff } from "@/lib/repo-handoff";
@@ -50,6 +51,7 @@ export function PullSafetyPanel({
 	onReload,
 	onBusyChange,
 }: PullSafetyPanelProps) {
+	const { isEveryday } = useExperienceMode();
 	const [overrideReport, setOverrideReport] = useState<PullSafetyReport | null>(null);
 	const [busyAction, setBusyAction] = useState<"recheck" | "ff" | "stash" | null>(null);
 	const [confirmMode, setConfirmMode] = useState<"ff" | "stash" | null>(null);
@@ -112,6 +114,14 @@ export function PullSafetyPanel({
 	}
 
 	const meta = report ? getVerdictMeta(report.verdict) : null;
+	const metricsRow = report ? (
+		<div className="flex flex-wrap gap-3 font-mono text-[11px] text-muted-foreground">
+			<span>Target: {report.target_ref ?? "none"}</span>
+			<span>Behind: {report.behind_count}</span>
+			<span>Ahead: {report.ahead_count}</span>
+			<span>Stashes: {report.stash_count}</span>
+		</div>
+	) : null;
 
 	return (
 		<div className="space-y-2.5 rounded-lg border border-border bg-card/40 p-3">
@@ -119,7 +129,7 @@ export function PullSafetyPanel({
 				<div className="flex items-center justify-between gap-2">
 					<span className="flex items-center gap-1.5 whitespace-nowrap text-xs font-medium uppercase text-muted-foreground">
 						<IconShieldCheck size={14} className="shrink-0" />
-						Pull Safety
+						{isEveryday ? "Update Safety" : "Pull Safety"}
 					</span>
 					{canActLocally && (
 						<button
@@ -132,7 +142,7 @@ export function PullSafetyPanel({
 							className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded border border-border px-2 py-0.5 text-[11px] text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
 						>
 							<IconRefresh size={12} className={busyAction === "recheck" ? "animate-spin" : ""} />
-							Fetch & Recheck
+							{isEveryday ? "Check Again" : "Fetch & Recheck"}
 						</button>
 					)}
 				</div>
@@ -159,12 +169,16 @@ export function PullSafetyPanel({
 			) : (
 				<>
 					<p className="text-xs text-foreground">{report.reason}</p>
-					<div className="flex flex-wrap gap-3 font-mono text-[11px] text-muted-foreground">
-						<span>Target: {report.target_ref ?? "none"}</span>
-						<span>Behind: {report.behind_count}</span>
-						<span>Ahead: {report.ahead_count}</span>
-						<span>Stashes: {report.stash_count}</span>
-					</div>
+					{isEveryday ? (
+						<details className="rounded border border-border/70 bg-card/50 px-2 py-1 text-[11px] text-muted-foreground">
+							<summary className="cursor-pointer select-none font-medium text-muted-foreground hover:text-foreground">
+								Technical git details
+							</summary>
+							<div className="mt-1">{metricsRow}</div>
+						</details>
+					) : (
+						metricsRow
+					)}
 
 					<PullSafetyFileList
 						title="Overlapping local files (collision risk)"

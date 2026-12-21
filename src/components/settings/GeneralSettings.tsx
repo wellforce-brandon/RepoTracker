@@ -1,6 +1,7 @@
 import { IconWand } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 import { getConfig, setConfig } from "@/hooks/useConfig";
+import { useExperienceMode } from "@/hooks/useExperienceMode";
 import { DEFAULT_HANDOFF_DIR, sanitizeHandoffDir } from "@/lib/repo-handoff";
 import { syncScannerSetupConfig } from "@/lib/tauri";
 import { SavedFilesSettingsCard } from "./SavedFilesSettingsCard";
@@ -10,6 +11,7 @@ interface GeneralSettingsProps {
 }
 
 export function GeneralSettings({ onRerunWizard }: GeneralSettingsProps) {
+	const { isEveryday } = useExperienceMode();
 	const [staleThreshold, setStaleThreshold] = useState("30");
 	const [skipSyncHours, setSkipSyncHours] = useState("3");
 	const [scanHistoryLimit, setScanHistoryLimit] = useState("10");
@@ -114,6 +116,46 @@ export function GeneralSettings({ onRerunWizard }: GeneralSettingsProps) {
 		flashSaved();
 	}
 
+	const advancedOptionFields = (
+		<>
+			<div className={isEveryday ? "space-y-1.5" : "rt-sunken space-y-1.5 p-3"}>
+				<label htmlFor="ssh-remote-host" className="block text-xs font-semibold text-[var(--text)]">
+					Remote SSH host alias
+				</label>
+				<input
+					id="ssh-remote-host"
+					type="text"
+					value={sshRemoteHost}
+					onChange={(e) => setSshRemoteHost(e.target.value)}
+					onBlur={saveSshRemoteHost}
+					placeholder="my-linux-host (optional)"
+					className="rt-input w-full px-2.5 font-mono"
+				/>
+				<p className="text-[11px] text-[var(--text-3)]">
+					Optional SSH host alias shown when Worker sync is off. Leave blank to hide.
+				</p>
+			</div>
+			<div className={isEveryday ? "space-y-1.5" : "rt-sunken space-y-1.5 p-3"}>
+				<label htmlFor="handoff-dir" className="block text-xs font-semibold text-[var(--text)]">
+					AI handoff folder
+				</label>
+				<input
+					id="handoff-dir"
+					type="text"
+					value={handoffDir}
+					onChange={(e) => setHandoffDir(e.target.value)}
+					onBlur={saveHandoffDir}
+					placeholder={DEFAULT_HANDOFF_DIR}
+					className="rt-input w-full px-2.5 font-mono"
+				/>
+				<p className="text-[11px] text-[var(--text-3)]">
+					Relative folder inside each repo where AI resolution handoffs are saved.
+				</p>
+				{handoffDirError && <p className="text-[11px] text-[var(--danger)]">{handoffDirError}</p>}
+			</div>
+		</>
+	);
+
 	return (
 		<section className="space-y-4">
 			<div className="flex items-center justify-between">
@@ -182,31 +224,10 @@ export function GeneralSettings({ onRerunWizard }: GeneralSettingsProps) {
 						onBlur={saveHistoryLimit}
 						className="rt-input w-28 px-2.5"
 					/>
-					<p className="text-[11px] text-[var(--text-3)]">Snapshots retained per repository.</p>
+					<p className="text-[11px] text-[var(--text-3)]">Snapshots retained per project.</p>
 				</div>
 
 				<div className="rt-sunken space-y-1.5 p-3">
-					<label
-						htmlFor="ssh-remote-host"
-						className="block text-xs font-semibold text-[var(--text)]"
-					>
-						Remote SSH host alias
-					</label>
-					<input
-						id="ssh-remote-host"
-						type="text"
-						value={sshRemoteHost}
-						onChange={(e) => setSshRemoteHost(e.target.value)}
-						onBlur={saveSshRemoteHost}
-						placeholder="my-linux-host (optional)"
-						className="rt-input w-full px-2.5 font-mono"
-					/>
-					<p className="text-[11px] text-[var(--text-3)]">
-						Optional SSH host alias shown when Worker sync is off. Leave blank to hide.
-					</p>
-				</div>
-
-				<div className="rt-sunken space-y-1.5 p-3 sm:col-span-2">
 					<label
 						htmlFor="personal-owners"
 						className="block text-xs font-semibold text-[var(--text)]"
@@ -220,34 +241,25 @@ export function GeneralSettings({ onRerunWizard }: GeneralSettingsProps) {
 						onChange={(e) => setPersonalOwners(e.target.value)}
 						onBlur={savePersonalOwners}
 						placeholder="your-github-username"
-						className="rt-input w-full max-w-md px-2.5 font-mono"
+						className="rt-input w-full px-2.5 font-mono"
 					/>
 					<p className="text-[11px] text-[var(--text-3)]">
-						Comma-separated GitHub usernames treated as personal repos during Repo Prep (other
-						owners default to shared-org PR mode).
+						Comma-separated GitHub usernames treated as personal projects.
 					</p>
-				</div>
-
-				<div className="rt-sunken space-y-1.5 p-3 sm:col-span-2">
-					<label htmlFor="handoff-dir" className="block text-xs font-semibold text-[var(--text)]">
-						AI handoff folder
-					</label>
-					<input
-						id="handoff-dir"
-						type="text"
-						value={handoffDir}
-						onChange={(e) => setHandoffDir(e.target.value)}
-						onBlur={saveHandoffDir}
-						placeholder={DEFAULT_HANDOFF_DIR}
-						className="rt-input w-full max-w-md px-2.5 font-mono"
-					/>
-					<p className="text-[11px] text-[var(--text-3)]">
-						Relative folder inside each repo where AI resolution handoffs are saved.
-					</p>
-					{handoffDirError && <p className="text-[11px] text-[var(--danger)]">{handoffDirError}</p>}
 				</div>
 
 				<SavedFilesSettingsCard onSaved={flashSaved} />
+
+				{isEveryday ? (
+					<details className="rt-sunken p-3 sm:col-span-2">
+						<summary className="cursor-pointer select-none text-xs font-semibold text-[var(--text)]">
+							Advanced options (SSH fallback & AI handoff folder)
+						</summary>
+						<div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">{advancedOptionFields}</div>
+					</details>
+				) : (
+					advancedOptionFields
+				)}
 
 				{onRerunWizard && (
 					<div className="rt-sunken flex items-center justify-between gap-3 p-3 sm:col-span-2">

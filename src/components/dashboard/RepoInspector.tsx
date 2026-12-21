@@ -1,5 +1,6 @@
 import { IconChevronLeft, IconChevronRight, IconX } from "@tabler/icons-react";
 import { useState } from "react";
+import { useExperienceMode } from "@/hooks/useExperienceMode";
 import { usePinnedRepos } from "@/hooks/usePinnedRepos";
 import type { RepoRow } from "@/hooks/useRepos";
 import { cn } from "@/lib/cn";
@@ -47,14 +48,21 @@ export function RepoInspector({
 	onPullBusyChange,
 	onJumpToPlans,
 }: RepoInspectorProps) {
+	const { isEveryday } = useExperienceMode();
 	const [tab, setTab] = useState<RepoInspectorTab>("info");
 	const { isRepoPinned, toggleRepoPin } = usePinnedRepos();
 
 	if (!repo) {
 		return (
 			<div className="flex h-full flex-col items-center justify-center gap-2 text-center text-xs text-[var(--text-3)]">
-				<p className="rt-display text-2xl text-[var(--text-2)]">Inspector</p>
-				<p>Select a repository row to inspect status, pull safety, git objects, and notes.</p>
+				<p className="rt-display text-2xl text-[var(--text-2)]">
+					{isEveryday ? "Project Details" : "Inspector"}
+				</p>
+				<p>
+					{isEveryday
+						? "Select a project row to inspect its status, updates, git details, and notes."
+						: "Select a repository row to inspect status, pull safety, git objects, and notes."}
+				</p>
 			</div>
 		);
 	}
@@ -121,9 +129,9 @@ export function RepoInspector({
 			<div className="rt-sunken grid shrink-0 grid-cols-4 gap-0.5 p-0.5" role="tablist">
 				{(
 					[
-						["info", "Info"],
-						["pull", "Pull"],
-						["git", "Git"],
+						["info", isEveryday ? "Overview" : "Info"],
+						["pull", isEveryday ? "Updates" : "Pull"],
+						["git", isEveryday ? "Git Details" : "Git"],
 						["notes", "Notes"],
 					] as const
 				).map(([id, label]) => (

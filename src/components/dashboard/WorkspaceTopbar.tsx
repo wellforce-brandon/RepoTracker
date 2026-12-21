@@ -1,6 +1,7 @@
 import {
 	IconChecklist,
 	IconGitBranch,
+	IconHome,
 	IconKeyboard,
 	IconLayoutSidebarLeftCollapse,
 	IconLayoutSidebarLeftExpand,
@@ -9,10 +10,15 @@ import {
 	IconServer,
 	IconSettings,
 	IconShieldCheck,
+	IconSparkles,
+	IconTerminal2,
 } from "@tabler/icons-react";
+import { useExperienceMode } from "@/hooks/useExperienceMode";
 import { cn } from "@/lib/cn";
+import { getChromeCopy, getWorkspaceCopy } from "@/lib/ui-copy";
 
 export type DashboardView =
+	| "home"
 	| "dashboard"
 	| "pull-review"
 	| "plans"
@@ -53,6 +59,9 @@ export function WorkspaceTopbar({
 	onOpenShortcuts,
 	activityLabel,
 }: WorkspaceTopbarProps) {
+	const { mode, toggleMode } = useExperienceMode();
+	const chrome = getChromeCopy(mode);
+
 	const tabs: Array<{
 		id: Exclude<DashboardView, "settings">;
 		label: string;
@@ -60,26 +69,51 @@ export function WorkspaceTopbar({
 		tone: "neutral" | "warn";
 		icon: typeof IconGitBranch;
 	}> = [
-		{ id: "dashboard", label: "Repos", count: repoCount, tone: "neutral", icon: IconGitBranch },
+		{
+			id: "home",
+			label: getWorkspaceCopy("home", mode).tabLabel,
+			count: 0,
+			tone: "neutral",
+			icon: IconHome,
+		},
+		{
+			id: "dashboard",
+			label: getWorkspaceCopy("dashboard", mode).tabLabel,
+			count: repoCount,
+			tone: "neutral",
+			icon: IconGitBranch,
+		},
 		{
 			id: "pull-review",
-			label: "Pull Review",
+			label: getWorkspaceCopy("pull-review", mode).tabLabel,
 			count: pullReviewCount,
 			tone: pullReviewCount > 0 ? "warn" : "neutral",
 			icon: IconShieldCheck,
 		},
-		{ id: "plans", label: "Plans", count: openPlansCount, tone: "neutral", icon: IconChecklist },
+		{
+			id: "plans",
+			label: getWorkspaceCopy("plans", mode).tabLabel,
+			count: openPlansCount,
+			tone: "neutral",
+			icon: IconChecklist,
+		},
 		{
 			id: "radar",
-			label: "Radar",
+			label: getWorkspaceCopy("radar", mode).tabLabel,
 			count: attentionCount,
 			tone: attentionCount > 0 ? "warn" : "neutral",
 			icon: IconRadar,
 		},
-		{ id: "machines", label: "Machines", count: machineCount, tone: "neutral", icon: IconServer },
+		{
+			id: "machines",
+			label: getWorkspaceCopy("machines", mode).tabLabel,
+			count: machineCount,
+			tone: "neutral",
+			icon: IconServer,
+		},
 	];
 
-	const showRailToggle = view !== "machines";
+	const showRailToggle = view !== "machines" && view !== "home";
 
 	return (
 		<header
@@ -117,7 +151,7 @@ export function WorkspaceTopbar({
 							aria-current={active ? "page" : undefined}
 							onClick={() => onChangeView(tab.id)}
 							className={cn(
-								"inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-[13px] transition-colors",
+								"inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-lg border px-2 text-[12.5px] transition-colors",
 								active
 									? "border-[var(--line-2)] font-semibold text-[var(--text)]"
 									: "border-transparent font-medium text-[var(--text-3)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)]",
@@ -169,12 +203,27 @@ export function WorkspaceTopbar({
 						<span className="truncate">{activityLabel}</span>
 					</span>
 				)}
+				<button
+					type="button"
+					aria-pressed={mode === "advanced"}
+					title={chrome.modeToggleTooltip}
+					onClick={toggleMode}
+					className={cn(
+						"inline-flex min-h-[30px] shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[11.5px] font-semibold transition-colors",
+						mode === "advanced"
+							? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-ink)]"
+							: "border-[var(--line-2)] bg-[var(--well)] text-[var(--text-2)] hover:border-[var(--accent-dim)] hover:text-[var(--text)]",
+					)}
+				>
+					{mode === "everyday" ? <IconSparkles size={13} /> : <IconTerminal2 size={13} />}
+					<span>{chrome.modeToggleLabel}</span>
+				</button>
 				{showRailToggle && (
 					<button
 						type="button"
 						aria-pressed={railOpen}
-						aria-label={railOpen ? "Collapse slice rail" : "Expand slice rail"}
-						title="Toggle slice rail ([)"
+						aria-label={railOpen ? chrome.sidebarCollapseAria : chrome.sidebarExpandAria}
+						title={chrome.sidebarToggleLabel}
 						onClick={onToggleRail}
 						className="rt-key min-h-[30px] px-2"
 					>

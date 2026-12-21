@@ -6,6 +6,7 @@ import { UpdateRestartModal } from "@/components/dashboard/UpdateRestartModal";
 import { WizardShell } from "@/components/wizard/WizardShell";
 import { initDatabase } from "@/db/init";
 import { isSetupComplete } from "@/hooks/useConfig";
+import { ExperienceModeProvider } from "@/hooks/useExperienceMode";
 import { useMachineSnapshots } from "@/hooks/useMachineSnapshots";
 import { type RepoRow, useRepos } from "@/hooks/useRepos";
 import { useUpdater } from "@/hooks/useUpdater";
@@ -313,7 +314,7 @@ export function App() {
 	}
 
 	return (
-		<>
+		<ExperienceModeProvider>
 			{content}
 			<UpdateRestartModal
 				open={updater.restartPromptOpen}
@@ -328,6 +329,6 @@ export function App() {
 				}}
 				onPostpone={updater.postponeRestart}
 			/>
-		</>
+		</ExperienceModeProvider>
 	);
 }

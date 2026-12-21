@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ShortcutsModal } from "@/components/ui/ShortcutsModal";
+import { useDashboardShortcuts } from "@/hooks/useDashboardShortcuts";
+import { useExperienceMode } from "@/hooks/useExperienceMode";
 import type { MachineTab } from "@/hooks/useMachineSnapshots";
 import type { RepoRow } from "@/hooks/useRepos";
 import { useTheme } from "@/hooks/useTheme";
 import type { UseUpdaterResult } from "@/hooks/useUpdater";
-import { isModalOpen, isTypingTarget } from "@/lib/keyboard";
 import type { MachineReposInput } from "@/types/compare";
-import { countDistinctOpenPlans } from "@/types/plans";
+import { countDistinctOpenPlans, countNeedsCheckPlans } from "@/types/plans";
 import { buildPullReviewItems } from "@/types/pull-review";
 import type { Snapshot } from "@/types/snapshot";
 import type { WorkerAttentionItem, WorkerConfig, WorkerMachineSummary } from "@/types/worker";
@@ -52,18 +53,26 @@ interface DashboardShellProps {
 	onRerunWizard: () => void;
 }
 
-const VIEW_SHORTCUTS: Record<string, DashboardView> = {
-	"1": "dashboard",
-	"2": "pull-review",
-	"3": "plans",
-	"4": "radar",
-	"5": "machines",
-	",": "settings",
-};
-
 export function DashboardShell(props: DashboardShellProps) {
 	useTheme();
-	const [view, setView] = useState<DashboardView>("dashboard");
+	const { startView, hydrated } = useExperienceMode();
+	const [view, setView] = useState<DashboardView>(startView);
+	const userNavigatedRef = useRef(false);
+	const appliedInitialViewRef = useRef(false);
+
+	useEffect(() => {
+		if (!hydrated || appliedInitialViewRef.current) return;
+		appliedInitialViewRef.current = true;
+		if (!userNavigatedRef.current) setView(startView);
+	}, [hydrated, startView]);
+
+	const handleChangeView = useCallback((next: DashboardView) => {
+		userNavigatedRef.current = true;
+		setView(next);
+	}, []);
+	const toggleRail = useCallback(() => setRailOpen((prev) => !prev), []);
+	const toggleInspector = useCallback(() => setInspectorOpen((prev) => !prev), []);
+	const openShortcuts = useCallback(() => setShortcutsOpen(true), []);
 	const [selectedRepoId, setSelectedRepoId] = useState<number | null>(null);
 	const [selectedOverrideRepo, setSelectedOverrideRepo] = useState<{
 		repo: RepoRow;
@@ -77,9 +86,11 @@ export function DashboardShell(props: DashboardShellProps) {
 	const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
 	const activeRepos = props.activeMachine === "local" ? props.localRepos : props.remoteRepos;
-	const selectedFromList =
-		activeRepos.find((r) => r.id === selectedRepoId) ?? activeRepos[0] ?? null;
-	const inspectorRepo = selectedOverrideRepo?.repo ?? selectedFromList;
+	const inspectorRepo =
+		selectedOverrideRepo?.repo ??
+		activeRepos.find((r) => r.id === selectedRepoId) ??
+		activeRepos[0] ??
+		null;
 	const localMachineId =
 		props.workerConfig?.machine_id ?? props.localSnapshot?.machine.machine_id ?? "this-machine";
 	const inspectorMachineId =
@@ -89,22 +100,19 @@ export function DashboardShell(props: DashboardShellProps) {
 			: props.activeMachine === "all"
 				? undefined
 				: props.activeMachine);
-
 	const activeRemoteSummary =
 		props.remoteMachines.find((m) => m.machine_id === props.activeMachine) ?? null;
 	const canShowAllTab = props.workerConfigured || Boolean(props.remoteSnapshot);
 
 	useEffect(() => {
-		if (!pendingRepoKey) return;
-		if (props.activeMachine !== "local" && props.remoteLoading) return;
+		if (!pendingRepoKey || (props.activeMachine !== "local" && props.remoteLoading)) return;
 		const list = props.activeMachine === "local" ? props.localRepos : props.remoteRepos;
 		const match = list.find((r) => r.repoKey === pendingRepoKey);
-		if (match) {
-			setSelectedRepoId(match.id);
-			setSelectedOverrideRepo(null);
-			setInspectorOpen(true);
-			setPendingRepoKey(null);
-		}
+		if (!match) return;
+		setSelectedRepoId(match.id);
+		setSelectedOverrideRepo(null);
+		setInspectorOpen(true);
+		setPendingRepoKey(null);
 	}, [
 		pendingRepoKey,
 		props.activeMachine,
@@ -113,36 +121,12 @@ export function DashboardShell(props: DashboardShellProps) {
 		props.remoteRepos,
 	]);
 
-	useEffect(() => {
-		const handleKey = (e: KeyboardEvent) => {
-			if (e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e.target) || isModalOpen()) return;
-
-			if (e.key === "[") {
-				e.preventDefault();
-				setRailOpen((prev) => !prev);
-			} else if (e.key === "p" || e.key === "P") {
-				e.preventDefault();
-				setInspectorOpen((prev) => !prev);
-			} else if (e.key === "?") {
-				e.preventDefault();
-				setShortcutsOpen(true);
-			} else if (e.key === "/") {
-				const searchEl = document.querySelector<HTMLInputElement>('[data-rt-search="true"]');
-				if (searchEl) {
-					e.preventDefault();
-					searchEl.focus();
-				}
-			} else {
-				const shortcutView = VIEW_SHORTCUTS[e.key];
-				if (shortcutView) {
-					e.preventDefault();
-					setView(shortcutView);
-				}
-			}
-		};
-		window.addEventListener("keydown", handleKey);
-		return () => window.removeEventListener("keydown", handleKey);
-	}, []);
+	useDashboardShortcuts({
+		onChangeView: handleChangeView,
+		onToggleRail: toggleRail,
+		onToggleInspector: toggleInspector,
+		onOpenShortcuts: openShortcuts,
+	});
 
 	function handleMachineSwitch(next: MachineTab) {
 		setSelectedRepoId(null);
@@ -150,15 +134,13 @@ export function DashboardShell(props: DashboardShellProps) {
 		setPendingRepoKey(null);
 		props.onSelectMachine(next);
 	}
-
 	function jumpToRepo(machineId: string, repoKey: string) {
-		const targetTab: MachineTab = machineId === localMachineId ? "local" : machineId;
-		setView("dashboard");
+		handleChangeView("dashboard");
 		setSelectedOverrideRepo(null);
 		setSelectedRepoId(null);
 		setInspectorOpen(true);
 		setPendingRepoKey(repoKey.startsWith("machine:") ? null : repoKey);
-		props.onSelectMachine(targetTab);
+		props.onSelectMachine(machineId === localMachineId ? "local" : machineId);
 	}
 
 	const localLabel =
@@ -175,18 +157,32 @@ export function DashboardShell(props: DashboardShellProps) {
 	const inspectorMachineMeta = props.compareMachines.find(
 		(m) => m.machineId === inspectorMachineId,
 	);
-
-	const pullReviewCount = useMemo(
-		() => buildPullReviewItems(props.compareMachines, localMachineId).counts.total,
+	const pullCounts = useMemo(
+		() => buildPullReviewItems(props.compareMachines, localMachineId).counts,
 		[props.compareMachines, localMachineId],
 	);
-
 	const openPlansCount = useMemo(
 		() => countDistinctOpenPlans(props.compareMachines, props.localRepos),
 		[props.compareMachines, props.localRepos],
 	);
-
-	const attentionActiveCount = props.attentionItems.filter((i) => !i.snoozed_until).length;
+	const needsCheckPlansCount = useMemo(
+		() => countNeedsCheckPlans(props.compareMachines, props.localRepos),
+		[props.compareMachines, props.localRepos],
+	);
+	const localDirtyCount = useMemo(
+		() => props.localRepos.filter((r) => r.hasUncommitted).length,
+		[props.localRepos],
+	);
+	const { attentionActiveCount, attentionHighCount } = useMemo(() => {
+		let active = 0;
+		let high = 0;
+		for (const item of props.attentionItems) {
+			if (item.snoozed_until) continue;
+			active += 1;
+			if (item.severity >= 3) high += 1;
+		}
+		return { attentionActiveCount: active, attentionHighCount: high };
+	}, [props.attentionItems]);
 	const { updater } = props;
 	const hiddenRestartVersion = !updater.restartPromptOpen
 		? (updater.pendingRestart?.version ?? null)
@@ -196,9 +192,9 @@ export function DashboardShell(props: DashboardShellProps) {
 		<div className="flex h-screen flex-col overflow-hidden bg-[var(--bg)] text-[var(--text)]">
 			<WorkspaceTopbar
 				view={view}
-				onChangeView={setView}
+				onChangeView={handleChangeView}
 				repoCount={props.localRepos.length}
-				pullReviewCount={pullReviewCount}
+				pullReviewCount={pullCounts.total}
 				openPlansCount={openPlansCount}
 				attentionCount={attentionActiveCount}
 				machineCount={props.workerMachines.length}
@@ -221,12 +217,18 @@ export function DashboardShell(props: DashboardShellProps) {
 			<main className="flex min-h-0 flex-1 flex-col overflow-hidden">
 				<DashboardMainContent
 					view={view}
-					onChangeView={setView}
+					onChangeView={handleChangeView}
 					activeMachine={props.activeMachine}
 					onSelectMachine={handleMachineSwitch}
 					localLabel={localLabel}
 					sshLabel={sshLabel}
 					localCount={props.localRepos.length}
+					localDirtyCount={localDirtyCount}
+					pullCounts={pullCounts}
+					openPlansCount={openPlansCount}
+					needsCheckPlansCount={needsCheckPlansCount}
+					attentionActiveCount={attentionActiveCount}
+					attentionHighCount={attentionHighCount}
 					activeRepos={activeRepos}
 					compareMachines={props.compareMachines}
 					localMachineId={localMachineId}
@@ -276,7 +278,7 @@ export function DashboardShell(props: DashboardShellProps) {
 					onSelectOverrideRepo={(repo, machineId) => {
 						setSelectedOverrideRepo({ repo, machineId });
 						setSelectedRepoId(null);
-						setView("dashboard");
+						handleChangeView("dashboard");
 						setInspectorOpen(true);
 					}}
 					onCloseInspector={() => setInspectorOpen(false)}
@@ -284,7 +286,7 @@ export function DashboardShell(props: DashboardShellProps) {
 					onSelectPlanRepo={jumpToRepo}
 					onSwitchMachineFromMachines={(machineId) => {
 						const nextTab: MachineTab = machineId === localMachineId ? "local" : machineId;
-						setView("dashboard");
+						handleChangeView("dashboard");
 						handleMachineSwitch(nextTab);
 					}}
 					onMachinesBusyChange={setMachinesBusy}

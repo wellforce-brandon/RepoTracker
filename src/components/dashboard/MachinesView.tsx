@@ -7,8 +7,9 @@ import {
 	IconServer,
 } from "@tabler/icons-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { V2Modal } from "@/components/ui/V2Modal";
+import { ViewIntroHeader } from "@/components/ui/ViewIntroHeader";
 import { WorkspaceFrame } from "@/components/ui/WorkspaceFrame";
+import { useExperienceMode } from "@/hooks/useExperienceMode";
 import { useRemoteJobs } from "@/hooks/useRemoteJobs";
 import { cn } from "@/lib/cn";
 import {
@@ -18,12 +19,12 @@ import {
 	workerRevokePairingCode,
 	workerUpdateMachine,
 } from "@/lib/tauri";
+import { getChromeCopy, getWorkspaceCopy } from "@/lib/ui-copy";
 import type { WorkerMachineSummary } from "@/types/worker";
 import type { PairingCodeSummary } from "@/types/worker-admin";
-import { AddMachineModal } from "./AddMachineModal";
 import { MachineInspector } from "./MachineInspector";
 import { MachinesTable } from "./MachinesTable";
-import { PairingCodesSection } from "./PairingCodesSection";
+import { MachinesViewModals } from "./MachinesViewModals";
 import { RemotePullJobsBanner } from "./RemotePullJobsBanner";
 
 interface MachinesViewProps {
@@ -40,6 +41,9 @@ interface MachinesViewProps {
 }
 
 export function MachinesView(props: MachinesViewProps) {
+	const { mode, isEveryday } = useExperienceMode();
+	const copy = getWorkspaceCopy("machines", mode);
+	const chrome = getChromeCopy(mode);
 	const [codes, setCodes] = useState<PairingCodeSummary[]>([]);
 	const [serverTime, setServerTime] = useState(() => Math.floor(Date.now() / 1000));
 	const [busy, setBusy] = useState(false);
@@ -75,7 +79,6 @@ export function MachinesView(props: MachinesViewProps) {
 	useEffect(() => {
 		void loadCodes();
 	}, [loadCodes]);
-
 	useEffect(() => {
 		props.onBusyChange(busy || remoteJobs.busyLabel !== null);
 		return () => props.onBusyChange(false);
@@ -84,22 +87,16 @@ export function MachinesView(props: MachinesViewProps) {
 	const sortedMachines = useMemo(
 		() =>
 			[...props.machines].sort((a, b) => {
-				if (a.machine_id === props.localMachineId && b.machine_id !== props.localMachineId)
-					return -1;
-				if (a.machine_id !== props.localMachineId && b.machine_id === props.localMachineId)
-					return 1;
+				if (a.machine_id === props.localMachineId) return -1;
+				if (b.machine_id === props.localMachineId) return 1;
 				return a.display_name.localeCompare(b.display_name);
 			}),
 		[props.machines, props.localMachineId],
 	);
-
 	const activeCodes = useMemo(() => codes.filter((c) => c.status === "active"), [codes]);
 	const inactiveCount = codes.length - activeCodes.length;
-	const localMachine = useMemo(
-		() => props.machines.find((m) => m.machine_id === props.localMachineId),
-		[props.machines, props.localMachineId],
-	);
-	const isLocalAdmin = localMachine?.role === "admin";
+	const isLocalAdmin =
+		props.machines.find((m) => m.machine_id === props.localMachineId)?.role === "admin";
 	const selectedMachine =
 		sortedMachines.find((m) => m.machine_id === selectedMachineId) ?? sortedMachines[0] ?? null;
 
@@ -129,38 +126,77 @@ export function MachinesView(props: MachinesViewProps) {
 		}
 	}
 
+	const introHeader = (
+		<ViewIntroHeader
+			title={copy.title}
+			subtitle={copy.subtitle}
+			helpTitle={copy.helpTitle}
+			helpBody={copy.helpBody}
+			helpBullets={copy.helpBullets}
+			badge={
+				props.workerConfigured ? (
+					<span className="rounded-full border border-[var(--line)] bg-[var(--well)] px-2 py-0.5 font-mono text-[10.5px] text-[var(--text-2)]">
+						{sortedMachines.length} connected
+					</span>
+				) : undefined
+			}
+		/>
+	);
+
+	const handleRename = (machineId: string, displayName: string) =>
+		runAction(async () => {
+			await workerUpdateMachine({ machineId, displayName });
+			return `Renamed '${machineId}' to '${displayName}'.`;
+		});
+	const handleUpdateJobPolicy = (
+		machineId: string,
+		acceptJobsFrom: "any" | "mcp_only" | string[],
+	) =>
+		runAction(async () => {
+			await workerUpdateMachine({ machineId, acceptJobsFrom });
+			return `Updated job policy for '${machineId}'.`;
+		});
+	const handleRevokeTokens = (machineId: string) =>
+		runAction(async () => {
+			const res = await workerRevokeMachineTokens(machineId);
+			return `Revoked ${res.revoked_count} D1 token(s) for '${res.machine_id}'.${res.note ? ` ${res.note}` : ""}`;
+		});
+	const handleRemove = (machineId: string) =>
+		runAction(async () => {
+			const res = await workerRemoveMachine(machineId);
+			return `Removed '${res.machine_id}' (${res.deleted_snapshots} snapshot(s) purged).`;
+		});
+
 	if (!props.workerConfigured) {
 		return (
-			<div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
-				<IconServer size={38} className="text-[var(--text-3)]" />
-				<h2 className="rt-display text-3xl text-[var(--text)]">Machines</h2>
-				<p className="max-w-md text-sm text-[var(--text-2)]">
-					Connect this installation to your personal Worker (using a pairing code or bearer token)
-					to view and enroll other machines across hosts.
-				</p>
-				<button type="button" onClick={props.onOpenSettings} className="rt-key-primary">
-					Open Settings
-				</button>
+			<div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+				{introHeader}
+				<div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+					<IconServer size={38} className="text-[var(--text-3)]" />
+					<h2 className="rt-display text-3xl text-[var(--text)]">{copy.title}</h2>
+					<p className="max-w-md text-sm text-[var(--text-2)]">
+						{isEveryday
+							? "Connect this computer to your sync server in Settings to see and pair your other computers."
+							: "Connect this installation to your personal Worker (using a pairing code or bearer token) to view and enroll other machines across hosts."}
+					</p>
+					<button type="button" onClick={props.onOpenSettings} className="rt-key-primary">
+						Open Settings
+					</button>
+				</div>
 			</div>
 		);
 	}
 
 	return (
-		<>
+		<div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+			{introHeader}
 			<WorkspaceFrame
 				inspectorOpen={props.inspectorOpen}
 				header={
 					<>
-						<h1 className="rt-display shrink-0 text-[28px] leading-none text-[var(--text)]">
-							Machines
-						</h1>
-						<span className="font-mono text-xs text-[var(--text-3)]">
-							{sortedMachines.length} connected
-						</span>
 						<div className="flex-1" />
 						<button type="button" onClick={() => setCodesOpen(true)} className="rt-key">
-							<IconKey size={14} />
-							Pairing Codes ({activeCodes.length})
+							<IconKey size={14} /> Pairing Codes ({activeCodes.length})
 						</button>
 						<button
 							type="button"
@@ -168,12 +204,12 @@ export function MachinesView(props: MachinesViewProps) {
 							onClick={() => void handleRefreshAll()}
 							className="rt-key"
 						>
-							<IconRefresh size={14} className={busy ? "animate-spin" : ""} />
-							Refresh
+							<IconRefresh size={14} className={busy ? "animate-spin" : ""} /> Refresh
 						</button>
 						<button
 							type="button"
 							aria-pressed={props.inspectorOpen}
+							title={chrome.detailsToggleTooltip}
 							onClick={props.onToggleInspector}
 							className={cn("rt-key px-2.5", props.inspectorOpen && "rt-key-active")}
 						>
@@ -182,11 +218,10 @@ export function MachinesView(props: MachinesViewProps) {
 							) : (
 								<IconLayoutSidebarRightExpand size={15} />
 							)}
-							<span>Panel</span>
+							<span>{chrome.detailsToggleLabel}</span>
 						</button>
 						<button type="button" onClick={() => setModalOpen(true)} className="rt-key-primary">
-							<IconPlus size={14} />
-							Add Machine
+							<IconPlus size={14} /> {isEveryday ? "Add Computer" : "Add Machine"}
 						</button>
 					</>
 				}
@@ -231,62 +266,32 @@ export function MachinesView(props: MachinesViewProps) {
 						onClose={props.onToggleInspector}
 						onViewRepos={props.onViewRepos}
 						onRescanMachine={(id) => void remoteJobs.queueRescan(id, true).catch(() => {})}
-						onRename={(machineId, displayName) =>
-							runAction(async () => {
-								await workerUpdateMachine({ machineId, displayName });
-								return `Renamed '${machineId}' to '${displayName}'.`;
-							})
-						}
-						onUpdateJobPolicy={(machineId, acceptJobsFrom) =>
-							runAction(async () => {
-								await workerUpdateMachine({ machineId, acceptJobsFrom });
-								return `Updated job policy for '${machineId}'.`;
-							})
-						}
-						onRevokeTokens={(machineId) =>
-							runAction(async () => {
-								const res = await workerRevokeMachineTokens(machineId);
-								const base = `Revoked ${res.revoked_count} D1 token(s) for '${res.machine_id}'.`;
-								return res.note ? `${base} ${res.note}` : base;
-							})
-						}
-						onRemove={(machineId) =>
-							runAction(async () => {
-								const res = await workerRemoveMachine(machineId);
-								return `Removed '${res.machine_id}' (${res.deleted_snapshots} snapshot(s) purged).`;
-							})
-						}
+						onRename={handleRename}
+						onUpdateJobPolicy={handleUpdateJobPolicy}
+						onRevokeTokens={handleRevokeTokens}
+						onRemove={handleRemove}
 					/>
 				}
 			/>
 
-			<V2Modal
-				open={codesOpen}
-				title="Pairing Codes"
-				subtitle={`${activeCodes.length} active, ${inactiveCount} inactive`}
-				maxWidthClass="max-w-2xl"
-				onClose={() => setCodesOpen(false)}
-			>
-				<PairingCodesSection
-					activeCodes={activeCodes}
-					inactiveCount={inactiveCount}
-					serverTime={serverTime}
-					busy={busy}
-					onCancelCode={(id) =>
-						void workerRevokePairingCode(id)
-							.then(loadCodes)
-							.catch((err) => setErrorMsg(err instanceof Error ? err.message : String(err)))
-					}
-				/>
-			</V2Modal>
-
-			<AddMachineModal
-				open={modalOpen}
+			<MachinesViewModals
+				codesOpen={codesOpen}
+				modalOpen={modalOpen}
+				activeCodes={activeCodes}
+				inactiveCount={inactiveCount}
+				serverTime={serverTime}
+				busy={busy}
 				workerServerUrl={props.workerServerUrl}
-				onClose={() => setModalOpen(false)}
+				onCloseCodes={() => setCodesOpen(false)}
+				onCloseAdd={() => setModalOpen(false)}
+				onCancelCode={(id) =>
+					void workerRevokePairingCode(id)
+						.then(loadCodes)
+						.catch((err) => setErrorMsg(err instanceof Error ? err.message : String(err)))
+				}
 				onCreated={() => void loadCodes()}
 				onBusyChange={props.onBusyChange}
 			/>
-		</>
+		</div>
 	);
 }

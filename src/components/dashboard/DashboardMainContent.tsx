@@ -3,8 +3,10 @@ import type { MachineTab } from "@/hooks/useMachineSnapshots";
 import type { RepoRow } from "@/hooks/useRepos";
 import type { UseUpdaterResult } from "@/hooks/useUpdater";
 import type { MachineReposInput } from "@/types/compare";
+import type { PullReviewSummaryCounts } from "@/types/pull-review";
 import type { Snapshot } from "@/types/snapshot";
 import type { WorkerAttentionItem, WorkerConfig, WorkerMachineSummary } from "@/types/worker";
+import { HomeView } from "./HomeView";
 import { MachinesView } from "./MachinesView";
 import { PlansView } from "./PlansView";
 import { PullReviewView } from "./PullReviewView";
@@ -20,6 +22,12 @@ interface DashboardMainContentProps {
 	localLabel: string;
 	sshLabel: string;
 	localCount: number;
+	localDirtyCount: number;
+	pullCounts: PullReviewSummaryCounts;
+	openPlansCount: number;
+	needsCheckPlansCount: number;
+	attentionActiveCount: number;
+	attentionHighCount: number;
 	activeRepos: RepoRow[];
 	compareMachines: MachineReposInput[];
 	localMachineId: string;
@@ -72,6 +80,26 @@ interface DashboardMainContentProps {
 }
 
 export function DashboardMainContent(props: DashboardMainContentProps) {
+	if (props.view === "home") {
+		return (
+			<HomeView
+				localLabel={props.localLabel}
+				localRepoCount={props.localCount}
+				localDirtyCount={props.localDirtyCount}
+				pullCounts={props.pullCounts}
+				openPlansCount={props.openPlansCount}
+				needsCheckPlansCount={props.needsCheckPlansCount}
+				attentionActiveCount={props.attentionActiveCount}
+				attentionHighCount={props.attentionHighCount}
+				workerConfigured={props.workerConfigured}
+				workerMachines={props.workerMachines}
+				localMachineId={props.localMachineId}
+				onChangeView={props.onChangeView}
+				onRescan={props.onRescan}
+			/>
+		);
+	}
+
 	if (props.view === "pull-review") {
 		return (
 			<PullReviewView

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { MarkdownView } from "@/components/ui/MarkdownView";
 import { V2Modal } from "@/components/ui/V2Modal";
 import { getConfig, setConfig } from "@/hooks/useConfig";
+import { useExperienceMode } from "@/hooks/useExperienceMode";
 import { usePlanFileContent } from "@/hooks/usePlanFileContent";
 import type { PlanReviewActions } from "@/hooks/usePlanReviewLaunch";
 import type { RemotePlanFetchState } from "@/hooks/useRemotePlanFetch";
@@ -49,6 +50,7 @@ export function PlanViewerModal({
 	onRequestStatusUpdate,
 	onRequestCleanup,
 }: PlanViewerModalProps) {
+	const { isEveryday } = useExperienceMode();
 	const [viewMode, setViewMode] = useState<PlanViewerMode>(initialViewMode ?? "rendered");
 	const [visualLayout, setVisualLayout] = useState<PlanVisualLayout>("timeline");
 	const [boardGrouping, setBoardGrouping] = useState<PlanBoardGrouping>("phase");
@@ -81,14 +83,14 @@ export function PlanViewerModal({
 	}, [open, initialViewMode]);
 
 	useEffect(() => {
-		if (!open) setHighlightAnchorId(null);
-	}, [open]);
-
-	useEffect(() => {
+		if (!open) {
+			setHighlightAnchorId(null);
+			return;
+		}
 		if (!highlightAnchorId) return;
 		const timer = window.setTimeout(() => setHighlightAnchorId(null), 2500);
 		return () => window.clearTimeout(timer);
-	}, [highlightAnchorId]);
+	}, [open, highlightAnchorId]);
 
 	if (!group) return null;
 
@@ -102,28 +104,24 @@ export function PlanViewerModal({
 	const totalTasks = group.openTasks + group.doneTasks;
 	const subtitle = `${group.repoName} · ${group.path}${totalTasks > 0 ? ` · ${group.doneTasks}/${totalTasks} tasks` : ""}`;
 
-	function handleChangeViewMode(next: PlanViewerMode) {
+	const handleChangeViewMode = (next: PlanViewerMode) => {
 		setViewMode(next);
 		void setConfig("plan_viewer_mode", next).catch(() => {});
-	}
-
-	function handleChangeVisualLayout(next: PlanVisualLayout) {
+	};
+	const handleChangeVisualLayout = (next: PlanVisualLayout) => {
 		setVisualLayout(next);
 		void setConfig("plan_visual_layout", next).catch(() => {});
-	}
-
-	function handleChangeBoardGrouping(next: PlanBoardGrouping) {
+	};
+	const handleChangeBoardGrouping = (next: PlanBoardGrouping) => {
 		setBoardGrouping(next);
 		void setConfig("plan_board_grouping", next).catch(() => {});
-	}
-
-	function handleJumpToHeading(anchorId: string) {
+	};
+	const handleJumpToHeading = (anchorId: string) => {
 		if (!anchorId) return;
 		setViewMode("rendered");
 		setHighlightAnchorId(anchorId);
-	}
-
-	function handleCopyPath() {
+	};
+	const handleCopyPath = () => {
 		const target = isRemoteMode
 			? (remoteFetch?.savedCopy?.meta.saved_path ?? group?.path)
 			: (file?.full_path ?? group?.path);
@@ -131,7 +129,7 @@ export function PlanViewerModal({
 		void navigator.clipboard.writeText(target);
 		setCopiedPath(true);
 		window.setTimeout(() => setCopiedPath(false), 1800);
-	}
+	};
 
 	return (
 		<V2Modal
@@ -153,44 +151,34 @@ export function PlanViewerModal({
 						</span>
 						{canWriteLocal && (
 							<>
-								<button
-									type="button"
-									title="Set status: done in YAML frontmatter (work finished, keeps file)"
-									onClick={() => onRequestStatusUpdate(group, "done")}
-									className="rt-key min-h-[28px] px-2.5 text-xs"
-								>
-									Mark Done
-								</button>
-								<button
-									type="button"
-									title="Set status: superseded in YAML frontmatter (replaced by a newer plan, keeps file)"
-									onClick={() => onRequestStatusUpdate(group, "superseded")}
-									className="rt-key min-h-[28px] px-2.5 text-xs"
-								>
-									Superseded
-								</button>
-								<button
-									type="button"
-									title="Set status: parked in YAML frontmatter (paused for later, keeps file)"
-									onClick={() => onRequestStatusUpdate(group, "parked")}
-									className="rt-key min-h-[28px] px-2.5 text-xs"
-								>
-									Park
-								</button>
-								<button
-									type="button"
-									title="Set status: dropped in YAML frontmatter (abandoned, keeps file)"
-									onClick={() => onRequestStatusUpdate(group, "dropped")}
-									className="rt-key min-h-[28px] px-2.5 text-xs"
-								>
-									Drop
-								</button>
+								{(
+									[
+										["done", "Mark Done", "Set status: done (keeps file)"],
+										[
+											"superseded",
+											isEveryday ? "Replaced" : "Superseded",
+											"Set status: superseded (keeps file)",
+										],
+										["parked", isEveryday ? "Pause" : "Park", "Set status: parked (keeps file)"],
+										["dropped", "Drop", "Set status: dropped (keeps file)"],
+									] as const
+								).map(([statusKey, label, title]) => (
+									<button
+										key={statusKey}
+										type="button"
+										title={title}
+										onClick={() => onRequestStatusUpdate(group, statusKey)}
+										className="rt-key min-h-[28px] px-2.5 text-xs"
+									>
+										{label}
+									</button>
+								))}
 								{onRequestCleanup && (
 									<>
 										<span className="mx-0.5 h-4 w-px bg-[var(--line-2)]" aria-hidden="true" />
 										<button
 											type="button"
-											title="Move plan file into an archive/ subfolder (keeps file in repo, hides from RepoTracker)"
+											title="Move plan file into an archive/ subfolder"
 											onClick={() => onRequestCleanup(group, "archive")}
 											className="rt-key min-h-[28px] px-2.5 text-xs"
 										>
@@ -199,7 +187,7 @@ export function PlanViewerModal({
 										</button>
 										<button
 											type="button"
-											title="Delete the local plan file from disk (checks git recovery state first)"
+											title="Delete the local plan file from disk"
 											onClick={() => onRequestCleanup(group, "delete")}
 											className="rt-key min-h-[28px] border-[var(--danger)]/40 px-2.5 text-xs text-[var(--danger)] hover:bg-[var(--danger)]/10"
 										>

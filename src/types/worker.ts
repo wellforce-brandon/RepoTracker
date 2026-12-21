@@ -335,3 +335,21 @@ export function formatAgeDuration(ageSecs: number): string {
 	const days = Math.floor(hours / 24);
 	return `${days}d`;
 }
+
+export function formatJobPolicyLabel(policy: WorkerMachineSummary["accept_jobs_from"]): string {
+	if (!policy || policy === "any") return "Any machine";
+	if (policy === "mcp_only") return "MCP only";
+	return policy.length === 0 ? "None" : policy.join(", ");
+}
+
+export function jobPolicySelectValue(policy: WorkerMachineSummary["accept_jobs_from"]): string {
+	if (!policy || policy === "any") return "any";
+	return policy === "mcp_only" ? "mcp_only" : "self";
+}
+
+export function formatMachineAuthLabel(source?: string, count?: number): string {
+	const n = typeof count === "number" ? ` (${count})` : "";
+	if (source === "d1") return `D1 Token${n}`;
+	if (source === "env_secret") return `Worker Secret${n}`;
+	return source === "both" ? `D1 + Secret${n}` : "No active token";
+}

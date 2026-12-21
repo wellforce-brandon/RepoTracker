@@ -1,6 +1,7 @@
 import { IconMaximize } from "@tabler/icons-react";
 import { useState } from "react";
 import { V2Modal } from "@/components/ui/V2Modal";
+import { useExperienceMode } from "@/hooks/useExperienceMode";
 import type { RepoRow } from "@/hooks/useRepos";
 import { cn } from "@/lib/cn";
 import { PullSafetyPanel } from "./PullSafetyPanel";
@@ -33,6 +34,7 @@ interface RepoInspectorTabsProps {
 }
 
 export function RepoInspectorTabs(props: RepoInspectorTabsProps) {
+	const { isEveryday } = useExperienceMode();
 	const [gitSub, setGitSub] = useState<GitSubTab>("worktrees");
 	const [expandModal, setExpandModal] = useState<"pull" | "git" | null>(null);
 	const { repo } = props;
@@ -60,7 +62,7 @@ export function RepoInspectorTabs(props: RepoInspectorTabsProps) {
 			<div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
 				<div className="flex items-center justify-between">
 					<span className="font-mono text-[10.5px] font-semibold uppercase text-[var(--text-3)]">
-						Pull Safety
+						{isEveryday ? "Update Safety" : "Pull Safety"}
 					</span>
 					<button
 						type="button"
@@ -108,13 +110,18 @@ export function RepoInspectorTabs(props: RepoInspectorTabsProps) {
 	if (props.tab === "git") {
 		return (
 			<div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
+				{isEveryday && (
+					<div className="rounded-lg border border-[var(--line)] bg-[var(--well)] px-2.5 py-1.5 text-[11px] leading-relaxed text-[var(--text-2)]">
+						Extra Folders (worktrees), Saved Edits (stashes), and Branches for this project.
+					</div>
+				)}
 				<div className="flex items-center justify-between gap-2">
 					<div className="rt-sunken grid flex-1 grid-cols-3 gap-0.5 p-0.5">
 						{(
 							[
-								["worktrees", `WT (${wtCount})`],
-								["stashes", `Stash (${stashCount})`],
-								["branches", `Br (${branchCount})`],
+								["worktrees", isEveryday ? `Folders (${wtCount})` : `WT (${wtCount})`],
+								["stashes", isEveryday ? `Stashes (${stashCount})` : `Stash (${stashCount})`],
+								["branches", isEveryday ? `Branches (${branchCount})` : `Br (${branchCount})`],
 							] as const
 						).map(([id, label]) => (
 							<button

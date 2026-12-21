@@ -508,3 +508,22 @@ export function countDistinctOpenPlans(
 	}
 	return keys.size;
 }
+
+export function countNeedsCheckPlans(
+	compareMachines: MachineReposInput[],
+	fallbackRepos: RepoRow[],
+): number {
+	const seen = new Set<string>();
+	const repos =
+		compareMachines.length > 0 ? compareMachines.flatMap((m) => m.repos) : fallbackRepos;
+	for (const repo of repos) {
+		const repoKey = (repo.repoKey ?? repo.localPath ?? repo.name).toLowerCase();
+		for (const plan of repo.plans ?? []) {
+			if (plan.is_handoff || isClosedPlanStatus(plan.frontmatter_status)) continue;
+			if (!plan.frontmatter_status && (plan.open_tasks > 0 || plan.done_tasks > 0)) {
+				seen.add(planGroupKey(repoKey, plan.path));
+			}
+		}
+	}
+	return seen.size;
+}

@@ -10,10 +10,13 @@ import {
 	IconX,
 } from "@tabler/icons-react";
 import { useState } from "react";
+import { ActionSafetyBanner } from "@/components/ui/ActionSafetyBanner";
 import { V2Modal } from "@/components/ui/V2Modal";
+import { useExperienceMode } from "@/hooks/useExperienceMode";
 import type { PlanReviewActions } from "@/hooks/usePlanReviewLaunch";
 import type { RemotePlanFetchState } from "@/hooks/useRemotePlanFetch";
 import { cn } from "@/lib/cn";
+import { getPlanStatusCopy } from "@/lib/ui-copy";
 import type { WritablePlanStatus } from "@/types/cleanup";
 import type { GroupedPlanItem } from "@/types/plans";
 import type { OverlapCluster } from "@/types/tags";
@@ -61,19 +64,29 @@ export function PlanInspector({
 	onClickTag,
 	onOpenOverlap,
 }: PlanInspectorProps) {
+	const { mode, isEveryday } = useExperienceMode();
 	const [phasesModalOpen, setPhasesModalOpen] = useState(false);
 
 	if (!group) {
 		return (
 			<div className="flex h-full flex-col items-center justify-center gap-2 text-center text-xs text-[var(--text-3)]">
 				<p className="rt-display text-2xl text-[var(--text-2)]">Plan Details</p>
-				<p>Select a plan row to inspect phases, overlaps, tags, and frontmatter status actions.</p>
+				<p>
+					{isEveryday
+						? "Select a plan to view its checklist progress, topics, and status actions."
+						: "Select a plan row to inspect phases, overlaps, tags, and frontmatter status actions."}
+				</p>
 			</div>
 		);
 	}
 
 	const canWriteLocal = Boolean(localRepoPath && !group.sourceWorktree);
-	const confidencePct = Math.round(group.statusConfidence * 100);
+	const statusCopy = getPlanStatusCopy(
+		group.status,
+		group.statusSource,
+		group.statusConfidence,
+		mode,
+	);
 	const totalTasks = group.openTasks + group.doneTasks;
 	const hasPhases = group.evaluatedPhases.length > 0;
 
@@ -125,12 +138,15 @@ export function PlanInspector({
 			<div className="rt-sunken shrink-0 space-y-1.5 p-2.5">
 				<div className="flex flex-wrap items-center justify-between gap-1.5">
 					<span
+						title={statusCopy.tooltip}
 						className={cn(
 							"rounded border px-1.5 py-0.5 text-[10px] font-medium",
 							statusPillClasses(group.status),
 						)}
 					>
-						{group.status} ({group.statusSource}, {confidencePct}%)
+						{isEveryday
+							? `${statusCopy.label} · ${statusCopy.detail}`
+							: `${statusCopy.label} (${statusCopy.detail})`}
 					</span>
 					<span className="font-mono text-[11px] text-[var(--text-2)]">
 						{group.doneTasks}/{totalTasks} tasks
@@ -197,49 +213,44 @@ export function PlanInspector({
 
 				{canWriteLocal && (
 					<>
+						<ActionSafetyBanner
+							tone="edits_local"
+							compact
+							description="Status, tag, and cleanup buttons edit this local Markdown file on disk."
+						/>
 						<div className="grid grid-cols-2 gap-1.5">
-							<button
-								type="button"
-								title="Set status: done in YAML frontmatter (work finished, keeps file)"
-								onClick={() => onRequestStatusUpdate(group, "done")}
-								className="rt-key min-h-[28px] text-xs"
-							>
-								Mark Done
-							</button>
-							<button
-								type="button"
-								title="Set status: superseded in YAML frontmatter (replaced by a newer plan, keeps file)"
-								onClick={() => onRequestStatusUpdate(group, "superseded")}
-								className="rt-key min-h-[28px] text-xs"
-							>
-								Superseded
-							</button>
-							<button
-								type="button"
-								title="Set status: parked in YAML frontmatter (paused for later, keeps file)"
-								onClick={() => onRequestStatusUpdate(group, "parked")}
-								className="rt-key min-h-[28px] text-xs"
-							>
-								Park
-							</button>
-							<button
-								type="button"
-								title="Set status: dropped in YAML frontmatter (abandoned, keeps file)"
-								onClick={() => onRequestStatusUpdate(group, "dropped")}
-								className="rt-key min-h-[28px] text-xs"
-							>
-								Drop
-							</button>
+							{(
+								[
+									["done", "Mark Done", "Mark finished in the file header (keeps file)"],
+									[
+										"superseded",
+										isEveryday ? "Replaced" : "Superseded",
+										"Mark replaced (keeps file)",
+									],
+									["parked", isEveryday ? "Pause" : "Park", "Pause for later (keeps file)"],
+									["dropped", "Drop", "Mark abandoned (keeps file)"],
+								] as const
+							).map(([statusKey, label, title]) => (
+								<button
+									key={statusKey}
+									type="button"
+									title={title}
+									onClick={() => onRequestStatusUpdate(group, statusKey)}
+									className="rt-key min-h-[28px] text-xs"
+								>
+									{label}
+								</button>
+							))}
 						</div>
 						<div className="grid grid-cols-3 gap-1.5">
 							<button
 								type="button"
-								title="Write tags into YAML frontmatter"
+								title="Write topic tags into this Markdown file"
 								onClick={() => onRequestWriteTags(group)}
 								className="rt-key min-h-[28px] text-xs"
 							>
 								<IconTag size={12} />
-								Tags
+								{isEveryday ? "Write Tags" : "Tags"}
 							</button>
 							<button
 								type="button"
@@ -268,7 +279,7 @@ export function PlanInspector({
 					className="rt-key min-h-[30px] w-full justify-center text-xs"
 				>
 					<IconFolderOpen size={13} />
-					Open Repo
+					{isEveryday ? "Open Project" : "Open Repo"}
 				</button>
 			</div>
 

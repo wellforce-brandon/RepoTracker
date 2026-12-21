@@ -7,6 +7,7 @@ import {
 	IconRefresh,
 	IconX,
 } from "@tabler/icons-react";
+import { ActionSafetyBanner } from "@/components/ui/ActionSafetyBanner";
 import type { RemotePlanFetchState } from "@/hooks/useRemotePlanFetch";
 import { cn } from "@/lib/cn";
 
@@ -40,6 +41,12 @@ export function RemotePlanActionBar({ remoteFetch }: RemotePlanActionBarProps) {
 
 	return (
 		<div className="space-y-1.5">
+			<ActionSafetyBanner
+				tone="readonly"
+				compact
+				badgeLabel="Read-only copy"
+				description={`Views or saves a local copy from ${selectedMachineName || "the other computer"} without editing files there.`}
+			/>
 			{hostOptions.length > 1 && (
 				<div className="flex items-center justify-between gap-2 text-[11px]">
 					<label htmlFor="remote-plan-host" className="shrink-0 text-[var(--text-3)]">
