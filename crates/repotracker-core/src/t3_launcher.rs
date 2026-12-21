@@ -1,7 +1,6 @@
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -11,6 +10,10 @@ use tokio::time::timeout;
 
 use crate::handoff_fs::{save_repo_handoff_file, DEFAULT_HANDOFF_DIR};
 use crate::process::hidden_command;
+pub use crate::t3_catalog::{resolve_latest_runtime_version, resolve_t3_binary};
+use crate::t3_catalog::{
+    is_missing_default_model_error, load_local_t3_catalog, T3ModelOption,
+};
 
 const VERSION_TIMEOUT: Duration = Duration::from_secs(5);
 const PROJECT_ADD_TIMEOUT: Duration = Duration::from_secs(15);
@@ -25,6 +28,12 @@ pub struct T3Status {
     pub binary_path: Option<String>,
     pub version: Option<String>,
     pub source: String,
+    #[serde(default)]
+    pub default_provider: Option<String>,
+    #[serde(default)]
+    pub default_model: Option<String>,
+    #[serde(default)]
+    pub model_options: Vec<T3ModelOption>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -119,95 +128,6 @@ pub fn sanitize_title(raw: Option<&str>, fallback_repo_name: &str) -> String {
     }
 }
 
-fn find_in_path(candidates: &[&str]) -> Option<PathBuf> {
-    let path_var = std::env::var_os("PATH")?;
-    for dir in std::env::split_paths(&path_var) {
-        for name in candidates {
-            let candidate = dir.join(name);
-            if candidate.is_file() {
-                return Some(candidate);
-            }
-        }
-    }
-    None
-}
-
-pub fn resolve_latest_runtime_version(versions_dir: &Path, exe_name: &str) -> Option<PathBuf> {
-    let entries = fs::read_dir(versions_dir).ok()?;
-    let mut best: Option<(SystemTime, String, PathBuf)> = None;
-
-    for entry in entries.flatten() {
-        let dir_path = entry.path();
-        if !dir_path.is_dir() {
-            continue;
-        }
-        let candidate = dir_path.join(exe_name);
-        let Ok(meta) = fs::metadata(&candidate) else {
-            continue;
-        };
-        if !meta.is_file() {
-            continue;
-        }
-        let mtime = meta.modified().unwrap_or(SystemTime::UNIX_EPOCH);
-        let dir_name = entry.file_name().to_string_lossy().to_string();
-        let replace = match &best {
-            None => true,
-            Some((best_mtime, best_name, _)) => {
-                mtime > *best_mtime || (mtime == *best_mtime && dir_name > *best_name)
-            }
-        };
-        if replace {
-            best = Some((mtime, dir_name, candidate));
-        }
-    }
-
-    best.map(|(_, _, path)| path)
-}
-
-pub fn resolve_t3_binary() -> Option<(PathBuf, &'static str)> {
-    if let Some(env_bin) = std::env::var_os("T3_BIN") {
-        let p = PathBuf::from(env_bin);
-        if p.is_file() {
-            return Some((p, "env"));
-        }
-    }
-
-    if let Some(home) = dirs::home_dir() {
-        let bin_dir = home.join(".t3").join("bin");
-        #[cfg(windows)]
-        let home_candidates = ["t3.cmd", "t3.exe"];
-        #[cfg(not(windows))]
-        let home_candidates = ["t3"];
-        for name in home_candidates {
-            let candidate = bin_dir.join(name);
-            if candidate.is_file() {
-                return Some((candidate, "t3_home"));
-            }
-        }
-    }
-
-    #[cfg(windows)]
-    let path_candidates = ["t3.cmd", "t3.exe", "t3"];
-    #[cfg(not(windows))]
-    let path_candidates = ["t3"];
-    if let Some(found) = find_in_path(&path_candidates) {
-        return Some((found, "path"));
-    }
-
-    if let Some(home) = dirs::home_dir() {
-        let versions_dir = home.join(".t3").join("runtime").join("versions");
-        #[cfg(windows)]
-        let exe_name = "t3.exe";
-        #[cfg(not(windows))]
-        let exe_name = "t3";
-        if let Some(found) = resolve_latest_runtime_version(&versions_dir, exe_name) {
-            return Some((found, "runtime_versions"));
-        }
-    }
-
-    None
-}
-
 fn build_t3_command(bin: &Path) -> Command {
     #[cfg(windows)]
     {
@@ -269,12 +189,22 @@ async fn run_t3_output(
 }
 
 pub async fn detect_t3_status() -> T3Status {
-    let Some((bin, source)) = resolve_t3_binary() else {
+    let catalog = tokio::task::spawn_blocking(load_local_t3_catalog)
+        .await
+        .unwrap_or_default();
+    let Some((bin, source)) = tokio::task::spawn_blocking(resolve_t3_binary)
+        .await
+        .ok()
+        .flatten()
+    else {
         return T3Status {
             available: false,
             binary_path: None,
             version: None,
             source: "not_found".to_string(),
+            default_provider: catalog.default_provider,
+            default_model: catalog.default_model,
+            model_options: catalog.options,
         };
     };
 
@@ -296,6 +226,9 @@ pub async fn detect_t3_status() -> T3Status {
         binary_path: Some(bin.display().to_string()),
         version,
         source: source.to_string(),
+        default_provider: catalog.default_provider,
+        default_model: catalog.default_model,
+        model_options: catalog.options,
     }
 }
 
@@ -453,10 +386,41 @@ pub async fn launch_t3_handoff(req: &T3LaunchRequest) -> Result<T3LaunchResult, 
         }
     }
 
+    if !output.status.success() && provider.is_none() && model.is_none() {
+        let combined = format!(
+            "{}\n{}",
+            String::from_utf8_lossy(&output.stderr),
+            String::from_utf8_lossy(&output.stdout)
+        );
+        if is_missing_default_model_error(&combined) {
+            let fallback = tokio::task::spawn_blocking(load_local_t3_catalog)
+                .await
+                .ok()
+                .and_then(|c| c.preferred_pair());
+            if let Some((fb_provider, fb_model)) = fallback {
+                output = run_thread_start_once(
+                    &bin,
+                    &repo_path_str,
+                    &title,
+                    Some(&fb_provider),
+                    Some(&fb_model),
+                    &req.prompt,
+                )
+                .await?;
+            }
+        }
+    }
+
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
         let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
         let detail = if !stderr.is_empty() { stderr } else { stdout };
+        if is_missing_default_model_error(&detail) {
+            return Err(
+                "This project has no default model in T3 Code yet. Set a default provider and model in Settings -> AI Launcher and try again."
+                    .to_string(),
+            );
+        }
         return Err(format!("t3 thread start failed: {detail}"));
     }
 

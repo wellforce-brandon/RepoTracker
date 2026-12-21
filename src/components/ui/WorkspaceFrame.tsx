@@ -27,7 +27,7 @@ export function WorkspaceFrame({
 	floatingBar,
 }: WorkspaceFrameProps) {
 	return (
-		<div className="flex h-full min-h-0 flex-1 overflow-hidden">
+		<div className="flex min-h-0 flex-1 overflow-hidden">
 			{leftRail && leftRailOpen && (
 				<aside
 					className={cn(

@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.22.1.0] - 2026-12-21
+
+### Fixed
+- **T3 Code Launch Fallback for Projects Without a Default Model (`t3_catalog.rs`, `t3_launcher.rs`)**:
+  - Automatically falls back to T3 Code's global `defaultModelSelection` (or `fallbackModelSelection`) from `~/.t3/userdata/settings.json` when `t3 thread start` fails because a project has no per-project default model yet, and surfaces a clear message pointing to **Settings -> AI Launcher** if no default exists anywhere.
+- **Settings & Workspace Bottom Clipping (`WorkspaceFrame.tsx`)**:
+  - Removed `h-full` on the flex child inside `WorkspaceFrame` so Settings and workspace panels size to the exact remaining viewport height below `ViewIntroHeader` without clipping lower controls.
+
+### Added
+- **Detected T3 Default & Quick-Pick Model Selector (`AiLauncherSettings.tsx`, `tauri-t3.ts`)**:
+  - Displays T3 Code's detected global default model and adds a quick-pick dropdown populated from T3 Code's local settings and model manifest, styled with `rt-sunken` and `rt-input` controls for clear contrast in dark and light themes.
+
+### Changed
+- Bumped workspace crates and Tauri app to `1.22.1` (`package.json` `1.22.1.0`); Worker remains on `1.21.0`.
+
 ## [1.22.0.0] - 2026-12-21
 
 ### Added

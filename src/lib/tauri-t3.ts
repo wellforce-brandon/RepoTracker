@@ -1,11 +1,21 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-shell";
 
+export interface T3ModelOption {
+	provider: string;
+	model: string;
+	label: string;
+	is_default: boolean;
+}
+
 export interface T3Status {
 	available: boolean;
 	binary_path: string | null;
 	version: string | null;
 	source: string;
+	default_provider?: string | null;
+	default_model?: string | null;
+	model_options?: T3ModelOption[];
 }
 
 export interface T3LaunchResult {
@@ -33,13 +43,27 @@ function isBoolean(value: unknown): value is boolean {
 	return typeof value === "boolean";
 }
 
+function isT3ModelOption(value: unknown): value is T3ModelOption {
+	if (!isRecord(value)) return false;
+	return (
+		isString(value.provider) &&
+		isString(value.model) &&
+		isString(value.label) &&
+		isBoolean(value.is_default)
+	);
+}
+
 export function isT3Status(value: unknown): value is T3Status {
 	if (!isRecord(value)) return false;
 	return (
 		isBoolean(value.available) &&
 		(value.binary_path === undefined || isNullableString(value.binary_path)) &&
 		(value.version === undefined || isNullableString(value.version)) &&
-		isString(value.source)
+		isString(value.source) &&
+		(value.default_provider === undefined || isNullableString(value.default_provider)) &&
+		(value.default_model === undefined || isNullableString(value.default_model)) &&
+		(value.model_options === undefined ||
+			(Array.isArray(value.model_options) && value.model_options.every(isT3ModelOption)))
 	);
 }
 

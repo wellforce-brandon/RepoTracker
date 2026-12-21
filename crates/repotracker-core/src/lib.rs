@@ -28,6 +28,7 @@ pub mod scanner;
 pub mod schema;
 pub mod self_update;
 pub mod ssh_pull;
+pub mod t3_catalog;
 pub mod t3_launcher;
 pub mod token;
 pub mod worker_admin;
